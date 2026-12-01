@@ -1,0 +1,164 @@
+import { store, STATUSES, LIMITS } from './store.js';
+import { packsFor, money } from './pricing.js';
+import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert } from './currency.js';
+
+const $main = document.getElementById('main');
+const $nav = document.getElementById('nav-list');
+const $live = document.getElementById('live');
+
+const $ = id => document.getElementById(id);
+const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const label = s => s[0].toUpperCase() + s.slice(1);
+// Show packages in the visitor's currency (INR in India); if the job was listed in another currency, show the original too.
+const pkg = j => { const v = viewerCurrency(); const orig = `${money(j.current, j.currency)} → ${money(j.expected, j.currency)}`;
+  if (v === j.currency) return orig;
+  const a = money(convert(j.current, j.currency, v), v, { approx: true }), b = money(convert(j.expected, j.currency, v), v, { approx: true });
+  return `≈ ${a} → ${b} (listed as ${orig})`; };
+
+function say(msg) { $live.textContent = ''; setTimeout(() => ($live.textContent = msg), 30); }
+function fail(el, e) { el.textContent = e.message === 'NO_CREDITS' ? '' : e.message; if (e.message === 'NO_CREDITS') el.innerHTML = 'You are out of credits. <a href="#/wallet">Add credits</a> to continue.'; }
+function fileLink(f, text) { return f ? `<a href="${f.data}" download="${esc(f.name)}">${esc(text)} (${esc(f.name)})</a>` : ''; }
+
+function renderNav() {
+  const u = store.session(); const route = location.hash || '#/';
+  const link = (href, text) => `<li><a href="${href}" ${route.split('?')[0] === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
+  $nav.innerHTML = link('#/', 'Jobs') +
+    (u ? (u.role === 'poster' ? link('#/post', 'Post a job') : '') + link('#/my', u.role === 'poster' ? 'My jobs' : 'My applications') +
+      link('#/wallet', `Credits: <span class="credit">&nbsp;${u.credits}</span>`) + `<li><button id="out" type="button">Sign out (${esc(u.name)})</button></li>`
+      : link('#/signin', 'Sign in / Sign up'));
+  $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" style="width:auto;min-height:44px">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
+  document.getElementById('vc').addEventListener('change', e => { setViewerCurrency(e.target.value); render(false); });
+  document.getElementById('out')?.addEventListener('click', () => { store.signOut(); location.hash = '#/'; render(); });
+}
+
+const views = {
+  '/': () => {
+    const q = new URLSearchParams(location.hash.split('?')[1] || '');
+    const jobs = store.listJobs({ q: q.get('q') || '', location: q.get('loc') || '' });
+    const u = store.session();
+    return { title: 'Open jobs', html: `
+      <h1 id="h">Open jobs</h1>
+      <form class="card row" role="search" aria-label="Filter jobs" id="filter">
+        <div class="grow"><label for="q">Keyword</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
+        <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
+        <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
+      </form>
+      <p class="muted" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
+      ${jobs.map(j => `<article class="card"><h2 style="margin:0">${esc(j.title)}</h2>
+        <dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd><dt>Package</dt><dd>${esc(pkg(j))} <span class="muted">(current → expected)</span></dd><dt>Posted</dt><dd>${when(j.created)}</dd></dl>
+        <p>${esc(j.description)}</p>
+        <div class="row">${fileLink(j.jd, 'Download job description')}
+        ${u?.role === 'seeker' ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply</a>`
+          : !u ? `<a href="#/signin">Sign in to apply</a>` : ''}</div></article>`).join('') || '<p>No jobs match yet.</p>'}`,
+      after() { document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
+  },
+
+  '/signin': () => ({ title: 'Sign in or sign up', html: `
+    <h1 id="h">Sign in or sign up</h1>
+    <form class="card" id="f" novalidate>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+      <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
+      <fieldset style="border:0;padding:0;margin:.8rem 0 0"><legend style="font-weight:600">I want to <span class="hint">(new accounts only)</span></legend>
+        <label style="font-weight:400"><input type="radio" name="role" value="seeker" checked style="width:auto;min-height:0"> Find a job (Applicant)</label>
+        <label style="font-weight:400"><input type="radio" name="role" value="poster" style="width:auto;min-height:0"> Post jobs (Poster)</label></fieldset>
+      <p id="err" class="error" role="alert"></p>
+      <button class="btn" type="submit">Continue</button>
+      <p class="muted">Demo mode: no password. Production uses Firebase email-link sign-in.</p>
+    </form>`,
+    after() { document.getElementById('f').addEventListener('submit', e => { e.preventDefault();
+      try { store.signIn({ email: $('email').value, name: $('name').value, role: new FormData(e.target).get('role') }); location.hash = store.session().role === 'poster' ? '#/post' : '#/'; render(); }
+      catch (x) { fail(document.getElementById('err'), x); } }); } }),
+
+  '/post': () => {
+    const u = store.session();
+    if (!u) return redirect('#/signin'); if (u.role !== 'poster') return redirect('#/');
+    return { title: 'Post a job', html: `
+      <h1 id="h">Post a job</h1>
+      <form class="card" id="f" novalidate>
+        <label for="t">Job title</label><input id="t" required maxlength="80">
+        <label for="l">Location <span class="hint">(city, country, or Remote)</span></label><input id="l" required maxlength="80" autocomplete="off">
+        <label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <div class="grid two"><div><label for="c">Current package <span class="hint">(per year)</span></label><input id="c" type="number" inputmode="numeric" min="0"></div>
+        <div><label for="e">Expected package <span class="hint">(per year)</span></label><input id="e" type="number" inputmode="numeric" min="0"></div></div>
+        <label for="d">Short description <span class="hint">(2 or 3 lines, up to ${LIMITS.descMax} characters)</span></label>
+        <textarea id="d" maxlength="${LIMITS.descMax}" aria-describedby="count"></textarea><p id="count" class="hint">0 / ${LIMITS.descMax}</p>
+        <label for="jd">Job description file <span class="hint">(optional, PDF or Word)</span></label><input id="jd" type="file" accept=".pdf,.doc,.docx">
+        <p id="err" class="error" role="alert"></p>
+        <p class="card pay">Posting uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.</p>
+        <button class="btn" type="submit">Post job</button>
+      </form>`,
+      after() {
+        const d = document.getElementById('d'); d.addEventListener('input', () => document.getElementById('count').textContent = `${d.value.length} / ${LIMITS.descMax}`);
+        document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const err = document.getElementById('err');
+          try { await store.createJob({ title: $('t').value, location: $('l').value, currency: $('cur').value, current: $('c').value, expected: $('e').value, description: d.value }, $('jd').files[0]);
+            say('Job posted.'); location.hash = '#/my'; render(); } catch (x) { fail(err, x); } }); } };
+  },
+
+  '/my': () => {
+    const u = store.session(); if (!u) return redirect('#/signin');
+    if (u.role === 'seeker') {
+      const apps = store.myApplications();
+      return { title: 'My applications', html: `<h1 id="h">My applications</h1>${apps.map(a => `<article class="card"><h2 style="margin:0">${esc(a.jobTitle)}</h2>
+        <p>Status: <span class="badge ${a.status}">${label(a.status)}</span></p><p class="muted">Applied ${when(a.created)} · Updated ${when(a.updated)}</p></article>`).join('') || '<p>You have not applied to any jobs yet. <a href="#/">Browse jobs</a>.</p>'}` };
+    }
+    const jobs = store.myJobs();
+    return { title: 'My jobs', html: `<h1 id="h">My jobs</h1>${jobs.map(j => {
+      const apps = store.applicantsFor(j.id);
+      return `<section class="card" aria-labelledby="j${j.id}"><h2 id="j${j.id}" style="margin:0">${esc(j.title)} ${j.open ? '' : '<span class="badge">Closed</span>'}</h2>
+        <p class="muted">${esc(j.location)} · ${esc(pkg(j))} · ${apps.length} applicant${apps.length === 1 ? '' : 's'}</p>
+        ${apps.map(a => `<div class="card"><div class="row"><strong class="grow">${esc(a.applicantName)}</strong><span class="badge ${a.status}">${label(a.status)}</span></div>
+          <p class="muted">${esc(a.applicant)}${a.note ? ' · ' + esc(a.note) : ''}</p>
+          <div class="row">${fileLink(a.resume, 'Download resume')}
+          <label class="sr-only" for="s${a.id}">Status for ${esc(a.applicantName)}</label>
+          <select data-app="${a.id}" id="s${a.id}" style="width:auto">${STATUSES.map(s => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${label(s)}</option>`).join('')}</select></div></div>`).join('')}
+        ${j.open ? `<button class="btn secondary" data-close="${j.id}" type="button">Close this job</button>` : ''}</section>`; }).join('') || '<p>No jobs yet. <a href="#/post">Post your first job</a>.</p>'}`,
+      after() {
+        $main.querySelectorAll('select[data-app]').forEach(s => s.addEventListener('change', () => { store.setStatus(s.dataset.app, s.value); say('Status updated.'); render(false); }));
+        $main.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { store.closeJob(b.dataset.close); say('Job closed.'); render(false); })); } };
+  },
+
+  '/apply': (jid) => {
+    const u = store.session(); if (!u) return redirect('#/signin'); if (u.role !== 'seeker') return redirect('#/');
+    const j = store.getJob(jid); if (!j) return redirect('#/');
+    return { title: `Apply: ${j.title}`, html: `
+      <h1 id="h">Apply: ${esc(j.title)}</h1><p class="muted">${esc(j.location)} · ${esc(pkg(j))}</p>
+      <form class="card" id="f" novalidate>
+        <label for="r">Resume <span class="hint">(PDF or Word, up to ${Math.round(LIMITS.fileMaxBytes / 1024)} KB in this demo)</span></label><input id="r" type="file" accept=".pdf,.doc,.docx" required>
+        <label for="n">Short note <span class="hint">(optional, up to 200 characters)</span></label><input id="n" maxlength="200">
+        <p id="err" class="error" role="alert"></p>
+        <p class="card pay">Applying uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.</p>
+        <button class="btn" type="submit">Submit application</button>
+      </form>`,
+      after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault();
+        try { await store.apply(jid, $('r').files[0], $('n').value); say('Application submitted.'); location.hash = '#/my'; render(); } catch (x) { fail(document.getElementById('err'), x); } }); } };
+  },
+
+  '/wallet': () => {
+    const u = store.session(); if (!u) return redirect('#/signin');
+    const cur = viewerCurrency(); const packs = packsFor(cur);
+    return { title: 'Credits', html: `
+      <h1 id="h">Credits</h1><p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post or application uses 1 credit.</p>
+      <p class="muted">Prices shown in <strong>${cur}</strong>. Change the currency from the menu at the top.</p>
+      <h2>Buy credits</h2>
+      <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, cur)} <span class="muted">(${money(k.price / k.credits, cur)} each)</span></p>
+        <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, cur)}</button></div>`).join('')}</div>
+      <p class="muted">Test mode: no real payment is taken. Production uses Razorpay (UPI, cards, international cards).</p>`,
+      after() {
+        $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', () => { store.testCheckout(packs[b.dataset.pack].credits); say('Credits added.'); render(false); })); } };
+  },
+};
+
+function redirect(h) { location.hash = h; return null; }
+
+function render(moveFocus = true) {
+  const raw = (location.hash || '#/').slice(1); const path = raw.split('?')[0];
+  const [, a, b] = path.split('/'); const key = '/' + (a || '');
+  const v = (views[key] || views['/'])(b);
+  if (!v) return;
+  $main.innerHTML = v.html; document.title = `${v.title} · SerioHire`;
+  renderNav(); v.after?.();
+  if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
+}
+addEventListener('hashchange', () => render());
+render();

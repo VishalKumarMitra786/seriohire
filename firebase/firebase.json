@@ -1,0 +1,10 @@
+{
+  "hosting": { "public": "../public", "headers": [
+    { "source": "**", "headers": [
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+      { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://www.gstatic.com; frame-src https://api.razorpay.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://lumberjack.razorpay.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'" } ] } ] },
+  "functions": { "source": "functions" },
+  "firestore": { "rules": "firestore.rules" },
+  "storage": { "rules": "storage.rules" }
+}

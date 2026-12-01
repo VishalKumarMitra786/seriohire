@@ -1,0 +1,17 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Job description files are public so people can read them before signing in.
+    match /jd/{uid}/{file} {
+      allow read: if true;
+      allow write: if request.auth.uid == uid && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('application/(pdf|msword|vnd.openxmlformats-officedocument.wordprocessingml.document)');
+    }
+    // Resumes are private: upload only. Downloads go through the getFileUrl function (short-lived signed link).
+    match /resumes/{uid}/{file} {
+      allow read: if false;
+      allow write: if request.auth.uid == uid && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('application/(pdf|msword|vnd.openxmlformats-officedocument.wordprocessingml.document)');
+    }
+  }
+}
