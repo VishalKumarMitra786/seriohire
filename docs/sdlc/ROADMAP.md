@@ -3,7 +3,7 @@
 | Sprint | Goal | Stories | Exit |
 |---|---|---|---|
 | 0 | SDLC foundation (this commit) | docs, roles, CI, tests | CI green |
-| 1 | Real accounts and data | R7, Firebase data layer (store-firebase.js), emulator tests, rules tests | Demo works on staging |
+| 1 | Real accounts and data | R7, Firebase data layer (store-firebase.js), rules tests | Draft built; needs your Firebase config, then verify on staging |
 | 2 | Money | R4 (Razorpay checkout + webhook), ledger, invoices question | Test-mode payment adds credits once |
 | 3 | Search | R9 semantic search with golden query set | Quality and cost targets met |
 | 4 | Trust and safety | R10, R11, R12, resume retention | Reports and refunds work |
