@@ -11,7 +11,7 @@ For a feature: product-owner writes acceptance criteria; architect confirms desi
 
 ## Rules that never bend
 - Credits and money change only in Cloud Functions (never from the browser). Webhooks are signature-verified and idempotent.
-- No secrets in git. Use Firebase secrets; `.env` and service-account files are ignored.
+- No secrets in git. Use Firebase secrets; `.env`, service-account files and `public/js/config.local.js` are ignored. `npm run scan` (pre-commit hook and CI) fails on any key, token or forbidden file. Never paste real values into code, docs, tests or PR text.
 - Accessibility is a release gate: axe-core must report zero violations on every screen; everything keyboard-operable.
 - Cost guardrail: infrastructure plus AI cost per paid action stays under about ₹0.5. Any new paid service needs an ADR.
 - Small PRs from short-lived branches; CI must pass; never push straight to `main` (bootstrap commits excepted).
