@@ -1,0 +1,28 @@
+# Manual deploy to the staging Firebase project. Secrets live in GitHub (Settings > Secrets), never in git:
+#   FIREBASE_SERVICE_ACCOUNT  JSON key of a deploy-only service account for seriohire-staging
+#   FIREBASE_WEB_CONFIG       the web app config as JSON (written to the gitignored config.local.js at deploy time)
+name: Deploy staging
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'What to deploy (firebase --only value)'
+        default: 'firestore,storage,hosting'
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - run: npm run scan
+      - run: npm test
+      - uses: google-github-actions/auth@v2
+        with: { credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+      - name: Write web config (not committed)
+        run: |
+          printf 'export const FIREBASE_CONFIG = %s;\n' '${{ secrets.FIREBASE_WEB_CONFIG }}' > public/js/config.local.js
+      - run: npm install --prefix firebase/functions
+      - run: npx firebase-tools deploy --project seriohire-staging --config firebase/firebase.json --only "${{ inputs.only }}" --non-interactive
