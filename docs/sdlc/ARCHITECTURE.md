@@ -1,0 +1,31 @@
+# Architecture
+
+## Overview
+Static accessible frontend on Firebase Hosting (CDN). Cloud Functions hold every rule that touches credits, money, SEO pages and search. Firestore stores data; Cloud Storage stores resumes and JD files; Razorpay takes payments; an embedding API powers semantic search.
+
+Flow: user -> Hosting/CDN -> Functions -> Firestore + Storage. Payment: Razorpay -> webhook function -> credits added -> post/apply spends 1 credit -> record saved -> embedding stored for search. Crawlers reach server-rendered /jobs pages through the same CDN.
+
+## Data model (Firestore)
+- `users/{uid}`: name, role (poster|seeker), credits (server-only), currency
+- `jobs/{id}`: owner, title, location, currency, current, expected, description, jdPath, open, created, expires, reporters[], embedding (vector, server-only)
+- `applications/{jobId_uid}`: jobId, jobOwner, applicant, resumePath, note, status, created, updated
+- `payments/{paymentId}`: uid, credits, amount, currency, at (idempotency record)
+- `ledger/{id}` (planned): every credit change with reason, for audit and refunds
+Indexes: jobs(open, expires), applications(applicant, created), applications(jobOwner, created), jobs(owner, created); vector index on jobs.embedding.
+
+## ADRs
+**ADR-001 Firebase serverless.** Scales per use, near zero cost at low traffic, no servers to patch. Trade-off: vendor lock-in; mitigated by keeping business rules in plain Node functions behind a small data-access layer.
+
+**ADR-002 Credits ledger, server-only.** Credits change only in Functions inside transactions; payment webhook is signature-verified and idempotent by payment ID. Clients cannot write credits (Firestore rules).
+
+**ADR-003 Server-rendered SEO pages.** The app is a client-side SPA, so job pages are rendered by Functions at /jobs/<id>-<slug> with JobPosting JSON-LD and cached at the CDN. Closed or expired jobs return 410.
+
+**ADR-004 Semantic search (retrieval only).** Embed each job once at write time (title + location + description); embed the query at search time; use Firestore vector search (nearest neighbours) combined with metadata filters (open, not expired, location). Techniques used: embeddings, hybrid keyword + vector retrieval, metadata filtering, query-embedding cache, keyword fallback if the embedding service is down, and a small golden query set to measure result quality. Generation (full RAG answers) is out of scope until a help assistant is approved. Cost: about $0.15 per million input tokens for the embedding model, so a 150-token job costs a fraction of a paisa.
+
+**ADR-005 Razorpay.** Domestic UPI/cards at 2% plus GST, international cards at 3% plus GST. Webhook is the source of truth for credits; the browser never grants credits.
+
+## Threat model (summary)
+Fake credits (blocked by server-only writes + signed webhook); spam and scams (fees, caps, content screening, reports); resume leakage (private bucket, signed links, retention); XSS (escape all output, JSON-LD escaped); abuse of search (rate limit, cache); account takeover (verified email link, App Check planned).
+
+## Cost model
+See docs/sdlc/COST-MODEL.md.

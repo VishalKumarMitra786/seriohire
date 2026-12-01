@@ -1,0 +1,58 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import fs from 'node:fs';
+
+const pdf = (name) => { const p = `/tmp/${name}.pdf`; fs.writeFileSync(p, '%PDF-1.4 test'); return p; };
+async function a11y(page, label) {
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(r.violations.map(v => v.id), `axe on ${label}`).toEqual([]);
+}
+const signIn = async (page, email, role) => {
+  await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
+  if (role) await page.check(`input[value=${role}]`); await page.click('button:has-text("Continue")');
+};
+
+test.use({ locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
+
+test('R1-R3 R5: poster posts, applicant applies, status flows back; accessible', async ({ page }) => {
+  await page.goto('/'); await a11y(page, 'home');
+  await signIn(page, 'boss@x.com', 'poster'); await expect(page.locator('h1')).toHaveText('Post a job');
+  await page.click('nav >> text=Credits'); await a11y(page, 'wallet');
+  await expect(page.locator('[data-pack]').first()).toContainText('₹10');           // R5 India shows INR, Rs 10 pack
+  await page.click('text=Pay ₹45');
+  await page.click('nav >> text=Post a job');
+  await page.fill('#t', 'Backend Dev'); await page.fill('#l', 'Pune'); await page.fill('#c', '800000'); await page.fill('#e', '1200000');
+  await page.fill('#d', 'Build APIs in .NET.'); await page.setInputFiles('#jd', pdf('jd')); await a11y(page, 'post form');
+  await page.click('button:has-text("Post job")'); await expect(page.locator('h1')).toHaveText('My jobs'); await a11y(page, 'my jobs');
+  await page.click('text=Sign out');
+
+  await signIn(page, 'dev@y.com', 'seeker'); await expect(page.locator('article')).toHaveCount(1); await a11y(page, 'jobs list');
+  await page.click('nav >> text=Credits'); await page.click('[data-pack] >> nth=0');
+  await page.goto('/#/'); await page.click('text=Apply >> nth=0');
+  await page.click('button:has-text("Submit application")'); await expect(page.locator('#err')).toContainText('resume');   // R2
+  await page.setInputFiles('#r', pdf('resume')); await page.click('button:has-text("Submit application")');
+  await expect(page.locator('.badge')).toHaveText('Applied'); await a11y(page, 'my applications');
+  await page.click('text=Sign out');
+
+  await signIn(page, 'boss@x.com'); await page.click('nav >> text=My jobs');
+  await page.selectOption('select[data-app]', 'interview'); await page.click('text=Sign out');
+  await signIn(page, 'dev@y.com'); await page.click('nav >> text=My applications');
+  await expect(page.locator('.badge')).toHaveText('Interview');                                                           // R3
+});
+
+test('R6: links in a job description are rejected', async ({ page }) => {
+  await signIn(page, 'p2@x.com', 'poster'); await page.click('nav >> text=Credits'); await page.click('text=Pay ₹45'); await page.click('nav >> text=Post a job');
+  await page.fill('#t', 'X'); await page.fill('#l', 'Y'); await page.fill('#d', 'apply at http://evil.com'); await page.click('button:has-text("Post job")');
+  await expect(page.locator('#err')).toContainText('Links are not allowed');
+});
+
+test('R5: a UK visitor sees GBP with the original currency noted', async ({ browser }) => {
+  const seed = await browser.newContext({ locale: 'en-IN' }); const p = await seed.newPage();
+  await signIn(p, 'boss3@x.com', 'poster'); await p.click('nav >> text=Credits'); await p.click('text=Pay ₹45'); await p.click('nav >> text=Post a job');
+  await p.fill('#t', 'Dev'); await p.fill('#l', 'Pune'); await p.fill('#c', '800000'); await p.fill('#e', '1200000'); await p.fill('#d', 'APIs'); await p.click('button:has-text("Post job")');
+  await expect(p.locator('h1')).toHaveText('My jobs');
+  const state = await p.evaluate(() => localStorage.getItem('jb_demo_v1'));
+  const uk = await browser.newContext({ locale: 'en-GB' }); const q = await uk.newPage();
+  await q.goto('/'); await q.evaluate(s => localStorage.setItem('jb_demo_v1', s), state); await q.reload();
+  await expect(q.locator('article dl dd').nth(1)).toContainText('£'); await expect(q.locator('article dl dd').nth(1)).toContainText('listed as');
+});

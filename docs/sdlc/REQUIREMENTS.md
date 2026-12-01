@@ -1,0 +1,36 @@
+# Requirements
+
+## Personas
+- **Poster**: posts jobs and manages applicants.
+- **Applicant**: finds jobs, applies, tracks status.
+- **Visitor/crawler**: reads public job pages.
+
+## Functional stories (status: done = in prototype, todo = production work)
+| ID | Story | Acceptance criteria (Given/When/Then) | Status |
+|---|---|---|---|
+| R1 | Poster posts a job | Given I am a verified poster with 1+ credit, when I submit title, location, current package, expected package and a short description (max 280 chars) with an optional PDF/Word JD, then the job is public and 1 credit is spent | done (demo) |
+| R2 | Applicant applies | Given I am a verified applicant with 1+ credit, when I upload a PDF/Word resume (max 2 MB) to an open job, then my application exists with status Applied and 1 credit is spent; applying twice is rejected | done (demo) |
+| R3 | Status tracking | When a poster sets Shortlisted/Interview/Offered/Rejected, then the applicant sees it on My applications | done (demo) |
+| R4 | Buy credits | Given I choose a pack in my currency, when Razorpay confirms payment, then credits are added exactly once even if the webhook retries | todo |
+| R5 | Local currency | Given my browser region is India, prices show INR; otherwise my region currency, with an override menu | done |
+| R6 | Serious-only controls | Daily caps, no links/emails/phones in text, 30-day expiry, report-to-hide at 3 reports | done (demo) |
+| R7 | Verified sign-in | Email-link sign-in; paid actions require a verified email | todo |
+| R8 | Crawlable jobs | Each open job has a server-rendered URL with JobPosting data; closed or expired jobs return 410; sitemap lists open jobs | done (functions, untested live) |
+| R9 | Semantic search | Given a query by meaning, when searching, then relevant jobs rank above keyword-only matches; falls back to keyword search if the embedding service fails | todo |
+| R10 | Response guarantee | If a poster does not change an application status within 14 days, the applicant's credit is refunded | todo |
+| R11 | Moderation | Admin can review reported jobs and block repeat offenders | todo |
+| R12 | Resume retention | Resumes are deleted 90 days after the job closes | todo |
+
+## Non-functional requirements
+- Accessibility: WCAG 2.2 AA on every screen, keyboard operable, 44px targets.
+- Performance: job page p95 server time under 500 ms (cached under 100 ms); app under 100 KB JS.
+- Cost: infrastructure plus AI under about ₹0.5 per paid action.
+- Security: credits and payments server-side only; private resumes; signed short-lived download links.
+- Availability: serverless, multi-zone by default; payment webhook is idempotent so retries are safe.
+- Privacy: collect the minimum; delete on request; privacy policy and terms before launch.
+- i18n: currency by region now; UI translations later.
+
+## Open questions
+1. What do "current package" and "expected package" mean exactly (pay on offer vs candidate numbers)? Blocks salary in structured data.
+2. Refund policy for unused credits.
+3. Tax invoices for the ₹10 payments (GST) and who issues them.

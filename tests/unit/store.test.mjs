@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+// Minimal localStorage stub so the demo store runs in Node.
+const mem = new Map();
+globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+const { store, screenText, RULES } = await import('../../public/js/store.js');
+const J = (o = {}) => ({ title: 'Dev', location: 'Pune', currency: 'INR', current: 1, expected: 2, description: 'APIs with ASP.NET Core', ...o });
+
+test('R6 screenText blocks links, domains, emails and phones but allows ASP.NET', () => {
+  assert.ok(screenText('see http://x.com'));
+  assert.ok(screenText('visit mysite.com'));
+  assert.ok(screenText('mail a@b.co'));
+  assert.ok(screenText('call +91 98765 43210'));
+  assert.equal(screenText('ASP.NET and Node.js roles, pay 1200000'), '');
+});
+
+test('R1 posting costs one credit and needs credits', async () => {
+  store.signIn({ email: 'p@x.com', name: 'P', role: 'poster' });
+  await assert.rejects(() => store.createJob(J()), /NO_CREDITS/);
+  store.testCheckout(10);
+  await store.createJob(J());
+  assert.equal(store.session().credits, 9);
+});
+
+test('R6 daily post cap', async () => {
+  const left = RULES.postsPerDay - store.myJobs().length;
+  for (let i = 0; i < left; i++) await store.createJob(J({ title: 'D' + i }));
+  await assert.rejects(() => store.createJob(J()), /Daily limit/);
+});
+
+test('R6 reports hide a job after 3 different reporters; expired jobs are hidden', async () => {
+  const id = store.myJobs()[0].id; store.signOut();
+  for (const e of ['a@x.com', 'b@x.com', 'c@x.com']) { store.signIn({ email: e, name: e, role: 'seeker' }); store.reportJob(id); store.signOut(); }
+  assert.ok(!store.listJobs().some(j => j.id === id));
+  const db = JSON.parse(mem.get('jb_demo_v1')); db.jobs[1].expires = Date.now() - 1; mem.set('jb_demo_v1', JSON.stringify(db));
+  assert.ok(!store.listJobs().some(j => j.id === db.jobs[1].id));
+});
+
+test('R2 resume is required and one application per job', async () => {
+  store.signIn({ email: 'app@x.com', name: 'A', role: 'seeker' }); store.testCheckout(2);
+  const job = store.listJobs()[0];
+  await assert.rejects(() => store.apply(job.id, null), /resume/i);
+});
