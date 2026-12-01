@@ -16,7 +16,7 @@
 | R6 | Serious-only controls | Daily caps, no links/emails/phones in text, 30-day expiry, report-to-hide at 3 reports | done (demo) |
 | R7 | Verified sign-in | Email-link sign-in; paid actions require a verified email | todo |
 | R8 | Crawlable jobs | Each open job has a server-rendered URL with JobPosting data; closed or expired jobs return 410; sitemap lists open jobs | done (functions, untested live) |
-| R9 | Semantic search | Given a query by meaning, when searching, then relevant jobs rank above keyword-only matches; falls back to keyword search if the embedding service fails | todo |
+| R9 | Semantic search | Given a query by meaning, when searching, then relevant jobs rank above keyword-only matches; falls back to keyword search if the embedding service fails | built (needs GEMINI_API_KEY secret and staging check) |
 | R10 | Response guarantee | If a poster does not change an application status within 14 days, the applicant's credit is refunded | todo |
 | R11 | Moderation | Admin can review reported jobs and block repeat offenders | todo |
 | R12 | Resume retention | Resumes are deleted 90 days after the job closes | todo |
