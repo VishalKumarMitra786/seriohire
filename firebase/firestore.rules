@@ -12,7 +12,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'currency']);
     }
     match /jobs/{id} {
-      allow read: if resource.data.open == true || request.auth.uid == resource.data.owner;
+      // Public reads only for open, unexpired jobs. Queries must include the same filters (open == true, expires > now).
+      allow read: if (resource.data.open == true && resource.data.expires > request.time.toMillis()) || request.auth.uid == resource.data.owner;
       allow update: if request.auth.uid == resource.data.owner
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open']);
     }

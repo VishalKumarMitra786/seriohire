@@ -1,4 +1,4 @@
-import { store, STATUSES, LIMITS } from './store.js';
+import { store, STATUSES, LIMITS, RULES } from './store.js';
 import { packsFor, money } from './pricing.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert } from './currency.js';
 
@@ -48,10 +48,11 @@ const views = {
       ${jobs.map(j => `<article class="card"><h2 style="margin:0">${esc(j.title)}</h2>
         <dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd><dt>Package</dt><dd>${esc(pkg(j))} <span class="muted">(current → expected)</span></dd><dt>Posted</dt><dd>${when(j.created)}</dd></dl>
         <p>${esc(j.description)}</p>
-        <div class="row">${fileLink(j.jd, 'Download job description')}
+        <div class="row">${u?.role === 'seeker' ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}${fileLink(j.jd, 'Download job description')}
         ${u?.role === 'seeker' ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply</a>`
           : !u ? `<a href="#/signin">Sign in to apply</a>` : ''}</div></article>`).join('') || '<p>No jobs match yet.</p>'}`,
-      after() { document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
+      after() { $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', () => { try { store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
+        document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
   },
 
   '/signin': () => ({ title: 'Sign in or sign up', html: `
@@ -83,6 +84,7 @@ const views = {
         <div><label for="e">Expected package <span class="hint">(per year)</span></label><input id="e" type="number" inputmode="numeric" min="0"></div></div>
         <label for="d">Short description <span class="hint">(2 or 3 lines, up to ${LIMITS.descMax} characters)</span></label>
         <textarea id="d" maxlength="${LIMITS.descMax}" aria-describedby="count"></textarea><p id="count" class="hint">0 / ${LIMITS.descMax}</p>
+        <p class="hint">For quality, descriptions cannot contain links, emails or phone numbers. Jobs stay open for ${RULES.jobDays} days.</p>
         <label for="jd">Job description file <span class="hint">(optional, PDF or Word)</span></label><input id="jd" type="file" accept=".pdf,.doc,.docx">
         <p id="err" class="error" role="alert"></p>
         <p class="card pay">Posting uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.</p>

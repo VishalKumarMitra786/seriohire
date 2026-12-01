@@ -19,6 +19,15 @@ const PACKS = {
   AED: [{ credits: 10, price: 11 }, { credits: 30, price: 30 }],
 };
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
+const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
+// Same rules as public/js/store.js. Keep conversations on the platform: no links, emails or phone numbers.
+function screenText(t) {
+  if (/https?:\/\/|www\.|\b[\w-]+\.(com|in|io|org|app|dev|xyz)\b/i.test(t)) return 'Links are not allowed. Describe the role in plain text or attach a JD file.';
+  if (/[\w.+-]+@[\w-]+\.\w+/.test(t)) return 'Email addresses are not allowed.';
+  if (/(\+?\d[\s-]?){10,}/.test(t)) return 'Phone numbers are not allowed.';
+  return '';
+}
+const countSince = async (col, field, uid) => (await db.collection(col).where(field, '==', uid).where('created', '>', Date.now() - DAY).count().get()).data().count;
 const str = (v, max) => String(v || '').trim().slice(0, max);
 
 async function spendCredit(tx, uid, role) {
@@ -33,12 +42,14 @@ exports.createJob = onCall(async (req) => {
   const uid = need(req); const d = req.data || {};
   const title = str(d.title, 80), location = str(d.location, 80), description = str(d.description, 280);
   if (!title || !location) throw new HttpsError('invalid-argument', 'Title and location are required.');
+  const bad = screenText(`${title} ${location} ${description}`); if (bad) throw new HttpsError('invalid-argument', bad);
+  if (await countSince('jobs', 'owner', uid) >= LIMITS.postsPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${LIMITS.postsPerDay} job posts per 24 hours.`);
   const jdPath = d.jdPath && String(d.jdPath).startsWith(`jd/${uid}/`) ? String(d.jdPath) : null;
   const ref = db.collection('jobs').doc();
   await db.runTransaction(async (tx) => {
     const u = await spendCredit(tx, uid, 'poster');
     tx.set(ref, { owner: uid, ownerName: u.name, title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
-      expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now() });
+      expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now(), expires: Date.now() + LIMITS.jobDays * DAY, reporters: [] });
   });
   return { id: ref.id };
 });
@@ -46,10 +57,12 @@ exports.createJob = onCall(async (req) => {
 exports.applyToJob = onCall(async (req) => {
   const uid = need(req); const { jobId, resumePath, note } = req.data || {};
   if (!String(resumePath || '').startsWith(`resumes/${uid}/`)) throw new HttpsError('invalid-argument', 'Attach your resume.');
+  const badNote = screenText(String(note || '')); if (badNote) throw new HttpsError('invalid-argument', badNote);
+  if (await countSince('applications', 'applicant', uid) >= LIMITS.appsPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${LIMITS.appsPerDay} applications per 24 hours.`);
   const jobRef = db.doc(`jobs/${jobId}`); const appRef = db.doc(`applications/${jobId}_${uid}`); // one application per job per user
   await db.runTransaction(async (tx) => {
     const [job, existing] = await Promise.all([tx.get(jobRef), tx.get(appRef)]);
-    if (!job.exists || !job.data().open) throw new HttpsError('failed-precondition', 'This job is no longer open.');
+    if (!job.exists || !job.data().open || job.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This job is no longer open.');
     if (existing.exists) throw new HttpsError('already-exists', 'You already applied to this job.');
     const u = await spendCredit(tx, uid, 'seeker');
     tx.set(appRef, { jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: u.name,
@@ -89,4 +102,34 @@ exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET] }, async (re
     tx.update(db.doc(`users/${uid}`), { credits: admin.firestore.FieldValue.increment(Number(credits)) });
   });
   res.send('ok');
+});
+
+// A job is hidden automatically once enough different people report it.
+exports.reportJob = onCall(async (req) => {
+  const uid = need(req); const ref = db.doc(`jobs/${req.data?.jobId}`);
+  await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref); if (!s.exists) throw new HttpsError('not-found', 'Job not found.');
+    const r = s.data().reporters || []; if (r.includes(uid)) throw new HttpsError('already-exists', 'You already reported this job.');
+    tx.update(ref, { reporters: [...r, uid], ...(r.length + 1 >= LIMITS.reportsToHide ? { open: false } : {}) });
+  });
+  return { ok: true };
+});
+
+// ---- SEO: crawlable pages, served through Firebase Hosting rewrites and cached at the CDN ----
+const seo = require('./seo');
+const live = () => db.collection('jobs').where('open', '==', true).where('expires', '>', Date.now());
+const cache = (res) => res.set('Cache-Control', 'public, max-age=300, s-maxage=3600');
+exports.jobPage = onRequest(async (req, res) => {
+  const m = req.path.match(/^\/jobs\/([A-Za-z0-9]+)/); const snap = m && await db.doc(`jobs/${m[1]}`).get();
+  const j = snap?.exists && { id: snap.id, ...snap.data() };
+  if (!j || !j.open || j.expires < Date.now()) return res.status(410).send('This job is no longer available.'); // 410 tells Google to drop it
+  cache(res); res.type('html').send(seo.renderJob(j));
+});
+exports.jobsIndex = onRequest(async (req, res) => {
+  const s = await live().orderBy('expires').limit(100).get(); const jobs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.created - a.created);
+  cache(res); res.type('html').send(seo.renderIndex(jobs));
+});
+exports.sitemap = onRequest(async (req, res) => {
+  const s = await live().orderBy('expires').limit(5000).get();
+  cache(res); res.type('xml').send(seo.renderSitemap(s.docs.map(d => ({ id: d.id, ...d.data() }))));
 });

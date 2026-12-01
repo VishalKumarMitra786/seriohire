@@ -11,6 +11,8 @@ Demo mode keeps data in the browser (localStorage); payments are simulated. Use 
 - Currency: job packages are shown in the visitor currency with "≈" plus the original listing currency. Rates in `public/js/currency.js` are approximate placeholders; replace with a daily rates feed before launch.
 - Accessibility: skip link, landmarks, labelled fields, focus moves to the page heading on navigation, live-region announcements, 44px targets, light/dark, reduced motion. axe-core (WCAG 2.2 AA) reports no violations on every screen.
 
+- Quality and SEO: daily caps, no contact details in text, 30-day expiry, report-to-hide, and crawlable job pages with JobPosting data. See `docs/QUALITY-AND-GROWTH.md`.
+
 ## Not yet done (production wiring)
 1. `public/js/store-firebase.js` (same methods as `store.js`) calling the functions in `firebase/functions/index.js`. Backend, rules and webhook are written but not deployed or tested.
 2. Razorpay Checkout in the wallet screen + enabling international payments on your Razorpay account.
