@@ -9,6 +9,11 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 const FILE_MAX = 2 * 1024 * 1024;
 const TYPES = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
 
+function loadRazorpay() {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((ok, no) => { const t = document.createElement('script'); t.src = 'https://checkout.razorpay.com/v1/checkout.js'; t.onload = ok; t.onerror = () => no(new Error('Could not load the payment window. Check your connection.')); document.head.appendChild(t); });
+}
+
 export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app);
   let cur = null;
@@ -59,7 +64,22 @@ export function createStore(cfg) {
       return { pending: true, email };
     },
     async signOut() { await fbSignOut(auth); cur = null; },
-    async testCheckout() { throw new Error('Payments open in the next release.'); },
+    // Real payment: server creates the order, Razorpay Checkout collects money, the signed webhook adds credits.
+    async checkout(currency, packIndex) {
+      const o = await call('createOrder', { currency, packIndex });
+      await loadRazorpay();
+      const before = cur.credits;
+      await new Promise((resolve, reject) => {
+        const rz = new window.Razorpay({ key: o.keyId, order_id: o.orderId, amount: o.amount, currency: o.currency, name: 'SerioHire',
+          description: 'Credits', prefill: { email: cur.email, name: cur.name }, theme: { color: '#1d4ed8' },
+          handler: () => resolve(), modal: { ondismiss: () => reject(new Error('Payment cancelled. You were not charged.')) } });
+        rz.on('payment.failed', (r) => reject(new Error(r.error?.description || 'Payment failed. You were not charged.')));
+        rz.open();
+      });
+      // Credits arrive via webhook, usually within seconds. Poll briefly, then tell the truth if it is slow.
+      for (let i = 0; i < 15; i++) { await loadProfile(); if (cur.credits > before) return cur.credits; await new Promise(r => setTimeout(r, 2000)); }
+      throw new Error('Payment received. Credits can take a minute to appear; refresh this page shortly.');
+    },
 
     async listJobs({ q = '', location: loc = '' } = {}) {
       const s = await getDocs(query(collection(db, 'jobs'), where('open', '==', true), where('expires', '>', Date.now()), orderBy('expires'), limit(100)));

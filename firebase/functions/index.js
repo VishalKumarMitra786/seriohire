@@ -10,14 +10,7 @@ const RZP_KEY_ID = defineSecret('RAZORPAY_KEY_ID');
 const RZP_KEY_SECRET = defineSecret('RAZORPAY_KEY_SECRET');
 const RZP_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 
-// Keep in sync with public/js/pricing.js. Amounts are in the currency's major unit.
-const PACKS = {
-  INR: [{ credits: 1, price: 10 }, { credits: 5, price: 45 }, { credits: 20, price: 160 }],
-  USD: [{ credits: 10, price: 3 }, { credits: 30, price: 8 }],
-  EUR: [{ credits: 10, price: 3 }, { credits: 30, price: 8 }],
-  GBP: [{ credits: 10, price: 2.5 }, { credits: 30, price: 7 }],
-  AED: [{ credits: 10, price: 11 }, { credits: 30, price: 30 }],
-};
+const { packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
 // Same rules as public/js/store.js. Keep conversations on the platform: no links, emails or phone numbers.
@@ -81,26 +74,22 @@ exports.getFileUrl = onCall(async (req) => {
 
 exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET] }, async (req) => {
   const uid = need(req); const { currency, packIndex } = req.data || {};
-  const pack = PACKS[currency]?.[packIndex]; if (!pack) throw new HttpsError('invalid-argument', 'Unknown pack.');
+  const pack = packFor(currency, packIndex); if (!pack) throw new HttpsError('invalid-argument', 'Unknown pack.');
   const Razorpay = require('razorpay'); const rz = new Razorpay({ key_id: RZP_KEY_ID.value(), key_secret: RZP_KEY_SECRET.value() });
-  const order = await rz.orders.create({ amount: Math.round(pack.price * 100), currency, notes: { uid, credits: String(pack.credits) } });
+  const order = await rz.orders.create({ amount: pack.amount, currency, notes: { uid, credits: String(pack.credits) } });
   return { orderId: order.id, keyId: RZP_KEY_ID.value(), amount: order.amount, currency };
 });
 
 // Credits are added here, from Razorpay's signed webhook, so closing the browser mid-payment never loses a purchase.
 exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET] }, async (req, res) => {
-  const sig = req.get('x-razorpay-signature') || '';
-  const expected = crypto.createHmac('sha256', RZP_WEBHOOK_SECRET.value()).update(req.rawBody).digest('hex');
-  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.status(400).send('bad signature');
+  if (!verifyWebhookSignature(req.rawBody, req.get('x-razorpay-signature'), RZP_WEBHOOK_SECRET.value())) return res.status(400).send('bad signature');
   if (req.body.event !== 'payment.captured') return res.send('ignored');
-  const p = req.body.payload.payment.entity; const { uid, credits } = p.notes || {};
-  if (!uid || !Number(credits)) return res.send('no notes');
-  const payRef = db.doc(`payments/${p.id}`);
-  await db.runTransaction(async (tx) => {
-    if ((await tx.get(payRef)).exists) return; // idempotent: Razorpay may retry
-    tx.set(payRef, { uid, credits: Number(credits), amount: p.amount, currency: p.currency, at: Date.now() });
-    tx.update(db.doc(`users/${uid}`), { credits: admin.firestore.FieldValue.increment(Number(credits)) });
-  });
+  const p = req.body.payload.payment.entity;
+  const r = creditsForPayment(p); if (r.error) { console.warn('payment not credited', p.id, r.error); return res.send(r.error); }
+  const inc = (n) => admin.firestore.FieldValue.increment(n);
+  await db.runTransaction((tx) => recordPayment(tx, {
+    payRef: db.doc(`payments/${p.id}`), userRef: db.doc(`users/${r.uid}`), ledgerRef: db.collection('ledger').doc(), inc,
+  }, p, r.credits, r.uid));
   res.send('ok');
 });
 

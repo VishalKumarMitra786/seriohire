@@ -24,5 +24,6 @@ service cloud.firestore {
         && request.resource.data.status in ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
     }
     match /payments/{id} { allow read, write: if false; }
+    match /ledger/{id} { allow read, write: if false; }
   }
 }
