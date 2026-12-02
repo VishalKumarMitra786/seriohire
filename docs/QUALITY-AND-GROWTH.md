@@ -10,7 +10,7 @@
 
 ## Quality layers (recommended next)
 - Require a verified email (Firebase email-link sign-in) before any paid action.
-- Response guarantee: if a poster has not changed an application's status within 14 days, refund the applicant's credit. This keeps posters accountable the same way the fee keeps applicants accountable.
+- Response guarantee (PAUSED for now, no automatic refunds until there is a strong user base): if a poster has not changed an application's status within 14 days, refund the applicant's credit. This keeps posters accountable the same way the fee keeps applicants accountable.
 - Admin review queue for reported jobs and a block list for repeat offenders.
 - Employer verification badge (work email domain match) as a later upgrade.
 

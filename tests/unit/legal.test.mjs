@@ -12,9 +12,9 @@ test('legal content has the four pages and no empty sections', () => {
     for (const s of p.sections) { assert.ok(s.heading.trim(), p.path); assert.ok(s.body.length > 0 && s.body.every(t => t.trim()), `${p.path}: ${s.heading}`); }
   }
 });
-test('refund page keeps the owner decision marker and 14 day rule', () => {
+test('refund page keeps the owner decision marker and has no automatic-refund promise', () => {
   const t = JSON.stringify(LEGAL.refunds);
-  assert.match(t, /TO CONFIRM: refund policy for unused credits/); assert.match(t, /14 days/);
+  assert.match(t, /TO CONFIRM: refund policy for unused credits/); assert.doesNotMatch(t, /14 days|refunded to your credit balance automatically/);
 });
 test('static pages are in sync with legal.js (run node scripts/build-legal.mjs)', () => {
   for (const p of Object.values(LEGAL)) assert.equal(fs.readFileSync(`public/${p.path}.html`, 'utf8'), page(p), p.path);
