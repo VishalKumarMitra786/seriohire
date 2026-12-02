@@ -118,3 +118,14 @@ test('R2 apply rejects without credits before uploading', async () => {
   const { store } = setup({ credits: 0 }); await store.init();
   await assert.rejects(() => store.apply('j1', { type: 'application/pdf', size: 1, name: 'r.pdf' }), /NO_CREDITS/);
 });
+
+test('sign-in link opened in another browser asks for the email, then signs in', async () => {
+  globalThis.history = { replaceState() {} };
+  const { store, fb } = setup({ signedIn: false });
+  fb.emailLink = { user: { uid: 'u9' } };
+  await store.init();
+  assert.equal(store.linkNeedsEmail(), true, 'no saved email: ask for it instead of doing nothing');
+  await store.completeLink({ email: 'Me@X.com', name: 'Me' });
+  assert.equal(store.linkNeedsEmail(), false);
+  fb.emailLink = null;
+});
