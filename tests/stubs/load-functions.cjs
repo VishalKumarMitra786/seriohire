@@ -35,6 +35,8 @@ function loadFunctions() {
   const fakes = {
     'firebase-admin': { initializeApp() {}, firestore, storage: () => ({}) },
     'firebase-functions/v2/https': { HttpsError, onCall: (o, f) => f || o, onRequest: (o, f) => f || o },
+    'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
+    'firebase-functions/v2/firestore': { onDocumentUpdated: (o, f) => f },
     'firebase-functions/params': { defineSecret: (name) => ({ value: () => state.secrets[name] }) },
     razorpay: class { constructor() { this.orders = { create: async (o) => { state.razorpayCalls.push(o); return { id: 'order_test1', amount: o.amount }; } }; } },
   };
