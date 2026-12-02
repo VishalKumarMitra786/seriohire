@@ -63,7 +63,8 @@ dl.meta dt{color:var(--muted)}dl.meta dd{margin:0}
 .hero{display:grid;gap:2rem;align-items:center;padding:2rem 0 1rem}
 @media(min-width:48rem){.hero{grid-template-columns:1.2fr .8fr;gap:3rem;padding:3.5rem 0 2rem}}
 .hero .lead{font-size:1.3rem;max-width:30rem}
-.hero mark{background:var(--dawn);color:var(--dawn-ink);padding:0 .2em;border-radius:.2em}
+.hero mark{display:inline-block;line-height:1.05;background:var(--dawn);color:var(--dawn-ink);padding:.02em .18em .06em;border-radius:.2em}
+.hero h1{text-wrap:balance}
 .hero .actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.5rem}
 .hero .actions .btn{min-height:56px;font-size:1.1rem}
 .hero .fine{color:var(--muted);font-size:.95rem;margin-top:1rem}
