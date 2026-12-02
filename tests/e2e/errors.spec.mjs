@@ -41,7 +41,7 @@ test('errors: a throwing data layer shows "Something went wrong", and Try again 
   await axe(page, 'error screen');
   await page.evaluate(() => { window.__heal = true; });
   await page.click('button:has-text("Try again")');
-  await expect(page.locator('h1')).toHaveText('Open jobs');
+  await expect(page.locator('h1')).toHaveText('Lost your job? Be seen first.');
 });
 
 test('errors: a view that throws (listJobs) also shows the error screen, not a blank page', async ({ page }) => {
@@ -54,7 +54,7 @@ test('errors: a view that throws (listJobs) also shows the error screen, not a b
 test('errors: the app still renders when store.init() throws', async ({ page }) => {
   await stubData(page, `init: async () => { throw new Error('bad sign-in link'); }`);
   await page.goto('/');
-  await expect(page.locator('h1')).toHaveText('Open jobs');
+  await expect(page.locator('h1')).toHaveText('Lost your job? Be seen first.');
   await expect(page.locator('nav >> text=Sign in')).toBeVisible();
 });
 
@@ -75,7 +75,7 @@ test('R2 double-clicking Submit application creates exactly one application and 
   await page.fill('#t', 'Target'); await page.fill('#l', 'Pune'); await page.fill('#d', 'APIs'); await page.click('button:has-text("Post job")');
   await expect(page.locator('h1')).toHaveText('My jobs'); await page.click('text=Sign out');
   await signIn(page, 'dbl-seeker@x.com', 'seeker'); await buy(page, 'Pay ₹45'); await page.goto('/#/');
-  await page.click('text=Apply >> nth=0'); await page.setInputFiles('#r', pdf('dbl-resume'));
+  await page.click('.btn:has-text("Apply") >> nth=0'); await page.setInputFiles('#r', pdf('dbl-resume'));
   await page.dblclick('button:has-text("Submit application")');
   await expect(page.locator('h1')).toHaveText('My applications');
   await expect(page.locator('article')).toHaveCount(1);
@@ -132,7 +132,7 @@ test.describe('dark mode', () => {
   test.use({ colorScheme: 'dark' });
   test('axe: home and wallet have zero violations in dark mode', async ({ page }) => {
     expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
-    await page.goto('/'); await expect(page.locator('h1')).toHaveText('Open jobs'); await axe(page, 'home (dark)');
+    await page.goto('/'); await expect(page.locator('h1')).toHaveText('Lost your job? Be seen first.'); await axe(page, 'home (dark)');
     await signIn(page, 'dark@x.com', 'seeker'); await page.click('nav >> text=Credits');
     await expect(page.locator('h1')).toHaveText('Credits'); await axe(page, 'wallet (dark)');
   });
