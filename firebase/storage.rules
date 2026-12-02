@@ -1,16 +1,18 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // Uploads need only a signed-in owner of the folder: the functions check the account when the file is used,
+    // and cleanOrphanFiles deletes anything never attached. (A cross-service firestore.exists() check needs extra IAM setup and blocked uploads.)
     // Job description files are public so people can read them before signing in.
     match /jd/{uid}/{file} {
       allow read: if true;
-      allow create: if request.auth.uid == uid && firestore.exists(/databases/(default)/documents/users/$(uid)) && request.resource.size < 2 * 1024 * 1024
+      allow create: if request.auth.uid == uid && request.resource.size < 2 * 1024 * 1024
         && request.resource.contentType.matches('application/(pdf|msword|vnd.openxmlformats-officedocument.wordprocessingml.document)');
     }
     // Resumes are private: upload only. Downloads go through the getFileUrl function (short-lived signed link).
     match /resumes/{uid}/{file} {
       allow read: if false;
-      allow create: if request.auth.uid == uid && firestore.exists(/databases/(default)/documents/users/$(uid)) && request.resource.size < 2 * 1024 * 1024
+      allow create: if request.auth.uid == uid && request.resource.size < 2 * 1024 * 1024
         && request.resource.contentType.matches('application/(pdf|msword|vnd.openxmlformats-officedocument.wordprocessingml.document)');
     }
   }

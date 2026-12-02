@@ -269,6 +269,7 @@ async function render(moveFocus = true) {
   try { await store.refresh(); v = await (views[key] || views['/'])(b); }
   catch (e) { console.error(e); if (token !== renderToken) return; showError(); return; }
   if (!v || token !== renderToken) return; // a newer navigation won
+  $main.classList.remove('enter'); void $main.offsetWidth; $main.classList.add('enter');
   $main.innerHTML = v.html; document.title = `${v.title} · SerioHire`;
   renderNav(); v.after?.();
   if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }

@@ -95,3 +95,11 @@ dl.meta dt{color:var(--muted)}dl.meta dd{margin:0}
 .site-foot{text-align:center;padding:1.25rem;border-top:1px solid var(--rule);background:var(--card)}
 .foot-links{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;justify-content:center;list-style:none;margin:0;padding:0}
 .foot-links a{display:inline-flex;align-items:center;min-height:44px}
+
+/* Motion: short and calm. Off for people who ask for less motion. */
+.btn,.sample .fake,select,input,textarea,a{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+main.enter{animation:enter .2s ease-out}
+@keyframes enter{from{transform:translateY(8px)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.btn:hover{transform:none}}
