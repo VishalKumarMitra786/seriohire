@@ -9,7 +9,7 @@ const axe = async (page, label) => {
 };
 const signIn = async (page, email, role) => {
   await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
-  if (role) await page.check(`input[value=${role}]`); await page.click('button:has-text("Continue")');
+  if (role) await page.selectOption("#role", role); await page.click('button:has-text("Continue")');
 };
 const demoState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('jb_demo_v1')));
 const buy = async (page, text) => { await page.click('nav >> text=Credits'); await page.click(`text=${text}`); };
@@ -41,7 +41,7 @@ test('errors: a throwing data layer shows "Something went wrong", and Try again 
   await axe(page, 'error screen');
   await page.evaluate(() => { window.__heal = true; });
   await page.click('button:has-text("Try again")');
-  await expect(page.locator('h1')).toHaveText('Lost your job? Be seen first.');
+  await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.');
 });
 
 test('errors: a view that throws (listJobs) also shows the error screen, not a blank page', async ({ page }) => {
@@ -54,7 +54,7 @@ test('errors: a view that throws (listJobs) also shows the error screen, not a b
 test('errors: the app still renders when store.init() throws', async ({ page }) => {
   await stubData(page, `init: async () => { throw new Error('bad sign-in link'); }`);
   await page.goto('/');
-  await expect(page.locator('h1')).toHaveText('Lost your job? Be seen first.');
+  await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.');
   await expect(page.locator('nav >> text=Sign in')).toBeVisible();
 });
 
@@ -95,7 +95,7 @@ async function kbSignIn(page, email, role) {
   await page.goto('/#/signin');
   await tabTo(page, '#email'); await page.keyboard.type(email);
   await page.keyboard.press('Tab'); await page.keyboard.type(email);
-  await tabTo(page, 'input[name=role]:checked');
+  await tabTo(page, '#role');
   if (role === 'poster') await page.keyboard.press('ArrowDown');
   await tabTo(page, 'button[type=submit]'); await page.keyboard.press('Enter');
 }
@@ -132,7 +132,7 @@ test.describe('dark mode', () => {
   test.use({ colorScheme: 'dark' });
   test('axe: home and wallet have zero violations in dark mode', async ({ page }) => {
     expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
-    await page.goto('/'); await expect(page.locator('h1')).toHaveText('Lost your job? Be seen first.'); await axe(page, 'home (dark)');
+    await page.goto('/'); await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.'); await axe(page, 'home (dark)');
     await signIn(page, 'dark@x.com', 'seeker'); await page.click('nav >> text=Credits');
     await expect(page.locator('h1')).toHaveText('Credits'); await axe(page, 'wallet (dark)');
   });

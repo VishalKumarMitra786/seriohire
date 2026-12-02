@@ -9,7 +9,7 @@ async function a11y(page, label) {
 }
 const signIn = async (page, email, role) => {
   await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
-  if (role) await page.check(`input[value=${role}]`); await page.click('button:has-text("Continue")');
+  if (role) await page.selectOption("#role", role); await page.click('button:has-text("Continue")');
 };
 
 test.use({ locale: 'en-IN', timezoneId: 'Asia/Kolkata' });

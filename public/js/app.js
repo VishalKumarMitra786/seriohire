@@ -42,23 +42,24 @@ const views = {
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
     const jobs = await store.listJobs({ q: q.get('q') || '', location: q.get('loc') || '' });
     const u = store.session(); const filtered = !!(q.get('q') || q.get('loc'));
-    const cta = !u ? ['#/signin', 'Sign up and post your skills'] : u.role === 'poster' ? ['#/talent', 'Find people looking for work'] : ['#/looking', "Post that you're looking for work"];
+    const cta = u?.role === 'poster' ? ['#/talent', 'Find people'] : ['#/looking', 'Post skills'];
+    const actions = !u ? `<a class="btn" href="#/signin">Sign up</a><a class="btn secondary" href="#/" id="to-jobs">Browse jobs</a>` : `<a class="btn" href="${cta[0]}">${cta[1]}</a><a class="btn secondary" href="#/" id="to-jobs">Browse jobs</a>`;
     const heroHtml = filtered ? '<h1 id="h">Open jobs</h1>' : `
       <section class="hero" aria-labelledby="h">
         <div>
-          <h1 id="h">Lost your job? Be seen <mark>first.</mark></h1>
-          <p class="lead">Post your skills. Employers invite you.</p>
-          <div class="actions"><a class="btn" href="${cta[0]}">${cta[1]}</a><a class="btn secondary" href="#/" id="to-jobs">Browse open jobs</a></div>
+          <h1 id="h">Hire or get hired. <mark>Seriously.</mark></h1>
+          <p class="lead">Find a job or find people.</p>
+          <div class="actions">${actions}</div>
           <p class="fine">1 credit per post or application.</p>
         </div>
-        <div class="sample" aria-hidden="true"><div class="top"><strong>Backend developer</strong><span class="tag">Recently lost job</span></div><p>Pune · APIs, Azure, SQL</p><div class="fake">Invite to apply</div></div>
+        <div class="sample" aria-hidden="true"><div class="top"><strong>Backend developer</strong><span class="tag">Recently lost job</span></div><p>Pune · APIs, Azure, SQL</p><div class="fake">Invite</div></div>
       </section>
       <section class="band" aria-labelledby="how"><h2 id="how">How it works</h2>
-        <ol class="steps"><li><strong>Post your skills</strong></li><li><strong>Employers invite you</strong></li><li><strong>Apply and track</strong></li></ol></section>
+        <ol class="steps"><li><strong>Pick your side</strong></li><li><strong>Post a job or your skills</strong></li><li><strong>Connect and track</strong></li></ol></section>
       <section class="band soft" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
         <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>
       <h2 id="open-jobs" tabindex="-1">Open jobs</h2>`;
-    return { title: filtered ? 'Open jobs' : 'Lost your job? Be seen first', html: `
+    return { title: filtered ? 'Open jobs' : 'Hire or get hired. Seriously.', html: `
       ${heroHtml}
       <form class="card row" role="search" aria-label="Filter jobs" id="filter">
         <div class="grow"><label for="q">Keyword</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
@@ -135,14 +136,14 @@ const views = {
     <form class="card" id="f" novalidate>
       <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
       <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
-      <fieldset style="border:0;padding:0;margin:.8rem 0 0"><legend style="font-weight:600">I want to <span class="hint">(new accounts only)</span></legend>
-        <label style="font-weight:400"><input type="radio" name="role" value="seeker" checked style="width:auto;min-height:0"> Find a job (Applicant)</label>
-        <label style="font-weight:400"><input type="radio" name="role" value="poster" style="width:auto;min-height:0"> Post jobs (Poster)</label></fieldset>
+      <label for="role">I am <span class="hint">(new accounts only)</span></label>
+      <select id="role" name="role"><option value="seeker">Looking for a job</option><option value="poster">Hiring</option></select>
       <p id="err" class="error" role="alert"></p><p id="msg" role="status"></p>
       <button class="btn" type="submit">Continue</button>
       <p class="muted">${store.mode === 'demo' ? 'Demo mode: no password.' : 'We email you a sign-in link. No password needed.'}</p>
     </form>`,
-    after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = '';
+    after() { if ((location.hash.split('?')[1] || '').includes('as=poster')) $('role').value = 'poster';
+      document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = '';
       try { const r = await store.signIn({ email: $('email').value, name: $('name').value, role: new FormData(e.target).get('role') });
         if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Open it on this device to continue.`; return; }
         location.hash = store.session().role === 'poster' ? '#/post' : '#/'; render(); }
@@ -212,7 +213,8 @@ const views = {
         <p class="card pay">${free ? `This is an invited application: <strong>free</strong> (${RULES.freeInvitedApps - (u.freeInvitedApps || 0)} free left).` : `Applying uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.`}</p>
         <button class="btn" type="submit">Submit application</button>
       </form>`,
-      after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
+      after() { if ((location.hash.split('?')[1] || '').includes('as=poster')) $('role').value = 'poster';
+      document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
         try { await store.apply(jid, $('r').files[0], $('n').value); say('Application submitted.'); location.hash = '#/my'; render(); } catch (x) { if (sb) sb.disabled = false; fail(document.getElementById('err'), x); } }); } };
   },
 
