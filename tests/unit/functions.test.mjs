@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+const { loadFunctions } = createRequire(import.meta.url)('../stubs/load-functions.cjs');
+
+const DAY = 864e5;
+const WH_KEY = ['fake', 'razorpay_webhook_secret'].join('-');
+const sign = (body, key = WH_KEY) => crypto.createHmac('sha256', key).update(body).digest('hex');
+function res() { const r = { statusCode: 200, body: undefined, status(c) { r.statusCode = c; return r; }, send(b) { r.body = b; return r; } }; return r; }
+const hook = (env, { method = 'POST', body, secret: key, sig } = {}) => {
+  const raw = Buffer.from(JSON.stringify(body || {}));
+  const req = { method, rawBody: raw, body: body || {}, get: () => sig ?? sign(raw, key) };
+  const r = res(); return env.fns.razorpayWebhook(req, r).then(() => r);
+};
+const captured = (id, orderId, amount = 1000) => ({ event: 'payment.captured', payload: { payment: { entity: { id, order_id: orderId, amount, currency: 'INR' } } } });
+const user = (role, credits, name = 'U') => ({ role, credits, name });
+const code = (c) => (e) => e.code === c;
+// Each test gets a fresh module + in-memory database.
+const env = (fn) => async () => { const e = loadFunctions(); try { await fn(e); } finally { e.restore(); } };
+const call = (e, name, uid, data) => e.fns[name]({ auth: uid ? { uid } : null, data });
+const ledgerRows = (e) => [...e.state.data.keys()].filter(k => k.startsWith('ledger/'));
+
+test('R4 webhook rejects non-POST with 405', env(async (e) => {
+  const r = await hook(e, { method: 'GET' }); assert.equal(r.statusCode, 405);
+}));
+test('R4 webhook rejects a bad signature with 400 and credits nothing', env(async (e) => {
+  e.state.data.set('orders/o1', { uid: 'u1', credits: 1, amount: 1000, currency: 'INR' }); e.state.data.set('users/u1', user('poster', 0));
+  const r = await hook(e, { body: captured('pay1', 'o1'), sig: 'deadbeef' });
+  assert.equal(r.statusCode, 400); assert.equal(e.state.data.get('users/u1').credits, 0);
+  assert.equal((await hook(e, { body: captured('pay1', 'o1'), secret: 'wrong-key' })).statusCode, 400);
+}));
+test('R4 webhook ignores other events', env(async (e) => {
+  const r = await hook(e, { body: { event: 'payment.failed' } }); assert.equal(r.statusCode, 200); assert.equal(r.body, 'ignored');
+}));
+test('R4 unknown order is recorded as unmatched and returns 200', env(async (e) => {
+  const log = console.error; console.error = () => {};
+  try { const r = await hook(e, { body: captured('pay9', 'order_missing') }); assert.equal(r.statusCode, 200); }
+  finally { console.error = log; }
+  assert.equal(e.state.data.get('payments/pay9').status, 'unmatched'); assert.equal(ledgerRows(e).length, 0);
+}));
+test('R4 a valid payment credits once; a replay credits zero times with ONE ledger row', env(async (e) => {
+  e.state.data.set('orders/o1', { uid: 'u1', credits: 5, amount: 1000, currency: 'INR' }); e.state.data.set('users/u1', user('poster', 2));
+  const body = captured('pay1', 'o1');
+  assert.equal((await hook(e, { body })).body, 'ok'); assert.equal(e.state.data.get('users/u1').credits, 7);
+  assert.equal((await hook(e, { body })).body, 'ok'); assert.equal((await hook(e, { body })).statusCode, 200);
+  assert.equal(e.state.data.get('users/u1').credits, 7); assert.equal(ledgerRows(e).length, 1);
+}));
+test('R4 amount mismatch is not credited', env(async (e) => {
+  e.state.data.set('orders/o1', { uid: 'u1', credits: 5, amount: 1000, currency: 'INR' }); e.state.data.set('users/u1', user('poster', 0));
+  const log = console.error; console.error = () => {};
+  try { await hook(e, { body: captured('pay2', 'o1', 1) }); } finally { console.error = log; }
+  assert.equal(e.state.data.get('users/u1').credits, 0); assert.equal(e.state.data.get('payments/pay2').status, 'unmatched');
+}));
+
+test('R4 createOrder requires sign-in, a user doc and a known pack', env(async (e) => {
+  await assert.rejects(() => call(e, 'createOrder', null, { currency: 'INR', packIndex: 0 }), code('unauthenticated'));
+  await assert.rejects(() => call(e, 'createOrder', 'u1', { currency: 'INR', packIndex: 99 }), code('invalid-argument'));
+  await assert.rejects(() => call(e, 'createOrder', 'u1', { currency: 'INR', packIndex: 0 }), code('failed-precondition'));
+  assert.equal(e.state.razorpayCalls.length, 0);
+  e.state.data.set('users/u1', user('seeker', 0));
+  const r = await call(e, 'createOrder', 'u1', { currency: 'INR', packIndex: 0 });
+  assert.equal(r.orderId, 'order_test1'); assert.equal(r.amount, 1000);
+  assert.deepEqual(e.state.data.get('orders/order_test1'), { ...e.state.data.get('orders/order_test1'), uid: 'u1', credits: 1, amount: 1000, currency: 'INR' });
+}));
+
+const jobDoc = (o = {}) => ({ owner: 'p', title: 'Backend Dev', location: 'Pune', description: 'dotnet apis', open: true, expires: Date.now() + DAY, ...o });
+test('R9 searchJobs: empty query returns early without touching usage or embedding', env(async (e) => {
+  let embedded = 0; e.search.geminiEmbed = async () => { embedded++; return []; };
+  assert.deepEqual(await call(e, 'searchJobs', 'u1', { q: '  the and  ' }), { ids: [], mode: 'empty' });
+  assert.equal(embedded, 0); assert.ok(![...e.state.data.keys()].some(k => k.startsWith('searchUsage/')));
+  await assert.rejects(() => call(e, 'searchJobs', null, { q: 'dev' }), code('unauthenticated'));
+}));
+test('R9 searchJobs: per-user daily cap', env(async (e) => {
+  e.search.geminiEmbed = async () => [0.1, 0.2];
+  e.state.data.set(`searchUsage/u1_${new Date().toISOString().slice(0, 10)}`, { n: 100 });
+  await assert.rejects(() => call(e, 'searchJobs', 'u1', { q: 'backend' }), code('resource-exhausted'));
+  await call(e, 'searchJobs', 'u2', { q: 'backend' }); // another user is unaffected
+}));
+test('R9 searchJobs: falls back to keyword ranking when embedding throws', env(async (e) => {
+  e.search.geminiEmbed = async () => { throw new Error('embedding down'); };
+  e.state.data.set('jobs/a', jobDoc()); e.state.data.set('jobs/b', jobDoc({ title: 'Chef', description: 'kitchen' }));
+  const warn = console.warn; console.warn = () => {};
+  try { const r = await call(e, 'searchJobs', 'u1', { q: 'backend' }); assert.equal(r.mode, 'keyword'); assert.deepEqual(r.ids, ['a']); }
+  finally { console.warn = warn; }
+}));
+test('R9 searchJobs: semantic path when embedding works', env(async (e) => {
+  e.search.geminiEmbed = async () => [0.1, 0.2]; e.state.data.set('jobs/a', { ...jobDoc(), dist: 0.1 });
+  const r = await call(e, 'searchJobs', 'u1', { q: 'backend' }); assert.equal(r.mode, 'semantic'); assert.deepEqual(r.ids, ['a']);
+}));
+
+const J = { title: 'Dev', location: 'Pune', description: 'APIs' };
+test('R1 createJob: needs sign-in, credits and the poster role; success spends one credit', env(async (e) => {
+  e.search.geminiEmbed = async () => { throw new Error('skip'); }; const warn = console.warn; console.warn = () => {};
+  try {
+    await assert.rejects(() => call(e, 'createJob', null, J), code('unauthenticated'));
+    e.state.data.set('users/p', user('poster', 0)); e.state.data.set('users/s', user('seeker', 5));
+    await assert.rejects(() => call(e, 'createJob', 'p', J), (x) => x.code === 'failed-precondition' && x.message === 'NO_CREDITS');
+    await assert.rejects(() => call(e, 'createJob', 's', J), code('permission-denied'));
+    e.state.data.set('users/p', user('poster', 1));
+    const r = await call(e, 'createJob', 'p', J);
+    assert.ok(e.state.data.get(`jobs/${r.id}`).open); assert.equal(e.state.data.get('users/p').credits, 0);
+    await assert.rejects(() => call(e, 'createJob', 'p', J), (x) => x.message === 'NO_CREDITS'); // no free second post
+    assert.equal([...e.state.data.keys()].filter(k => k.startsWith('jobs/')).length, 1);
+  } finally { console.warn = warn; }
+}));
+test('R6 createJob rejects links and enforces the daily cap', env(async (e) => {
+  e.state.data.set('users/p', user('poster', 10));
+  await assert.rejects(() => call(e, 'createJob', 'p', { ...J, description: 'see http://x.com' }), code('invalid-argument'));
+  for (let i = 0; i < 5; i++) e.state.data.set(`jobs/x${i}`, jobDoc({ owner: 'p', created: Date.now() }));
+  await assert.rejects(() => call(e, 'createJob', 'p', J), code('resource-exhausted')); assert.equal(e.state.data.get('users/p').credits, 10);
+}));
+test('R2 applyToJob: no credits, expired job, duplicate, success', env(async (e) => {
+  const resumePath = 'resumes/s/1-cv.pdf';
+  e.state.data.set('jobs/j1', jobDoc()); e.state.data.set('jobs/old', jobDoc({ expires: Date.now() - 1 })); e.state.data.set('jobs/closed', jobDoc({ open: false }));
+  e.state.data.set('users/s', user('seeker', 0));
+  await assert.rejects(() => call(e, 'applyToJob', 's', { jobId: 'j1', resumePath }), (x) => x.message === 'NO_CREDITS');
+  await assert.rejects(() => call(e, 'applyToJob', 's', { jobId: 'j1', resumePath: 'resumes/other/x.pdf' }), code('invalid-argument'));
+  e.state.data.set('users/s', user('seeker', 3));
+  for (const jobId of ['old', 'closed', 'missing']) await assert.rejects(() => call(e, 'applyToJob', 's', { jobId, resumePath }), (x) => /no longer open/.test(x.message));
+  assert.equal(e.state.data.get('users/s').credits, 3);
+  await call(e, 'applyToJob', 's', { jobId: 'j1', resumePath });
+  assert.equal(e.state.data.get('users/s').credits, 2);
+  await assert.rejects(() => call(e, 'applyToJob', 's', { jobId: 'j1', resumePath }), code('already-exists'));
+  assert.equal(e.state.data.get('users/s').credits, 2); // duplicate costs nothing
+}));
