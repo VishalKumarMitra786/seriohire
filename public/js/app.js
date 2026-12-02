@@ -12,10 +12,9 @@ const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 const when = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const label = s => s[0].toUpperCase() + s.slice(1);
 // Show packages in the visitor's currency (INR in India); if the job was listed in another currency, show the original too.
-const pkg = j => { const v = viewerCurrency(); const orig = `${money(j.current, j.currency)} → ${money(j.expected, j.currency)}`;
+const pkg = j => { const v = viewerCurrency(); const orig = money(j.expected, j.currency);
   if (v === j.currency) return orig;
-  const a = money(convert(j.current, j.currency, v), v, { approx: true }), b = money(convert(j.expected, j.currency, v), v, { approx: true });
-  return `≈ ${a} → ${b} (listed as ${orig})`; };
+  return `≈ ${money(convert(j.expected, j.currency, v), v, { approx: true })} (listed as ${orig})`; };
 
 function say(msg) { $live.textContent = ''; setTimeout(() => ($live.textContent = msg), 30); }
 function fail(el, e) { el.textContent = e.message === 'NO_CREDITS' ? '' : e.message; if (e.message === 'NO_CREDITS') el.innerHTML = 'You are out of credits. <a href="#/wallet">Add credits</a> to continue.'; }
@@ -67,7 +66,7 @@ const views = {
       </form>
       <p class="muted" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
       ${jobs.map(j => `<article class="card"><h2 style="margin:0">${esc(j.title)}</h2>
-        <dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd><dt>Package</dt><dd>${esc(pkg(j))} <span class="muted">(current → expected)</span></dd><dt>Posted</dt><dd>${when(j.created)}</dd></dl>
+        <dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd><dt>Expected package</dt><dd>${esc(pkg(j))}</dd><dt>Posted</dt><dd>${when(j.created)}</dd></dl>
         <p>${esc(j.description)}</p>
         <div class="row">${u ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}${fileLink(j.jd, 'Download job description')}
         ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply</a>`
@@ -167,8 +166,7 @@ const views = {
         <label for="t">Job title</label><input id="t" required maxlength="80">
         <label for="l">Location <span class="hint">(city, country, or Remote)</span></label><input id="l" required maxlength="80" autocomplete="off">
         <label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>
-        <div class="grid two"><div><label for="c">Current package <span class="hint">(per year)</span></label><input id="c" type="number" inputmode="numeric" min="0"></div>
-        <div><label for="e">Expected package <span class="hint">(per year)</span></label><input id="e" type="number" inputmode="numeric" min="0"></div></div>
+        <label for="e">Expected package <span class="hint">(per year)</span></label><input id="e" type="number" inputmode="numeric" min="0">
         <label for="d">Short description <span class="hint">(2 or 3 lines, up to ${LIMITS.descMax} characters)</span></label>
         <textarea id="d" maxlength="${LIMITS.descMax}" aria-describedby="count"></textarea><p id="count" class="hint">0 / ${LIMITS.descMax}</p>
         <p class="hint">For quality, descriptions cannot contain links, emails or phone numbers. Jobs stay open for ${RULES.jobDays} days.</p>
@@ -180,7 +178,7 @@ const views = {
       after() {
         const d = document.getElementById('d'); d.addEventListener('input', () => document.getElementById('count').textContent = `${d.value.length} / ${LIMITS.descMax}`);
         document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const err = document.getElementById('err'); const sb = e.target.querySelector('button[type=submit], .btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
-          try { await store.createJob({ title: $('t').value, location: $('l').value, currency: $('cur').value, current: $('c').value, expected: $('e').value, description: d.value }, $('jd').files[0]);
+          try { await store.createJob({ title: $('t').value, location: $('l').value, currency: $('cur').value, expected: $('e').value, description: d.value }, $('jd').files[0]);
             say('Job posted.'); location.hash = '#/myjobs'; render(); } catch (x) { fail(err, x); if (sb) sb.disabled = false; } }); } };
   },
 

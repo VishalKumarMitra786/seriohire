@@ -24,7 +24,7 @@ test('R1-R3 R5: poster posts, applicant applies, status flows back; accessible',
   await expect(page.locator('[data-pack]').first()).toContainText('₹10');           // R5 India shows INR, Rs 10 pack
   await page.click('text=Pay ₹45');
   await page.click('nav >> text=Post job');
-  await page.fill('#t', 'Backend Dev'); await page.fill('#l', 'Pune'); await page.fill('#c', '800000'); await page.fill('#e', '1200000');
+  await page.fill('#t', 'Backend Dev'); await page.fill('#l', 'Pune'); await page.fill('#e', '1200000');
   await page.fill('#d', 'Build APIs in .NET.'); await page.setInputFiles('#jd', pdf('jd')); await a11y(page, 'post form');
   await page.click('button:has-text("Post job")'); await expect(page.locator('h1')).toHaveText('My jobs'); await a11y(page, 'my jobs');
   await page.click('text=Sign out');
@@ -52,7 +52,7 @@ test('R6: links in a job description are rejected', async ({ page }) => {
 test('R5: a UK visitor sees GBP with the original currency noted', async ({ browser }) => {
   const seed = await browser.newContext({ locale: 'en-IN' }); await demoOnly(seed); const p = await seed.newPage();
   await signIn(p, 'boss3@x.com', 'poster'); await p.click('nav >> text=Credits'); await p.click('text=Pay ₹45'); await p.click('nav >> text=Post job');
-  await p.fill('#t', 'Dev'); await p.fill('#l', 'Pune'); await p.fill('#c', '800000'); await p.fill('#e', '1200000'); await p.fill('#d', 'APIs'); await p.click('button:has-text("Post job")');
+  await p.fill('#t', 'Dev'); await p.fill('#l', 'Pune'); await p.fill('#e', '1200000'); await p.fill('#d', 'APIs'); await p.click('button:has-text("Post job")');
   await expect(p.locator('h1')).toHaveText('My jobs');
   const state = await p.evaluate(() => localStorage.getItem('jb_demo_v1'));
   const uk = await browser.newContext({ locale: 'en-GB' }); await demoOnly(uk); const q = await uk.newPage();

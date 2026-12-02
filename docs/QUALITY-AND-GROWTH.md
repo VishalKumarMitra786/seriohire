@@ -18,7 +18,7 @@
 - The app is a client-side SPA, which search engines cannot index job by job. Crawlable pages are served by Cloud Functions: `/jobs` (list) and `/jobs/<id>-<slug>` (one job), cached at the CDN.
 - Each job page has JobPosting structured data (Google for Jobs eligible), a canonical URL and social tags. Expired or closed jobs return HTTP 410 so Google drops them.
 - `/sitemap.xml` is generated from open jobs; `robots.txt` points to it.
-- `baseSalary` is intentionally not in the structured data until "current package / expected package" is defined as the pay on offer.
+- `baseSalary` is intentionally not in the structured data until the expected package is confirmed as the pay on offer.
 
 ## SEO and marketing checklist (do after deploy)
 1. Register seriohire.com in Google Search Console and Bing Webmaster Tools; submit the sitemap.
