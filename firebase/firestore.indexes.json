@@ -2,6 +2,7 @@
   "indexes": [
     { "collectionGroup": "jobs", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "open", "order": "ASCENDING" }, { "fieldPath": "expires", "order": "ASCENDING" } ] },
     { "collectionGroup": "jobs", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "open", "order": "ASCENDING" }, { "fieldPath": "embedding", "vectorConfig": { "dimension": 768, "flat": {} } } ] }
+    ,{ "collectionGroup": "applications", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "refunded", "order": "ASCENDING" }, { "fieldPath": "created", "order": "ASCENDING" } ] }
   ],
   "fieldOverrides": []
 }

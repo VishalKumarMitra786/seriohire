@@ -12,6 +12,9 @@ const RZP_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 const GEMINI_KEY = defineSecret('GEMINI_API_KEY');
 
 const search = require('./search');
+const life = require('./lifecycle');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
@@ -30,6 +33,9 @@ const str = (v, max) => String(v || '').trim().slice(0, max);
 async function spendCredit(tx, uid, role) {
   const ref = db.doc(`users/${uid}`); const snap = await tx.get(ref);
   if (!snap.exists || snap.data().role !== role) throw new HttpsError('permission-denied', 'Wrong role.');
+  const blocked = life.spendBlock(snap.data());
+  if (blocked === 'ACCOUNT_BLOCKED') throw new HttpsError('failed-precondition', 'ACCOUNT_BLOCKED: your account is blocked after a payment refund or dispute left a negative balance. Contact support.');
+  if (blocked) throw new HttpsError('failed-precondition', blocked);
   if (snap.data().credits < 1) throw new HttpsError('failed-precondition', 'NO_CREDITS');
   tx.update(ref, { credits: admin.firestore.FieldValue.increment(-1) });
   return snap.data();
@@ -68,7 +74,7 @@ exports.applyToJob = onCall(async (req) => {
     if (existing.exists) throw new HttpsError('already-exists', 'You already applied to this job.');
     const u = await spendCredit(tx, uid, 'seeker');
     tx.set(appRef, { jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
-      resumePath, note: str(note, 200), status: 'applied', created: Date.now(), updated: Date.now() });
+      resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
   });
   return { ok: true };
 });
@@ -92,10 +98,25 @@ exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET], maxInstanc
   return { orderId: order.id, keyId: RZP_KEY_ID.value(), amount: order.amount, currency };
 });
 
+// Refunds and disputes take back the credits that purchase granted. Idempotent per refund/dispute id (refunds/{id}).
+async function handleReversal(rev, res) {
+  const inc = (n) => admin.firestore.FieldValue.increment(n);
+  const pay = (await db.doc(`payments/${rev.paymentId}`).get()).data();
+  if (!pay || !pay.uid) console.error('REVERSAL FOR UNKNOWN PAYMENT', rev.kind, rev.id, rev.paymentId);
+  try {
+    const r = await db.runTransaction((tx) => life.reversePayment(tx, {
+      refRef: db.doc(`refunds/${rev.id}`), payRef: db.doc(`payments/${rev.paymentId}`), userRef: db.doc(`users/${pay?.uid || '_none'}`), ledgerRef: db.collection('ledger').doc(), inc }, rev));
+    if (r.blocked) console.error('USER BLOCKED after', rev.kind, rev.id, rev.paymentId);
+    return res.send(r.skipped || 'ok');
+  } catch (e) { console.error('REVERSAL FAILED', rev.id, e.message); throw e; } // 500 so Razorpay retries
+}
+
 // Credits are added here, from Razorpay's signed webhook, so closing the browser mid-payment never loses a purchase.
 exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET], maxInstances: 5 }, async (req, res) => {
   if (req.method !== 'POST') return res.status(405).send('POST only');
   if (!verifyWebhookSignature(req.rawBody, req.get('x-razorpay-signature'), RZP_WEBHOOK_SECRET.value())) return res.status(400).send('bad signature');
+  const rev = life.reversalFromEvent(req.body);
+  if (rev) return handleReversal(rev, res);
   if (req.body.event !== 'payment.captured') return res.send('ignored');
   const p = req.body.payload.payment.entity;
   const order = p.order_id ? (await db.doc(`orders/${p.order_id}`).get()).data() : null;
@@ -167,4 +188,70 @@ exports.jobsIndex = onRequest(async (req, res) => {
 exports.sitemap = onRequest(async (req, res) => {
   const s = await live().orderBy('expires').limit(5000).get();
   cache(res); res.type('xml').send(seo.renderSitemap(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+});
+
+// ---- R10, R12 and cleanup: scheduled jobs (no paid services; Cloud Scheduler free tier covers 3 jobs, then about 10 paise each per month) ----
+const inc = (n) => admin.firestore.FieldValue.increment(n);
+const bucket = () => admin.storage().bucket();
+const delFile = (path) => bucket().file(path).delete({ ignoreNotFound: true });
+
+// R10: refund 1 credit when an application sat untouched for 14+ days. Each refund is its own idempotent transaction.
+exports.refundUnanswered = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  const cutoff = Date.now() - life.POLICY.refundAfterDays * life.DAY; let n = 0;
+  const snap = await db.collection('applications').where('status', '==', 'applied').where('refunded', '==', false).where('created', '<', cutoff).limit(life.POLICY.batch).get();
+  for (const d of snap.docs) {
+    const ok = await db.runTransaction((tx) => life.refundApplication(tx, { appRef: d.ref, userRef: db.doc(`users/${d.data().applicant}`), ledgerRef: db.collection('ledger').doc(), inc }));
+    if (ok) n++;
+  }
+  console.log('refundUnanswered refunded', n, 'of', snap.size);
+});
+
+// Stamp closedAt when a job closes (owner, reports or admin) so retention can count 90 days from closure.
+exports.stampJobClosed = onDocumentUpdated({ document: 'jobs/{id}', maxInstances: 5 }, async (e) => {
+  if (life.shouldStampClosed(e.data.before.data(), e.data.after.data())) await e.data.after.ref.update({ closedAt: Date.now() });
+});
+
+async function purgeApplication(d) {
+  const path = d.data().resumePath; if (path) await delFile(path); // stored path, never a bucket scan
+  await d.ref.delete();
+}
+
+// R12: delete resumes and applications 90 days after the job ended (earlier of expiry and closure).
+exports.purgeExpiredApplications = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  const snap = await db.collection('applications').where('created', '<', Date.now() - life.POLICY.retentionDays * life.DAY).orderBy('created').limit(life.POLICY.batch).get();
+  const jobs = new Map(); let n = 0;
+  for (const d of snap.docs) {
+    const id = d.data().jobId; if (!jobs.has(id)) jobs.set(id, (await db.doc(`jobs/${id}`).get()).data() || null);
+    if (life.retentionDue(jobs.get(id))) { await purgeApplication(d); n++; }
+  }
+  console.log('purgeExpiredApplications deleted', n, 'of', snap.size);
+});
+
+// Delete my data: resumes, applications, Auth user; the user doc stays as a deleted marker; ledger rows are kept, anonymised.
+exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (req) => {
+  const uid = need(req);
+  const apps = await db.collection('applications').where('applicant', '==', uid).get();
+  for (const d of apps.docs) await purgeApplication(d);
+  for (const col of ['ledger', 'payments', 'orders']) {
+    const rows = await db.collection(col).where('uid', '==', uid).get();
+    for (const r of rows.docs) await r.ref.update({ uid: 'deleted' });
+  }
+  await db.doc(`users/${uid}`).set({ deleted: true, deletedAt: Date.now(), name: '', credits: 0 }, { merge: true });
+  try { await admin.auth().deleteUser(uid); } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
+  return { ok: true, applicationsDeleted: apps.size };
+});
+
+// Orphans: uploads older than 2 days that no job (jdPath) or application (resumePath) points at.
+exports.cleanOrphanFiles = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540, memory: '512MiB' }, async () => {
+  const ref = new Set();
+  (await db.collection('jobs').select('jdPath').get()).forEach((d) => d.data().jdPath && ref.add(d.data().jdPath));
+  (await db.collection('applications').select('resumePath').get()).forEach((d) => d.data().resumePath && ref.add(d.data().resumePath));
+  const files = [];
+  for (const prefix of ['jd/', 'resumes/']) {
+    const [list] = await bucket().getFiles({ prefix });
+    list.forEach((f) => files.push({ name: f.name, created: Date.parse(f.metadata.timeCreated) }));
+  }
+  const orphans = life.selectOrphans(files, ref).slice(0, life.POLICY.batch);
+  for (const name of orphans) await delFile(name);
+  console.log('cleanOrphanFiles deleted', orphans.length);
 });

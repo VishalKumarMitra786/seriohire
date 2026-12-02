@@ -12,6 +12,8 @@ service cloud.firestore {
       allow update: if request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'currency'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
+      // `blocked`, `deleted` and `credits` are written only by Functions. create is limited to four keys and update to
+      // name/currency, so a client can never set them. (A user can read their own doc, including `blocked`; Firestore cannot hide single fields.)
     }
     match /jobs/{id} {
       // Public reads only for open jobs; queries must filter open == true. Expiry is enforced by the functions and the app's query:
@@ -31,6 +33,7 @@ service cloud.firestore {
     match /orders/{id} { allow read, write: if false; }
     match /searchUsage/{id} { allow read, write: if false; }
     match /payments/{id} { allow read, write: if false; }
+    match /refunds/{id} { allow read, write: if false; }
     match /ledger/{id} { allow read, write: if false; }
     match /queryCache/{id} { allow read, write: if false; }
   }

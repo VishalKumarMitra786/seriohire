@@ -10,7 +10,8 @@ Flow: user -> Hosting/CDN -> Functions -> Firestore + Storage. Payment: Razorpay
 - `jobs/{id}`: owner, title, location, currency, current, expected, description, jdPath, open, created, expires, reporters[], embedding (vector, server-only)
 - `applications/{jobId_uid}`: jobId, jobOwner, applicant, resumePath, note, status, created, updated
 - `payments/{paymentId}`: uid, credits, amount, currency, at (idempotency record)
-- `ledger/{id}` (planned): every credit change with reason, for audit and refunds
+- `refunds/{id}`: server-only record per Razorpay refund/dispute id (idempotency); payments/{id} gains `reversedCredits`
+- `ledger/{id}`: every credit change with reason, for audit and refunds
 Indexes: jobs(open, expires), applications(applicant, created), applications(jobOwner, created), jobs(owner, created); vector index on jobs.embedding.
 
 ## ADRs

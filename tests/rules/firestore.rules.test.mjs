@@ -91,3 +91,36 @@ test('R4 orders, payments, ledger, searchUsage and queryCache are server-only', 
     await assertFails(getDoc(doc(as('alice'), path))); await assertFails(setDoc(doc(as('alice'), path), { a: 1 }));
   }
 });
+
+test('S4 refunds collection is server-only', async () => {
+  await seed((db) => setDoc(doc(db, 'refunds/rfnd_1'), { paymentId: 'p1' }));
+  await assertFails(getDoc(doc(as('alice'), 'refunds/rfnd_1')));
+  await assertFails(setDoc(doc(as('alice'), 'refunds/rfnd_2'), { paymentId: 'p1' }));
+  await assertFails(updateDoc(doc(as('alice'), 'refunds/rfnd_1'), { paymentId: 'p2' }));
+});
+
+test('S4 users cannot set or clear blocked or deleted, on create or update', async () => {
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR', blocked: false }));
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR', deleted: false }));
+  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'seeker', credits: -3, currency: 'INR', blocked: true }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { blocked: false }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { name: 'A2', blocked: false }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { deleted: true }));
+  await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { name: 'Alice' }));
+  await assertFails(getDoc(doc(as('carol'), 'users/alice')));
+});
+
+test('S4 the job owner can never change refunded (or refundedAt) on an application', async () => {
+  await seed((db) => setDoc(doc(db, 'applications/j1_alice'), app({ refunded: true })));
+  await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { refunded: false }));
+  await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'rejected', updated: now + 1, refunded: false }));
+  await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { refundedAt: 1 }));
+  await assertFails(updateDoc(doc(as('alice'), 'applications/j1_alice'), { refunded: false }));
+  await assertSucceeds(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'rejected', updated: now + 2 }));
+});
+
+test('S4 owners cannot set closedAt when closing a job', async () => {
+  await seed((db) => setDoc(doc(db, 'jobs/j1'), job()));
+  await assertFails(updateDoc(doc(as('bob'), 'jobs/j1'), { open: false, closedAt: now + 1e12 }));
+  await assertSucceeds(updateDoc(doc(as('bob'), 'jobs/j1'), { open: false }));
+});
