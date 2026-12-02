@@ -9,7 +9,9 @@ const db = admin.firestore();
 const RZP_KEY_ID = defineSecret('RAZORPAY_KEY_ID');
 const RZP_KEY_SECRET = defineSecret('RAZORPAY_KEY_SECRET');
 const RZP_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
+const GEMINI_KEY = defineSecret('GEMINI_API_KEY');
 
+const search = require('./search');
 const { packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
@@ -31,7 +33,7 @@ async function spendCredit(tx, uid, role) {
   return snap.data();
 }
 
-exports.createJob = onCall(async (req) => {
+exports.createJob = onCall({ secrets: [GEMINI_KEY] }, async (req) => {
   const uid = need(req); const d = req.data || {};
   const title = str(d.title, 80), location = str(d.location, 80), description = str(d.description, 280);
   if (!title || !location) throw new HttpsError('invalid-argument', 'Title and location are required.');
@@ -44,6 +46,11 @@ exports.createJob = onCall(async (req) => {
     tx.set(ref, { owner: uid, ownerName: u.name, title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
       expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now(), expires: Date.now() + LIMITS.jobDays * DAY, reporters: [] });
   });
+  // Embed once at write time. Best effort: a failure never blocks or refunds a paid post; search falls back to keywords.
+  try {
+    const vec = await search.geminiEmbed(search.jobText({ title, location, description }), GEMINI_KEY.value());
+    await ref.update({ embedding: admin.firestore.FieldValue.vector(vec) });
+  } catch (e) { console.warn('embed skipped', ref.id, e.message); }
   return { id: ref.id };
 });
 
@@ -91,6 +98,26 @@ exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET] }, async (re
     payRef: db.doc(`payments/${p.id}`), userRef: db.doc(`users/${r.uid}`), ledgerRef: db.collection('ledger').doc(), inc,
   }, p, r.credits, r.uid));
   res.send('ok');
+});
+
+// Semantic search (signed-in users only, so cost is attributable). Returns job ids in ranked order.
+// Query embeddings are cached; on any embedding failure we fall back to keyword ranking.
+exports.searchJobs = onCall({ secrets: [GEMINI_KEY] }, async (req) => {
+  need(req); const q = str(req.data?.q, 100); if (!q) return { ids: [], mode: 'empty' };
+  const now = Date.now();
+  try {
+    const key = search.queryKey(q); const cref = db.doc(`queryCache/${key}`); const c = await cref.get();
+    let vec = c.exists ? c.data().vec : null;
+    if (!vec) { vec = await search.geminiEmbed(q, GEMINI_KEY.value()); await cref.set({ vec, at: now }); }
+    const snap = await db.collection('jobs').where('open', '==', true)
+      .findNearest({ vectorField: 'embedding', queryVector: admin.firestore.FieldValue.vector(vec), limit: 40, distanceMeasure: 'COSINE', distanceResultField: 'dist' }).get();
+    const hits = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((h) => h.expires > now);
+    return { ids: search.blend(q, hits).map((h) => h.id), mode: 'semantic' };
+  } catch (e) {
+    console.warn('semantic search fell back to keywords', e.message);
+    const s2 = await live().orderBy('expires').limit(200).get();
+    return { ids: search.keywordRank(q, s2.docs.map((d) => ({ id: d.id, ...d.data() }))).map((j) => j.id), mode: 'keyword' };
+  }
 });
 
 // A job is hidden automatically once enough different people report it.

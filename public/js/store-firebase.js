@@ -84,7 +84,14 @@ export function createStore(cfg) {
     async listJobs({ q = '', location: loc = '' } = {}) {
       const s = await getDocs(query(collection(db, 'jobs'), where('open', '==', true), where('expires', '>', Date.now()), orderBy('expires'), limit(100)));
       const qq = q.toLowerCase(), ll = loc.toLowerCase();
-      return s.docs.map(jobOf).sort(byNewest).filter(j => (!ll || j.location.toLowerCase().includes(ll)) && (!qq || `${j.title} ${j.description}`.toLowerCase().includes(qq)));
+      const jobs = s.docs.map(jobOf).sort(byNewest).filter(j => !ll || j.location.toLowerCase().includes(ll));
+      const keyword = () => jobs.filter(j => !qq || `${j.title} ${j.description}`.toLowerCase().includes(qq));
+      if (!qq || !auth.currentUser) return keyword(); // semantic search is for signed-in users; everyone else gets keywords
+      try { // ranked ids by meaning; anything the server returns that we did not load is ignored
+        const { ids } = await call('searchJobs', { q });
+        const byId = new Map(jobs.map(j => [j.id, j])); const ranked = ids.map(id => byId.get(id)).filter(Boolean);
+        return ranked.length ? ranked : keyword();
+      } catch { return keyword(); }
     },
     async getJob(id) { const d = await getDoc(doc(db, 'jobs', id)); return d.exists() ? jobOf(d) : undefined; },
     async createJob(data, file) {
