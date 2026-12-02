@@ -104,6 +104,14 @@ export function createStore(cfg) {
     async closeJob(id) { await updateDoc(doc(db, 'jobs', id), { open: false }); },
     async reportJob(jobId) { await call('reportJob', { jobId }); },
 
+    // Seeker posts ("I am looking for work") and poster invitations.
+    async createTalent(data) { uid(); needCredit(); const r = await call('createTalent', data); await loadProfile(); return r; },
+    async listTalent(f = {}) { const r = await call('listTalent', { q: f.q || '', location: f.location || '' }); return r.talent; },
+    async myTalent() { const s = await getDocs(query(collection(db, 'talent'), where('owner', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
+    async closeTalent(id) { await updateDoc(doc(db, 'talent', id), { open: false }); },
+    async invite(talentId, jobId) { await call('inviteSeeker', { talentId, jobId }); },
+    async myInvites() { const s = await getDocs(query(collection(db, 'invites'), where('talentOwner', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
+
     async apply(jobId, file, note = '') {
       uid(); needCredit(); checkFile(file, true);
       const resumePath = await upload('resumes', file);

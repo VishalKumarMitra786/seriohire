@@ -13,6 +13,7 @@ const GEMINI_KEY = defineSecret('GEMINI_API_KEY');
 
 const search = require('./search');
 const life = require('./lifecycle');
+const tal = require('./talent');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
@@ -75,6 +76,51 @@ exports.applyToJob = onCall(async (req) => {
     const u = await spendCredit(tx, uid, 'seeker');
     tx.set(appRef, { jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
       resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
+  });
+  return { ok: true };
+});
+
+// ---- Seeker posts: "I am looking for work" (costs 1 credit) and poster invites (free, capped). Contact stays on the platform. ----
+exports.createTalent = onCall({ maxInstances: 5 }, async (req) => {
+  const uid = need(req); const d = req.data || {};
+  const headline = str(d.headline, 80), location = str(d.location, 80), about = str(d.about, 280); const skills = tal.cleanSkills(d.skills);
+  if (!headline || !location) throw new HttpsError('invalid-argument', 'Role wanted and location are required.');
+  if (!skills.length) throw new HttpsError('invalid-argument', 'Add at least one skill.');
+  const bad = screenText(`${headline} ${location} ${about} ${skills.join(' ')}`); if (bad) throw new HttpsError('invalid-argument', bad);
+  if (await countSince('talent', 'owner', uid) >= tal.LIMITS.perDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.perDay} posts per 24 hours.`);
+  const ref = db.collection('talent').doc();
+  await db.runTransaction(async (tx) => {
+    const u = await spendCredit(tx, uid, 'seeker');
+    tx.set(ref, { owner: uid, ownerName: safeName(u.name), headline, location, skills, about, currency: str(d.currency, 3), expected: Number(d.expected) || 0,
+      laidOff: d.laidOff === true, open: true, created: Date.now(), expires: Date.now() + tal.LIMITS.days * DAY });
+  });
+  return { id: ref.id };
+});
+
+// Only posters can browse seeker posts, and only through this function (the collection is not client-readable).
+exports.listTalent = onCall({ maxInstances: 10 }, async (req) => {
+  const uid = need(req);
+  const me = (await db.doc(`users/${uid}`).get()).data();
+  if (!me || me.role !== 'poster' || me.deleted === true) throw new HttpsError('permission-denied', 'Only posters can browse people looking for work.');
+  const q = str((req.data || {}).q, 80), loc = str((req.data || {}).location, 80);
+  const snap = await db.collection('talent').where('open', '==', true).orderBy('created', 'desc').limit(tal.LIMITS.listMax).get();
+  const rows = tal.visibleTalent(snap.docs.map((d) => ({ id: d.id, ...d.data() }))).filter((t) => tal.matchesTalent(t, q, loc));
+  return { talent: rows.map((t) => tal.publicTalent(t.id, t)) };
+});
+
+// A poster invites a seeker to one of their open jobs. The seeker then chooses whether to apply (applying costs them 1 credit).
+exports.inviteSeeker = onCall({ maxInstances: 5 }, async (req) => {
+  const uid = need(req); const { talentId, jobId } = req.data || {};
+  if (await countSince('invites', 'jobOwner', uid) >= tal.LIMITS.invitesPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.invitesPerDay} invitations per 24 hours.`);
+  const me = (await db.doc(`users/${uid}`).get()).data();
+  if (!me || me.role !== 'poster' || me.blocked === true) throw new HttpsError('permission-denied', 'Only posters can invite.');
+  const invRef = db.doc(`invites/${jobId}_${talentId}`);
+  await db.runTransaction(async (tx) => {
+    const [job, t, inv] = await Promise.all([tx.get(db.doc(`jobs/${jobId}`)), tx.get(db.doc(`talent/${talentId}`)), tx.get(invRef)]);
+    if (!job.exists || job.data().owner !== uid || !job.data().open || job.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'Choose one of your open jobs.');
+    if (!t.exists || !t.data().open || t.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This post is no longer open.');
+    if (inv.exists) throw new HttpsError('already-exists', 'You already invited this person to this job.');
+    tx.set(invRef, { jobId, jobTitle: job.data().title, jobOwner: uid, talentId, talentOwner: t.data().owner, created: Date.now() });
   });
   return { ok: true };
 });
@@ -235,6 +281,10 @@ exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (r
   if (me && me.blocked === true) throw new HttpsError('failed-precondition', 'Your account is under review after a refund or dispute. Contact support to delete your data.');
   const apps = await db.collection('applications').where('applicant', '==', uid).get();
   for (const d of apps.docs) await purgeApplication(d);
+  for (const col of ['talent', 'invites']) { // my seeker posts, and invitations sent to me
+    const mine = await db.collection(col).where(col === 'talent' ? 'owner' : 'talentOwner', '==', uid).get();
+    for (const r of mine.docs) await r.ref.delete();
+  }
   for (const col of ['ledger', 'payments', 'orders']) {
     const rows = await db.collection(col).where('uid', '==', uid).get();
     for (const r of rows.docs) await r.ref.update({ uid: 'deleted' });

@@ -3,7 +3,7 @@
 const KEY = 'jb_demo_v1';
 export const STATUSES = ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
 export const LIMITS = { descMax: 280, fileMaxBytes: 700 * 1024 }; // demo cap; production cap is 2 MB in storage.rules
-export const RULES = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
+export const RULES = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3, talentPerDay: 2, talentDays: 30, invitesPerDay: 20, skillsMax: 10 };
 const DAY = 864e5;
 // Keeps conversations and payments on the platform: no links, emails or phone numbers in free text.
 export function screenText(t) {
@@ -14,8 +14,9 @@ export function screenText(t) {
 }
 const ALLOWED = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
 
-const load = () => JSON.parse(localStorage.getItem(KEY) || '{"users":{},"jobs":[],"apps":[],"session":null}');
+const load = () => JSON.parse(localStorage.getItem(KEY) || '{"users":{},"jobs":[],"apps":[],"talent":[],"invites":[],"session":null}');
 const save = (db) => localStorage.setItem(KEY, JSON.stringify(db));
+const cleanSkills = (v) => { const seen = new Set(); return String(v || '').split(',').map(x => x.trim().replace(/\s+/g, ' ').slice(0, 30)).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, RULES.skillsMax); };
 const id = () => Math.random().toString(36).slice(2, 10);
 
 function toDataUrl(file) {
@@ -91,6 +92,43 @@ export const store = {
   },
   myJobs() { const db = load(); const u = me(db); return db.jobs.filter(j => j.owner === u.email).sort((a, b) => b.created - a.created); },
   closeJob(jid) { const db = load(); const j = db.jobs.find(x => x.id === jid && x.owner === me(db).email); if (j) { j.open = false; save(db); } },
+
+  // "I am looking for work" posts (1 credit). Posters browse them and invite people to a job; contact happens through an application.
+  createTalent({ headline, location, skills, about = '', currency, expected, laidOff }) {
+    const db = load(); const u = me(db); db.talent = db.talent || [];
+    if (u.role !== 'seeker') throw new Error('Only applicants can post that they are looking for work.');
+    const sk = cleanSkills(skills);
+    if (!String(headline).trim() || !String(location).trim()) throw new Error('Role wanted and location are required.');
+    if (!sk.length) throw new Error('Add at least one skill.');
+    if (about.length > LIMITS.descMax) throw new Error(`About you is limited to ${LIMITS.descMax} characters.`);
+    const bad = screenText(`${headline} ${location} ${about} ${sk.join(' ')}`); if (bad) throw new Error(bad);
+    if (db.talent.filter(t => t.owner === u.email && Date.now() - t.created < DAY).length >= RULES.talentPerDay) throw new Error(`Daily limit reached: ${RULES.talentPerDay} posts per 24 hours.`);
+    spend(u);
+    const t = { id: id(), owner: u.email, ownerName: u.name, headline: headline.trim(), location: location.trim(), skills: sk, about: about.trim(), currency, expected: Number(expected) || 0,
+      laidOff: !!laidOff, open: true, created: Date.now(), expires: Date.now() + RULES.talentDays * DAY };
+    db.talent.push(t); save(db); return t;
+  },
+  listTalent({ q = '', location = '' } = {}) {
+    const db = load(); const u = me(db);
+    if (u.role !== 'poster') throw new Error('Only posters can browse people looking for work.');
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return (db.talent || []).filter(t => t.open && t.expires > Date.now() && (!location || t.location.toLowerCase().includes(location.toLowerCase()))
+      && words.every(w => (t.headline + ' ' + t.skills.join(' ') + ' ' + t.about).toLowerCase().includes(w)))
+      .sort((a, b) => (b.laidOff - a.laidOff) || b.created - a.created)
+      .map(({ owner, ...pub }) => ({ ...pub, invited: (db.invites || []).filter(i => i.talentId === pub.id && i.jobOwner === u.email).map(i => i.jobId) }));
+  },
+  myTalent() { const db = load(); const u = me(db); return (db.talent || []).filter(t => t.owner === u.email).sort((a, b) => b.created - a.created); },
+  closeTalent(tid) { const db = load(); const t = (db.talent || []).find(x => x.id === tid && x.owner === me(db).email); if (t) { t.open = false; save(db); } },
+  invite(talentId, jobId) {
+    const db = load(); const u = me(db); db.invites = db.invites || [];
+    if (u.role !== 'poster') throw new Error('Only posters can invite.');
+    const job = db.jobs.find(j => j.id === jobId && j.owner === u.email && j.open && j.expires > Date.now()); if (!job) throw new Error('Choose one of your open jobs.');
+    const t = (db.talent || []).find(x => x.id === talentId && x.open && x.expires > Date.now()); if (!t) throw new Error('This post is no longer open.');
+    if (db.invites.some(i => i.jobId === jobId && i.talentId === talentId)) throw new Error('You already invited this person to this job.');
+    if (db.invites.filter(i => i.jobOwner === u.email && Date.now() - i.created < DAY).length >= RULES.invitesPerDay) throw new Error(`Daily limit reached: ${RULES.invitesPerDay} invitations per 24 hours.`);
+    db.invites.push({ id: id(), jobId, jobTitle: job.title, jobOwner: u.email, talentId, talentOwner: t.owner, created: Date.now() }); save(db);
+  },
+  myInvites() { const db = load(); const u = me(db); return (db.invites || []).filter(i => i.talentOwner === u.email).sort((a, b) => b.created - a.created); },
 
   async apply(jobId, file, note = '') {
     const db = load(); const u = me(db);

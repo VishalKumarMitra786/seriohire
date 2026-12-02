@@ -30,6 +30,13 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated'])
         && request.resource.data.status in ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
     }
+    // Seeker posts are listed to posters only through the listTalent function; the owner may read and close their own.
+    match /talent/{id} {
+      allow read: if request.auth.uid == resource.data.owner;
+      allow update: if request.auth.uid == resource.data.owner
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open']) && request.resource.data.open == false;
+    }
+    match /invites/{id} { allow read: if request.auth.uid == resource.data.talentOwner || request.auth.uid == resource.data.jobOwner; }
     match /orders/{id} { allow read, write: if false; }
     match /searchUsage/{id} { allow read, write: if false; }
     match /payments/{id} { allow read, write: if false; }
