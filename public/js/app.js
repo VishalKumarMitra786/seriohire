@@ -144,16 +144,16 @@ const views = {
 
   '/wallet': () => {
     const u = store.session(); if (!u) return redirect('#/signin');
-    const cur = viewerCurrency(); const packs = packsFor(cur);
+    const cur = viewerCurrency(); const payCur = cur === 'INR' ? 'INR' : 'USD'; const packs = packsFor(payCur);
     return { title: 'Credits', html: `
       <h1 id="h">Credits</h1><p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post or application uses 1 credit.</p>
-      <p class="muted">Prices shown in <strong>${cur}</strong>. Change the currency from the menu at the top.</p>
+      <p class="muted">You pay in <strong>${payCur}</strong>${cur === payCur ? '' : ` (about ${money(packs[0].price, cur)} for ${packs[0].credits} credits in ${cur}; your bank converts it)`}.</p>
       <h2>Buy credits</h2>
-      <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, cur)} <span class="muted">(${money(k.price / k.credits, cur)} each)</span></p>
-        <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, cur)}</button></div>`).join('')}</div>
+      <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} <span class="muted">(${money(k.price / k.credits, payCur)} each)</span></p>
+        <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}</button></div>`).join('')}</div>
       <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay (UPI, cards, international cards).</p>`,
       after() {
-        $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => { try { await store.testCheckout(packs[b.dataset.pack].credits); say('Credits added.'); render(false); } catch (x) { say(x.message); } })); } };
+        $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => { try { b.disabled = true; try { if (store.canTestPay) await store.testCheckout(packs[b.dataset.pack].credits); else await store.checkout(payCur, Number(b.dataset.pack)); } finally { b.disabled = false; } say('Credits added.'); render(false); } catch (x) { say(x.message); } })); } };
   },
 };
 
