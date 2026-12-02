@@ -135,7 +135,7 @@ const views = {
     <form class="card" id="f" novalidate>
       <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
       <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
-      <p id="err" class="error" role="alert"></p><p id="msg" role="status"></p>
+      <p id="err" class="error" role="alert">${esc(linkMsg)}</p><p id="msg" role="status"></p>
       <button class="btn" type="submit">Continue</button>
       <p class="muted">${store.mode === 'demo' ? 'Demo mode: no password.' : 'We email you a sign-in link. No password needed.'}</p>
     </form>`,
@@ -144,6 +144,19 @@ const views = {
         if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Open it on this device to continue.`; return; }
         location.hash = '#/'; render(); }
       catch (x) { fail(document.getElementById('err'), x); } }); } }),
+
+  '/confirm': () => ({ title: 'Confirm your email', html: `
+    <h1 id="h">Confirm your email</h1>
+    <form class="card" id="f" novalidate>
+      <p>You opened the link on a different browser. Enter the email you used.</p>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+      <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
+      <p id="err" class="error" role="alert"></p>
+      <button class="btn" type="submit">Confirm</button>
+    </form>`,
+    after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = '';
+      try { await store.completeLink({ email: $('email').value, name: $('name').value }); location.hash = '#/'; render(); }
+      catch (x) { if (store.linkNeedsEmail()) fail($('err'), new Error(store.takeLinkError())); else render(); } }); } }),
 
   '/post': () => {
     const u = store.session();
@@ -248,11 +261,12 @@ function showError() {
   document.getElementById('retry').addEventListener('click', () => render());
   const h = document.getElementById('h'); h.tabIndex = -1; h.focus();
 }
-let renderToken = 0;
+let renderToken = 0, linkMsg = '';
 async function render(moveFocus = true) {
   const token = ++renderToken;
   const raw = (location.hash || '#/').slice(1); const path = raw.split('?')[0];
-  const [, a, b] = path.split('/'); const key = '/' + (a || '');
+  const [, a, b] = path.split('/'); let key = '/' + (a || '');
+  if (store.linkNeedsEmail?.()) key = '/confirm'; else if (store.takeLinkError && (linkMsg = store.takeLinkError())) key = '/signin';
   let v;
   try { await store.refresh(); v = await (views[key] || views['/'])(b); }
   catch (e) { console.error(e); if (token !== renderToken) return; showError(); return; }

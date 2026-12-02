@@ -38,19 +38,30 @@ export function createStore(cfg) {
   };
   const needCredit = () => { if (cur.credits < 1) throw new Error('NO_CREDITS'); }; // server re-checks; this avoids orphan uploads
 
+  let needsEmail = false, linkError = '';
+  async function finishLink(email, name) {
+    try {
+      const cred = await signInWithEmailLink(auth, email.trim().toLowerCase(), location.href);
+      const r = doc(db, 'users', cred.user.uid);
+      if (!(await getDoc(r)).exists()) await setDoc(r, { name: (name || '').trim() || email.split('@')[0], role: 'member', credits: 0, currency: 'INR' });
+      localStorage.removeItem('jb_pending'); needsEmail = false;
+    } catch (e) {
+      linkError = e?.code === 'auth/invalid-email' ? 'That email does not match the link. Check it and try again.' : 'This sign-in link has expired or was already used. Request a new one.';
+      if (e?.code !== 'auth/invalid-email') needsEmail = false;
+      throw e;
+    } finally { if (!needsEmail) history.replaceState(null, '', location.pathname + '#/'); }
+  }
   return {
     mode: 'firebase', canTestPay: false,
+    linkNeedsEmail: () => needsEmail,
+    takeLinkError: () => { const e = linkError; linkError = ''; return e; },
+    async completeLink({ email, name }) { await finishLink(email, name); await loadProfile(); },
     async init() {
       await auth.authStateReady();
       if (isSignInWithEmailLink(auth, location.href)) {
         const p = JSON.parse(localStorage.getItem('jb_pending') || 'null');
-        if (p?.email) {
-          const cred = await signInWithEmailLink(auth, p.email, location.href);
-          const r = doc(db, 'users', cred.user.uid);
-          if (!(await getDoc(r)).exists()) await setDoc(r, { name: p.name || p.email.split('@')[0], role: 'member', credits: 0, currency: 'INR' });
-          localStorage.removeItem('jb_pending');
-        }
-        history.replaceState(null, '', location.pathname + '#/');
+        if (p?.email) await finishLink(p.email, p.name);
+        else needsEmail = true; // the link was opened in a different browser than the one that asked for it: ask for the email
       }
       await loadProfile();
     },
