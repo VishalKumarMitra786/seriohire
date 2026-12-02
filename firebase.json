@@ -23,15 +23,24 @@
     "rewrites": [
       {
         "source": "/jobs",
-        "function": "jobsIndex"
+        "function": {
+          "functionId": "jobsIndex",
+          "region": "asia-south1"
+        }
       },
       {
         "source": "/jobs/**",
-        "function": "jobPage"
+        "function": {
+          "functionId": "jobPage",
+          "region": "asia-south1"
+        }
       },
       {
         "source": "/sitemap.xml",
-        "function": "sitemap"
+        "function": {
+          "functionId": "sitemap",
+          "region": "asia-south1"
+        }
       }
     ]
   },
