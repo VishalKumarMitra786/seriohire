@@ -7,3 +7,10 @@ test-results/
 *.log
 .DS_Store
 serviceAccount*.json
+
+# Real config and credentials: never commit
+public/js/config.local.js
+*.pem
+*.key
+firebase-adminsdk*.json
+.runtimeconfig.json

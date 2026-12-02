@@ -112,6 +112,12 @@ export const store = {
     const j = db.jobs.find(x => x.id === jobId && x.owner === u.email);
     return j ? db.apps.filter(a => a.jobId === jobId) : [];
   },
+  resumeFile(appId) {
+    const db = load(); const u = me(db); const a = db.apps.find(x => x.id === appId);
+    const j = a && db.jobs.find(x => x.id === a.jobId && x.owner === u.email);
+    if (!j) throw new Error('Not allowed.');
+    return { url: a.resume.data, name: a.resume.name };
+  },
   setStatus(appId, status) {
     const db = load(); const u = me(db);
     if (!STATUSES.includes(status)) throw new Error('Unknown status.');

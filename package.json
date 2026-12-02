@@ -7,10 +7,16 @@
     "start": "python3 -m http.server 4173 -d public",
     "check": "node --check firebase/functions/index.js && node --check firebase/functions/seo.js",
     "test": "node --test tests/unit/*.test.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-seriohire \"node --test tests/rules/*.test.mjs\"",
+    "scan": "node scripts/secret-scan.mjs --all",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.0",
-    "@playwright/test": "^1.50.0"
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@playwright/test": "^1.50.0",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^15.37.0"
   }
 }

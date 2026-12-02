@@ -1,0 +1,92 @@
+// Firebase data layer: same methods as the demo store (store.js), behind data.js.
+// NOT yet verified against a live Firebase project. Bump the SDK version below when you deploy.
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut as fbSignOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getFirestore, collection, doc, getDoc, setDoc, getDocs, updateDoc, query, where, orderBy, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import { getStorage, ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js';
+import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js';
+
+const FILE_MAX = 2 * 1024 * 1024;
+const TYPES = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+
+export function createStore(cfg) {
+  const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app);
+  let cur = null;
+  const uid = () => { if (!auth.currentUser || !cur) throw new Error('Please sign in.'); return auth.currentUser.uid; };
+  const call = async (name, data) => { try { return (await httpsCallable(fns, name)(data)).data; } catch (e) { throw new Error(e.message || 'Something went wrong.'); } };
+  const fileUrl = (p) => `https://firebasestorage.googleapis.com/v0/b/${cfg.storageBucket}/o/${encodeURIComponent(p)}?alt=media`;
+  const jobOf = (d) => ({ id: d.id, ...d.data(), jd: d.data().jdPath ? { data: fileUrl(d.data().jdPath), name: d.data().jdPath.split('/').pop().replace(/^\d+-/, '') } : null });
+  const byNewest = (a, b) => b.created - a.created;
+  const loadProfile = async () => {
+    const u = auth.currentUser; if (!u) { cur = null; return; }
+    const s = await getDoc(doc(db, 'users', u.uid)); cur = s.exists() ? { uid: u.uid, email: u.email, ...s.data() } : null;
+  };
+  const checkFile = (file, required) => {
+    if (!file) { if (required) throw new Error('Please attach your resume.'); return; }
+    if (!TYPES.includes(file.type)) throw new Error('Only PDF or Word files are allowed.');
+    if (file.size > FILE_MAX) throw new Error('File is too large (max 2 MB).');
+  };
+  const upload = async (folder, file) => {
+    const path = `${folder}/${uid()}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+    await uploadBytes(ref(storage, path), file, { contentType: file.type }); return path;
+  };
+  const needCredit = () => { if (cur.credits < 1) throw new Error('NO_CREDITS'); }; // server re-checks; this avoids orphan uploads
+
+  return {
+    mode: 'firebase', canTestPay: false,
+    async init() {
+      await auth.authStateReady();
+      if (isSignInWithEmailLink(auth, location.href)) {
+        const p = JSON.parse(localStorage.getItem('jb_pending') || 'null');
+        if (p?.email) {
+          const cred = await signInWithEmailLink(auth, p.email, location.href);
+          const r = doc(db, 'users', cred.user.uid);
+          if (!(await getDoc(r)).exists()) await setDoc(r, { name: p.name || p.email.split('@')[0], role: p.role, credits: 0, currency: 'INR' });
+          localStorage.removeItem('jb_pending');
+        }
+        history.replaceState(null, '', location.pathname + '#/');
+      }
+      await loadProfile();
+    },
+    refresh: loadProfile,
+    session: () => cur,
+    async signIn({ email, name, role }) {
+      email = email.trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email address.');
+      if (!['poster', 'seeker'].includes(role)) throw new Error('Choose a role.');
+      localStorage.setItem('jb_pending', JSON.stringify({ email, name: name.trim(), role }));
+      await sendSignInLinkToEmail(auth, email, { url: location.origin + '/', handleCodeInApp: true });
+      return { pending: true, email };
+    },
+    async signOut() { await fbSignOut(auth); cur = null; },
+    async testCheckout() { throw new Error('Payments open in the next release.'); },
+
+    async listJobs({ q = '', location: loc = '' } = {}) {
+      const s = await getDocs(query(collection(db, 'jobs'), where('open', '==', true), where('expires', '>', Date.now()), orderBy('expires'), limit(100)));
+      const qq = q.toLowerCase(), ll = loc.toLowerCase();
+      return s.docs.map(jobOf).sort(byNewest).filter(j => (!ll || j.location.toLowerCase().includes(ll)) && (!qq || `${j.title} ${j.description}`.toLowerCase().includes(qq)));
+    },
+    async getJob(id) { const d = await getDoc(doc(db, 'jobs', id)); return d.exists() ? jobOf(d) : undefined; },
+    async createJob(data, file) {
+      uid(); needCredit(); checkFile(file, false);
+      const jdPath = file ? await upload('jd', file) : null;
+      const r = await call('createJob', { ...data, jdPath }); await loadProfile(); return r;
+    },
+    async myJobs() { const s = await getDocs(query(collection(db, 'jobs'), where('owner', '==', uid()))); return s.docs.map(jobOf).sort(byNewest); },
+    async closeJob(id) { await updateDoc(doc(db, 'jobs', id), { open: false }); },
+    async reportJob(jobId) { await call('reportJob', { jobId }); },
+
+    async apply(jobId, file, note = '') {
+      uid(); needCredit(); checkFile(file, true);
+      const resumePath = await upload('resumes', file);
+      await call('applyToJob', { jobId, resumePath, note }); await loadProfile(); return { ok: true };
+    },
+    async myApplications() { const s = await getDocs(query(collection(db, 'applications'), where('applicant', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
+    async applicantsFor(jobId) {
+      const s = await getDocs(query(collection(db, 'applications'), where('jobId', '==', jobId), where('jobOwner', '==', uid())));
+      return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest);
+    },
+    async setStatus(id, status) { await updateDoc(doc(db, 'applications', id), { status, updated: Date.now() }); },
+    async resumeFile(applicationId) { const r = await call('getFileUrl', { applicationId }); return { url: r.url, name: 'resume' }; },
+  };
+}

@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "public": "../public",
+    "public": "public",
     "headers": [
       {
         "source": "**",
@@ -15,7 +15,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://www.gstatic.com; frame-src https://api.razorpay.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://lumberjack.razorpay.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+            "value": "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://www.gstatic.com; frame-src https://api.razorpay.com; connect-src 'self' https://*.cloudfunctions.net https://*.run.app https://*.googleapis.com https://*.firebaseio.com https://lumberjack.razorpay.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
           }
         ]
       }
@@ -36,12 +36,22 @@
     ]
   },
   "functions": {
-    "source": "functions"
+    "source": "firebase/functions"
   },
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firebase/firestore.rules",
+    "indexes": "firebase/firestore.indexes.json"
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "firebase/storage.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
   }
 }

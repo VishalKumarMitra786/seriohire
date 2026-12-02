@@ -1,0 +1,1 @@
+{ "indexes": [ { "collectionGroup": "jobs", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "open", "order": "ASCENDING" }, { "fieldPath": "expires", "order": "ASCENDING" } ] } ], "fieldOverrides": [] }
