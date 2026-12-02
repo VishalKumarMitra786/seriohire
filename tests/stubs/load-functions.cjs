@@ -1,0 +1,51 @@
+// Loads firebase/functions/index.js with firebase-admin, firebase-functions and razorpay replaced by in-memory fakes
+// (intercepts Module._load), so handlers run without the emulator or installed deps.
+const Module = require('module');
+const path = require('path');
+const INDEX = path.resolve(__dirname, '../../firebase/functions/index.js');
+
+class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const isInc = (v) => v && typeof v === 'object' && '__inc' in v;
+const apply = (cur, patch) => { const o = { ...cur }; for (const [k, v] of Object.entries(patch)) o[k] = isInc(v) ? (o[k] || 0) + v.__inc : v; return o; };
+
+function makeDb(data, state) {
+  const snap = (p) => ({ id: p.split('/').pop(), exists: data.has(p), data: () => (data.has(p) ? data.get(p) : undefined) });
+  const docRef = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), set: async (v, o) => { data.set(p, o?.merge ? { ...data.get(p), ...v } : v); }, update: async (v) => { data.set(p, apply(data.get(p) || {}, v)); } });
+  const query = (col, filters = []) => {
+    const rows = () => [...data.keys()].filter((k) => k.startsWith(col + '/') && !k.slice(col.length + 1).includes('/'))
+      .filter((k) => filters.every(([f, op, v]) => (op === '==' ? data.get(k)[f] === v : data.get(k)[f] > v))).map(snap);
+    const q = {
+      where: (f, op, v) => query(col, [...filters, [f, op, v]]), orderBy: () => q, limit: () => q,
+      get: async () => ({ docs: rows() }), count: () => ({ get: async () => ({ data: () => ({ count: rows().length }) }) }),
+      findNearest: () => ({ get: async () => { if (state.nearestError) throw state.nearestError; return { docs: rows() }; } }),
+    };
+    return q;
+  };
+  return {
+    doc: docRef, collection: (c) => ({ ...query(c), doc: (id = `auto${++state.seq}`) => docRef(`${c}/${id}`) }),
+    runTransaction: async (fn) => fn({ get: async (r) => r.get(), set: (r, v) => { data.set(r.path, v); }, update: (r, v) => { data.set(r.path, apply(data.get(r.path) || {}, v)); } }),
+  };
+}
+
+// state: { data: Map(path -> doc), secrets, razorpayOrders: [] }. Returns { fns, state, search, restore }.
+function loadFunctions() {
+  const state = { data: new Map(), seq: 0, secrets: Object.fromEntries(['RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'GEMINI_API_KEY'].map((n) => [n, ['fake', n.toLowerCase()].join('-')])), razorpayCalls: [] };
+  const db = makeDb(state.data, state);
+  const firestore = () => db; firestore.FieldValue = { increment: (n) => ({ __inc: n }), vector: (v) => ({ __vec: v }) };
+  const fakes = {
+    'firebase-admin': { initializeApp() {}, firestore, storage: () => ({}) },
+    'firebase-functions/v2/https': { HttpsError, onCall: (o, f) => f || o, onRequest: (o, f) => f || o },
+    'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
+    'firebase-functions/v2/firestore': { onDocumentUpdated: (o, f) => f },
+    'firebase-functions/params': { defineSecret: (name) => ({ value: () => state.secrets[name] }) },
+    razorpay: class { constructor() { this.orders = { create: async (o) => { state.razorpayCalls.push(o); return { id: 'order_test1', amount: o.amount }; } }; } },
+  };
+  const orig = Module._load;
+  Module._load = function (req, ...rest) { return req in fakes ? fakes[req] : orig.call(this, req, ...rest); };
+  delete require.cache[INDEX];
+  const search = require(path.resolve(__dirname, '../../firebase/functions/search.js'));
+  const realEmbed = search.geminiEmbed;
+  const fns = require(INDEX);
+  return { fns, state, search, restore() { Module._load = orig; search.geminiEmbed = realEmbed; delete require.cache[INDEX]; } };
+}
+module.exports = { loadFunctions };
