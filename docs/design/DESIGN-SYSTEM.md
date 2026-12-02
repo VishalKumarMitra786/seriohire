@@ -11,15 +11,15 @@
 ## Tokens (public/css/styles.css, `:root`)
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| --bg | #f4f8f9 | #0c1a1f | page |
-| --card | #ffffff | #122730 | cards, header, inputs |
-| --surface | #e6eff1 | #17323c | hover, notes |
-| --text | #10222b | #e9f2f4 | body and headings |
-| --muted | #3d525b | #b9cdd2 | secondary text (still 7:1) |
-| --primary | #094c54 | #8fdce4 | buttons, links |
-| --dawn | #f2b134 | #f2b134 | fills only (step numbers, current-page bar, sun). Never as text |
+| --bg | #f2f7fb | #0e1a26 | page |
+| --card | #ffffff | #142536 | cards, header, inputs |
+| --surface | #e3edf6 | #1b3248 | hover, notes |
+| --text | #14263a | #eaf2fa | body and headings |
+| --muted | #34495f | #bcd0e2 | secondary text (still 7:1) |
+| --primary | #1b4670 | #9ccbf2 | buttons, links |
+| --dawn | #ffd9a0 | #ffd9a0 | apricot, fills only (step numbers, current-page bar, sun). Never as text |
 | --ok / --warn / --bad | #0d5c2e / #6b4500 / #8f1d1d | lighter | status text |
-| --border | #5c737c | #8aa6ae | form controls (3:1 or more) |
+| --border | #5b7087 | #8ca6bd | form controls (3:1 or more) |
 
 Type: headlines use a system serif stack (Iowan, Palatino, Georgia); body uses the system sans. No web fonts (speed, CSP). Scale: h1 clamp(1.9rem, 5.2vw, 3rem), h2 clamp(1.4rem, 3.2vw, 1.8rem), body 1.0625rem.
 
@@ -31,7 +31,7 @@ Type: headlines use a system serif stack (Iowan, Palatino, Georgia); body uses t
 - **Forms**: visible labels above fields, hints in the label, errors in a role=alert line above the button, the credit cost stated before the button.
 
 ## Voice
-Plain, warm, specific. Sentence case. Verbs for actions ("Post your skills", not "Submit"). Say what a credit buys and when it comes back. Errors state the problem and the fix; they do not apologise. No jargon, no hype.
+One short line per idea; no paragraphs on the page. Plain, warm, specific. Sentence case. Verbs for actions ("Post your skills", not "Submit"). Say what a credit buys and when it comes back. Errors state the problem and the fix; they do not apologise. No jargon, no hype.
 
 ## Do not
 - Put amber text on light backgrounds, use colour alone to carry meaning, or add motion on load.

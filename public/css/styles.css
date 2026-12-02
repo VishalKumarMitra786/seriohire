@@ -1,12 +1,12 @@
-/* SerioHire theme "Daybreak". Every text/background pair is at least 7:1 (WCAG AAA); amber is used only as a fill. */
+/* SerioHire theme "Daybreak" (sky and apricot). Every text/background pair is at least 7:1 (WCAG AAA); apricot is used only as a fill. */
 :root{
-  --bg:#f4f8f9; --card:#ffffff; --surface:#e6eff1; --text:#10222b; --muted:#3d525b;
-  --primary:#094c54; --primary-hover:#06353b; --primary-ink:#ffffff; --border:#5c737c; --rule:#c5d4d8;
-  --ok:#0d5c2e; --warn:#6b4500; --bad:#8f1d1d; --focus:#10222b; --dawn:#f2b134; --dawn-ink:#10222b;
+  --bg:#f2f7fb; --card:#ffffff; --surface:#e3edf6; --text:#14263a; --muted:#34495f;
+  --primary:#1b4670; --primary-hover:#123252; --primary-ink:#ffffff; --border:#5b7087; --rule:#c9d8e6;
+  --ok:#0d5c2e; --warn:#6b4500; --bad:#8f1d1d; --focus:#14263a; --dawn:#ffd9a0; --dawn-ink:#3a2606;
   --radius:12px; --gap:1rem; --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
 }
 @media (prefers-color-scheme:dark){
-  :root{--bg:#0c1a1f;--card:#122730;--surface:#17323c;--text:#e9f2f4;--muted:#b9cdd2;--primary:#8fdce4;--primary-hover:#b4eaf0;--primary-ink:#06222a;--border:#8aa6ae;--rule:#2d4a54;--ok:#7fe0a6;--warn:#f4c76a;--bad:#ffa3a3;--focus:#ffd37a}
+  :root{--bg:#0e1a26;--card:#142536;--surface:#1b3248;--text:#eaf2fa;--muted:#bcd0e2;--primary:#9ccbf2;--primary-hover:#bddcf7;--primary-ink:#0a1b2b;--border:#8ca6bd;--rule:#2c455c;--ok:#7fe0a6;--warn:#f4c76a;--bad:#ffa3a3;--focus:#ffd9a0}
 }
 *{box-sizing:border-box}
 html{font-size:100%;scroll-padding-top:1rem}
