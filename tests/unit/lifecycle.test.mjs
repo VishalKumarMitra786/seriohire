@@ -65,7 +65,7 @@ test('B creditsToReverse: full, partial (rounded up), and capped by what is outs
 
 const rev = { kind: 'refund', id: 'rfnd_1', paymentId: 'pay_1', amount: 4500 };
 const setup = (credits) => { const d = fakeDb({ pay_1: { uid: 'u1', credits: 5, amount: 4500 }, u1: { credits } });
-  let n = 0; return { d, refs: () => ({ refRef: d.ref('refunds/' + 'x'), payRef: d.ref('pay_1'), userRef: d.ref('u1'), ledgerRef: d.ref('led' + n++), inc: d.inc }) }; };
+  let n = 0; return { d, refs: () => ({ refRef: d.ref('refunds/' + 'x'), payRef: d.ref('pay_1'), userRefFor: (u) => d.ref(u), ledgerRef: d.ref('led' + n++), inc: d.inc }) }; };
 
 test('B reversePayment writes a negative ledger row and decrements credits; same refund id twice does nothing more', async () => {
   const { d, refs } = setup(8);
@@ -90,7 +90,7 @@ test('B exactly zero balance is not blocked', async () => {
 
 test('B a dispute created and then lost reverses the purchase once (different ids, one payment)', async () => {
   const d = fakeDb({ pay_1: { uid: 'u1', credits: 5, amount: 4500 }, u1: { credits: 10 } }); let n = 0; const ids = ['dsp_1'];
-  const run = (r) => L.reversePayment(d.tx, { refRef: d.ref('refunds/' + r.id), payRef: d.ref('pay_1'), userRef: d.ref('u1'), ledgerRef: d.ref('led' + n++), inc: d.inc }, r, NOW);
+  const run = (r) => L.reversePayment(d.tx, { refRef: d.ref('refunds/' + r.id), payRef: d.ref('pay_1'), userRefFor: (u) => d.ref(u), ledgerRef: d.ref('led' + n++), inc: d.inc }, r, NOW);
   const dsp = { kind: 'dispute', id: ids[0], paymentId: 'pay_1', amount: 4500 };
   assert.equal((await run(dsp)).applied, 5);
   assert.equal((await run({ ...dsp, id: 'dsp_1b' })).applied, 0); // e.g. a second event with another id: capped
@@ -99,10 +99,17 @@ test('B a dispute created and then lost reverses the purchase once (different id
 });
 
 test('B refund for an unknown or unmatched payment grants nothing and is recorded', async () => {
-  const d = fakeDb({ pay_2: { status: 'unmatched', amount: 1000 } }); const r = (p) => ({ refRef: d.ref('refunds/' + p), payRef: d.ref(p), userRef: d.ref('_none'), ledgerRef: d.ref('l'), inc: d.inc });
-  assert.equal((await L.reversePayment(d.tx, r('pay_9'), { ...rev, paymentId: 'pay_9' }, NOW)).applied, 0);
+  const d = fakeDb({ pay_2: { status: 'unmatched', amount: 1000 } }); const r = (p) => ({ refRef: d.ref('refunds/' + p), payRef: d.ref(p), userRefFor: (u) => d.ref(u), ledgerRef: d.ref('l'), inc: d.inc });
+  const early = await L.reversePayment(d.tx, r('pay_9'), { ...rev, paymentId: 'pay_9' }, NOW); // capture not seen yet: must be retried, not recorded
+  assert.equal(early.retry, true); assert.equal(d.m.has('refunds/pay_9'), false);
   assert.equal((await L.reversePayment(d.tx, r('pay_2'), { ...rev, paymentId: 'pay_2', id: 'r2' }, NOW)).applied, 0);
   assert.equal(d.m.has('l'), false); assert.equal(d.m.get('refunds/pay_2').status, 'no-credit-granted');
+});
+
+test('B reversal for a deleted account is recorded without touching a user doc', async () => {
+  const d = fakeDb({ pay_3: { uid: 'deleted', credits: 5, amount: 1000 } });
+  const r = await L.reversePayment(d.tx, { refRef: d.ref('refunds/x3'), payRef: d.ref('pay_3'), userRefFor: (u) => d.ref(u), ledgerRef: d.ref('l'), inc: d.inc }, { ...rev, paymentId: 'pay_3', id: 'x3' }, NOW);
+  assert.equal(r.applied, 0); assert.equal(d.m.has('users/deleted'), false);
 });
 
 test('B spendBlock refuses blocked and deleted users', () => {

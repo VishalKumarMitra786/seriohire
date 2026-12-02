@@ -12,3 +12,6 @@ Razorpay events `refund.processed`, `payment.dispute.created` and `payment.dispu
 
 ## Retention and cleanup (run manually)
 Scheduled daily: `refundUnanswered` (14 days), `purgeExpiredApplications` (90 days after the earlier of expiry and `closedAt`), `cleanOrphanFiles` (files over 2 days old not referenced). Run one now from Cloud Scheduler (Force run) or `gcloud scheduler jobs run firebase-schedule-<functionName>-<region>`. Each handles up to 500 items per run; run again for a backlog. Logs print counts. `deleteMyData` is a callable the signed-in user triggers; it removes resumes, applications and the Auth user, anonymises ledger/payments/orders (`uid: 'deleted'`) and marks `users/{uid}.deleted`. Their job posts stay until expiry.
+
+## Disputes won or closed (manual)
+`payment.dispute.created` and `lost` take credits back automatically. `won` and `closed` are NOT automated: if a dispute is won, check the `refunds/{id}` and `ledger` rows, add the credits back by hand through the Firebase console with a ledger row (`reason: dispute-won`), and clear `blocked` on the user if set. Users who are `blocked` cannot spend credits or delete their data until support clears them.

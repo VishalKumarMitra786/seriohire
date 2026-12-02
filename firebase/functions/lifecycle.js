@@ -43,14 +43,16 @@ function reversalFromEvent(body) {
 // Idempotent per refund/dispute id (refRef = refunds/{id}). A dispute that is created and later lost reverses once,
 // because `reversedCredits` on the payment caps the total at what the purchase granted.
 // Returns { applied: credits taken back, blocked } or { applied: 0, skipped: reason }.
-async function reversePayment(tx, { refRef, payRef, userRef, ledgerRef, inc }, rev, now = Date.now()) {
+async function reversePayment(tx, { refRef, payRef, userRefFor, ledgerRef, inc }, rev, now = Date.now()) {
   if ((await tx.get(refRef)).exists) return { applied: 0, skipped: 'duplicate' };
   const pay = await tx.get(payRef);
-  if (!pay.exists || !pay.data().uid || pay.data().status === 'unmatched') {
+  if (!pay.exists) return { applied: 0, retry: true, skipped: 'payment not recorded yet' }; // capture may arrive later: caller answers 5xx so Razorpay retries
+  if (!pay.data().uid || pay.data().status === 'unmatched' || pay.data().uid === 'deleted') {
     tx.set(refRef, { kind: rev.kind, paymentId: rev.paymentId, status: 'no-credit-granted', at: now });
     return { applied: 0, skipped: 'no credits were granted for this payment' };
   }
   const p = pay.data(); const n = creditsToReverse(p, rev.amount);
+  const userRef = userRefFor(p.uid);
   const user = await tx.get(userRef);
   const balance = user.exists ? Number(user.data().credits) || 0 : 0;
   const blocked = user.exists && n > 0 && balance - n < 0;

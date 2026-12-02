@@ -101,11 +101,10 @@ exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET], maxInstanc
 // Refunds and disputes take back the credits that purchase granted. Idempotent per refund/dispute id (refunds/{id}).
 async function handleReversal(rev, res) {
   const inc = (n) => admin.firestore.FieldValue.increment(n);
-  const pay = (await db.doc(`payments/${rev.paymentId}`).get()).data();
-  if (!pay || !pay.uid) console.error('REVERSAL FOR UNKNOWN PAYMENT', rev.kind, rev.id, rev.paymentId);
   try {
     const r = await db.runTransaction((tx) => life.reversePayment(tx, {
-      refRef: db.doc(`refunds/${rev.id}`), payRef: db.doc(`payments/${rev.paymentId}`), userRef: db.doc(`users/${pay?.uid || '_none'}`), ledgerRef: db.collection('ledger').doc(), inc }, rev));
+      refRef: db.doc(`refunds/${rev.id}`), payRef: db.doc(`payments/${rev.paymentId}`), userRefFor: (uid) => db.doc(`users/${uid}`), ledgerRef: db.collection('ledger').doc(), inc }, rev));
+    if (r.retry) { console.error('REVERSAL BEFORE CAPTURE, will retry', rev.kind, rev.id, rev.paymentId); return res.status(503).send(r.skipped); }
     if (r.blocked) console.error('USER BLOCKED after', rev.kind, rev.id, rev.paymentId);
     return res.send(r.skipped || 'ok');
   } catch (e) { console.error('REVERSAL FAILED', rev.id, e.message); throw e; } // 500 so Razorpay retries
@@ -198,10 +197,12 @@ const delFile = (path) => bucket().file(path).delete({ ignoreNotFound: true });
 // R10: refund 1 credit when an application sat untouched for 14+ days. Each refund is its own idempotent transaction.
 exports.refundUnanswered = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540 }, async () => {
   const cutoff = Date.now() - life.POLICY.refundAfterDays * life.DAY; let n = 0;
-  const snap = await db.collection('applications').where('status', '==', 'applied').where('refunded', '==', false).where('created', '<', cutoff).limit(life.POLICY.batch).get();
+  const snap = await db.collection('applications').where('status', '==', 'applied').where('created', '<', cutoff).limit(life.POLICY.batch).get();
   for (const d of snap.docs) {
-    const ok = await db.runTransaction((tx) => life.refundApplication(tx, { appRef: d.ref, userRef: db.doc(`users/${d.data().applicant}`), ledgerRef: db.collection('ledger').doc(), inc }));
-    if (ok) n++;
+    try {
+      const ok = await db.runTransaction((tx) => life.refundApplication(tx, { appRef: d.ref, userRef: db.doc(`users/${d.data().applicant}`), ledgerRef: db.collection('ledger').doc(), inc }));
+      if (ok) n++;
+    } catch (e) { console.error('REFUND FAILED for application', d.id, e.message); }
   }
   console.log('refundUnanswered refunded', n, 'of', snap.size);
 });
@@ -222,7 +223,7 @@ exports.purgeExpiredApplications = onSchedule({ schedule: 'every 24 hours', maxI
   const jobs = new Map(); let n = 0;
   for (const d of snap.docs) {
     const id = d.data().jobId; if (!jobs.has(id)) jobs.set(id, (await db.doc(`jobs/${id}`).get()).data() || null);
-    if (life.retentionDue(jobs.get(id))) { await purgeApplication(d); n++; }
+    if (life.retentionDue(jobs.get(id))) { try { await purgeApplication(d); n++; } catch (e) { console.error('PURGE FAILED for application', d.id, e.message); } }
   }
   console.log('purgeExpiredApplications deleted', n, 'of', snap.size);
 });
@@ -230,6 +231,8 @@ exports.purgeExpiredApplications = onSchedule({ schedule: 'every 24 hours', maxI
 // Delete my data: resumes, applications, Auth user; the user doc stays as a deleted marker; ledger rows are kept, anonymised.
 exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (req) => {
   const uid = need(req);
+  const me = (await db.doc(`users/${uid}`).get()).data();
+  if (me && me.blocked === true) throw new HttpsError('failed-precondition', 'Your account is under review after a refund or dispute. Contact support to delete your data.');
   const apps = await db.collection('applications').where('applicant', '==', uid).get();
   for (const d of apps.docs) await purgeApplication(d);
   for (const col of ['ledger', 'payments', 'orders']) {
