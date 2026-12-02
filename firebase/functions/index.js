@@ -1,5 +1,7 @@
 // Cloud Functions: all paid writes happen here so credits cannot be faked from the browser.
+const { setGlobalOptions } = require('firebase-functions/v2');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
+setGlobalOptions({ region: 'asia-south1' }); // next to the Mumbai Firestore: fewer milliseconds per database call
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const crypto = require('crypto');

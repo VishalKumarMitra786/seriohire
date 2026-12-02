@@ -15,7 +15,7 @@ function loadRazorpay() {
 }
 
 export function createStore(cfg) {
-  const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app);
+  const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app, 'asia-south1');
   let cur = null;
   const uid = () => { if (!auth.currentUser || !cur) throw new Error('Please sign in.'); return auth.currentUser.uid; };
   const isInternal = (e) => !e?.message || /^(functions\/)?(internal|unknown|unavailable)$/.test(e.code || '') || /^(internal|unknown)$/i.test(e.message); // never show SDK internals to users
