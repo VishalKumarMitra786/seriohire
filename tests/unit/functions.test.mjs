@@ -90,18 +90,18 @@ test('R9 searchJobs: semantic path when embedding works', env(async (e) => {
 }));
 
 const J = { title: 'Dev', location: 'Pune', description: 'APIs' };
-test('R1 createJob: needs sign-in, credits and the poster role; success spends one credit', env(async (e) => {
+test('R1 createJob: needs sign-in, credits and sign-in; success spends one credit', env(async (e) => {
   e.search.geminiEmbed = async () => { throw new Error('skip'); }; const warn = console.warn; console.warn = () => {};
   try {
     await assert.rejects(() => call(e, 'createJob', null, J), code('unauthenticated'));
     e.state.data.set('users/p', user('poster', 0)); e.state.data.set('users/s', user('seeker', 5));
     await assert.rejects(() => call(e, 'createJob', 'p', J), (x) => x.code === 'failed-precondition' && x.message === 'NO_CREDITS');
-    await assert.rejects(() => call(e, 'createJob', 's', J), code('permission-denied'));
+    await call(e, 'createJob', 's', J); // any member may post: the role is chosen by the action, not the account
     e.state.data.set('users/p', user('poster', 1));
     const r = await call(e, 'createJob', 'p', J);
     assert.ok(e.state.data.get(`jobs/${r.id}`).open); assert.equal(e.state.data.get('users/p').credits, 0);
     await assert.rejects(() => call(e, 'createJob', 'p', J), (x) => x.message === 'NO_CREDITS'); // no free second post
-    assert.equal([...e.state.data.keys()].filter(k => k.startsWith('jobs/')).length, 1);
+    assert.equal([...e.state.data.keys()].filter(k => k.startsWith('jobs/')).length, 2); // the member's post plus p's one paid post
   } finally { console.warn = warn; }
 }));
 test('R6 createJob rejects links and enforces the daily cap', env(async (e) => {

@@ -35,3 +35,5 @@
 1. What do "current package" and "expected package" mean exactly (pay on offer vs candidate numbers)? Blocks salary in structured data.
 2. Refund policy for unused credits.
 3. Tax invoices for the ₹10 payments (GST) and who issues them.
+
+- R14 One account type (member). Sign up asks only for email and name. Posting a job, posting skills, browsing people, inviting and applying are all available to any member; the role is chosen by the action. A member cannot apply to their own job. Legacy poster/seeker users keep working.

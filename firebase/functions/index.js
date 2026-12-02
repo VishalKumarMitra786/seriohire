@@ -33,9 +33,9 @@ const countSince = async (col, field, uid) => (await db.collection(col).where(fi
 const safeName = (n) => (screenText(String(n || '')) ? 'Member' : str(n, 60));
 const str = (v, max) => String(v || '').trim().slice(0, max);
 
-async function spendCredit(tx, uid, role, { free = false } = {}) {
+async function spendCredit(tx, uid, { free = false } = {}) {
   const ref = db.doc(`users/${uid}`); const snap = await tx.get(ref);
-  if (!snap.exists || snap.data().role !== role) throw new HttpsError('permission-denied', 'Wrong role.');
+  if (!snap.exists) throw new HttpsError('permission-denied', 'Sign up first.');
   const blocked = life.spendBlock(snap.data());
   if (blocked === 'ACCOUNT_BLOCKED') throw new HttpsError('failed-precondition', 'ACCOUNT_BLOCKED: your account is blocked after a payment refund or dispute left a negative balance. Contact support.');
   if (blocked) throw new HttpsError('failed-precondition', blocked);
@@ -54,7 +54,7 @@ exports.createJob = onCall({ secrets: [GEMINI_KEY], maxInstances: 10 }, async (r
   const jdPath = d.jdPath && String(d.jdPath).startsWith(`jd/${uid}/`) ? String(d.jdPath) : null;
   const ref = db.collection('jobs').doc();
   await db.runTransaction(async (tx) => {
-    const u = await spendCredit(tx, uid, 'poster');
+    const u = await spendCredit(tx, uid);
     tx.set(ref, { owner: uid, ownerName: safeName(u.name), title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
       expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now(), expires: Date.now() + LIMITS.jobDays * DAY, reporters: [] });
   });
@@ -75,9 +75,10 @@ exports.applyToJob = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const [job, existing, inv, me] = await Promise.all([tx.get(jobRef), tx.get(appRef), tx.get(db.doc(`invites/${jobId}_${uid}`)), tx.get(db.doc(`users/${uid}`))]);
     if (!job.exists || !job.data().open || job.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This job is no longer open.');
+    if (job.data().owner === uid) throw new HttpsError('failed-precondition', 'You cannot apply to your own job.');
     if (existing.exists) throw new HttpsError('already-exists', 'You already applied to this job.');
     const free = tal.freeInviteAvailable(me.data(), inv.exists ? inv.data() : null, uid); // invited: first 2 applications cost nothing
-    const u = await spendCredit(tx, uid, 'seeker', { free });
+    const u = await spendCredit(tx, uid, { free });
     tx.set(appRef, { free, jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
       resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
   });
@@ -94,7 +95,7 @@ exports.createTalent = onCall({ maxInstances: 5 }, async (req) => {
   if (await countSince('talent', 'owner', uid) >= tal.LIMITS.perDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.perDay} posts per 24 hours.`);
   const ref = db.collection('talent').doc();
   await db.runTransaction(async (tx) => {
-    const u = await spendCredit(tx, uid, 'seeker');
+    const u = await spendCredit(tx, uid);
     tx.set(ref, { owner: uid, ownerName: safeName(u.name), headline, location, skills, about, currency: str(d.currency, 3), expected: Number(d.expected) || 0,
       laidOff: d.laidOff === true, open: true, created: Date.now(), expires: Date.now() + tal.LIMITS.days * DAY });
   });
@@ -105,7 +106,7 @@ exports.createTalent = onCall({ maxInstances: 5 }, async (req) => {
 exports.listTalent = onCall({ maxInstances: 10 }, async (req) => {
   const uid = need(req);
   const me = (await db.doc(`users/${uid}`).get()).data();
-  if (!me || me.role !== 'poster' || me.deleted === true) throw new HttpsError('permission-denied', 'Only posters can browse people looking for work.');
+  if (!me || me.deleted === true) throw new HttpsError('permission-denied', 'Sign up to browse people looking for work.');
   const q = str((req.data || {}).q, 80), loc = str((req.data || {}).location, 80);
   const snap = await db.collection('talent').where('open', '==', true).orderBy('created', 'desc').limit(tal.LIMITS.listMax).get();
   const rows = tal.visibleTalent(snap.docs.map((d) => ({ id: d.id, ...d.data() }))).filter((t) => tal.matchesTalent(t, q, loc));
@@ -117,7 +118,7 @@ exports.inviteSeeker = onCall({ maxInstances: 5 }, async (req) => {
   const uid = need(req); const { talentId, jobId } = req.data || {};
   if (await countSince('invites', 'jobOwner', uid) >= tal.LIMITS.invitesPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.invitesPerDay} invitations per 24 hours.`);
   const me = (await db.doc(`users/${uid}`).get()).data();
-  if (!me || me.role !== 'poster' || me.blocked === true) throw new HttpsError('permission-denied', 'Only posters can invite.');
+  if (!me || me.blocked === true || me.deleted === true) throw new HttpsError('permission-denied', 'Your account cannot invite.');
   const invRef = db.doc(`invites/${jobId}_${talentId}`);
   await db.runTransaction(async (tx) => {
     const [job, t, inv] = await Promise.all([tx.get(db.doc(`jobs/${jobId}`)), tx.get(db.doc(`talent/${talentId}`)), tx.get(invRef)]);

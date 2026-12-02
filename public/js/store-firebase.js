@@ -47,7 +47,7 @@ export function createStore(cfg) {
         if (p?.email) {
           const cred = await signInWithEmailLink(auth, p.email, location.href);
           const r = doc(db, 'users', cred.user.uid);
-          if (!(await getDoc(r)).exists()) await setDoc(r, { name: p.name || p.email.split('@')[0], role: p.role, credits: 0, currency: 'INR' });
+          if (!(await getDoc(r)).exists()) await setDoc(r, { name: p.name || p.email.split('@')[0], role: 'member', credits: 0, currency: 'INR' });
           localStorage.removeItem('jb_pending');
         }
         history.replaceState(null, '', location.pathname + '#/');
@@ -59,8 +59,7 @@ export function createStore(cfg) {
     async signIn({ email, name, role }) {
       email = email.trim().toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email address.');
-      if (!['poster', 'seeker'].includes(role)) throw new Error('Choose a role.');
-      localStorage.setItem('jb_pending', JSON.stringify({ email, name: name.trim(), role }));
+      localStorage.setItem('jb_pending', JSON.stringify({ email, name: name.trim(), role: 'member' }));
       await sendSignInLinkToEmail(auth, email, { url: location.origin + '/', handleCodeInApp: true });
       return { pending: true, email };
     },

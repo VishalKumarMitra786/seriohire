@@ -6,7 +6,7 @@ service cloud.firestore {
       allow read: if request.auth.uid == uid;
       allow create: if request.auth.uid == uid
         && request.resource.data.credits == 0
-        && request.resource.data.role in ['poster', 'seeker']
+        && request.resource.data.role == 'member'
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
         && request.resource.data.keys().hasOnly(['name', 'role', 'credits', 'currency']);
       allow update: if request.auth.uid == uid
