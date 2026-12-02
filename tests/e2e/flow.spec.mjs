@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 const pdf = (name) => { const p = `/tmp/${name}.pdf`; fs.writeFileSync(p, '%PDF-1.4 test'); return p; };
 async function a11y(page, label) {
-  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'wcag2aaa']).analyze();
   expect(r.violations.map(v => v.id), `axe on ${label}`).toEqual([]);
 }
 const signIn = async (page, email, role) => {
@@ -31,7 +31,7 @@ test('R1-R3 R5: poster posts, applicant applies, status flows back; accessible',
 
   await signIn(page, 'dev@y.com', 'seeker'); await expect(page.locator('article')).toHaveCount(1); await a11y(page, 'jobs list');
   await page.click('nav >> text=Credits'); await page.click('[data-pack] >> nth=0');
-  await page.goto('/#/'); await page.click('text=Apply >> nth=0');
+  await page.goto('/#/'); await page.click('.btn:has-text("Apply") >> nth=0');
   await page.click('button:has-text("Submit application")'); await expect(page.locator('#err')).toContainText('resume');   // R2
   await page.setInputFiles('#r', pdf('resume')); await page.click('button:has-text("Submit application")');
   await expect(page.locator('.badge')).toHaveText('Applied'); await a11y(page, 'my applications');

@@ -6,13 +6,13 @@ Product: a simple, low-cost, ADA-compliant (WCAG 2.2 AA) job board. Two roles (P
 Requirements -> Design -> Build -> Test -> Release -> Operate. Read `docs/sdlc/PROCESS.md` before starting any task. Work comes from `docs/sdlc/ROADMAP.md`; every change traces to a requirement ID in `docs/sdlc/REQUIREMENTS.md`.
 
 ## Roles (subagents in `.claude/agents/`)
-product-owner -> architect -> developer -> qa-engineer -> security-reviewer -> release-engineer.
-For a feature: product-owner writes acceptance criteria; architect confirms design/cost; developer builds on a branch with tests; qa-engineer and security-reviewer review in parallel; release-engineer ships.
+product-owner -> architect -> designer -> developer -> qa-engineer -> security-reviewer -> release-engineer.
+For a feature: product-owner writes acceptance criteria; architect confirms design/cost; designer plans any UI against `docs/design/DESIGN-SYSTEM.md`; developer builds on a branch with tests; qa-engineer and security-reviewer review in parallel; release-engineer ships.
 
 ## Rules that never bend
 - Credits and money change only in Cloud Functions (never from the browser). Webhooks are signature-verified and idempotent.
 - No secrets in git. Use Firebase secrets; `.env`, service-account files and `public/js/config.local.js` are ignored. `npm run scan` (pre-commit hook and CI) fails on any key, token or forbidden file. Never paste real values into code, docs, tests or PR text.
-- Accessibility is a release gate: axe-core must report zero violations on every screen; everything keyboard-operable.
+- Accessibility is a release gate (build to WCAG 2.2 AAA where practical): axe-core must report zero violations, including the AAA contrast rule, on every screen; everything keyboard-operable.
 - Cost guardrail: infrastructure plus AI cost per paid action stays under about ₹0.5. Any new paid service needs an ADR.
 - Small PRs from short-lived branches; CI must pass; never push straight to `main` (bootstrap commits excepted).
 

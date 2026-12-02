@@ -41,9 +41,32 @@ const views = {
   '/': async () => {
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
     const jobs = await store.listJobs({ q: q.get('q') || '', location: q.get('loc') || '' });
-    const u = store.session();
-    return { title: 'Open jobs', html: `
-      <h1 id="h">Open jobs</h1>
+    const u = store.session(); const filtered = !!(q.get('q') || q.get('loc'));
+    const cta = !u ? ['#/signin', 'Sign up and post your skills'] : u.role === 'poster' ? ['#/talent', 'Find people looking for work'] : ['#/looking', "Post that you're looking for work"];
+    const heroHtml = filtered ? '<h1 id="h">Open jobs</h1>' : `
+      <section class="hero" aria-labelledby="h">
+        <div>
+          <h1 id="h">Lost your job? Be seen first.</h1>
+          <p class="lead">SerioHire is a job board for people who need work now. Post your skills, employers find you and invite you, and applying to an invitation is free.</p>
+          <div class="actions"><a class="btn" href="${cta[0]}">${cta[1]}</a><a class="btn secondary" href="#/" id="to-jobs">Browse open jobs</a></div>
+          <p class="fine">Posting and applying cost 1 credit each. Your email and phone stay private until you apply.</p>
+        </div>
+        <svg class="art" viewBox="0 0 480 360" role="img" aria-label="Illustration: sunrise over a hill, with a path leading to a lit doorway."><rect class="sky" width="480" height="360"/><circle class="sun" cx="330" cy="170" r="70"/>
+          <path class="far" d="M0 230 Q90 170 190 215 T380 200 T480 215 V360 H0Z"/><path class="near" d="M0 275 Q120 215 240 262 T480 250 V360 H0Z"/>
+          <path class="path" d="M150 360 Q226 318 253 282 L271 282 Q300 318 372 360Z"/>
+          <ellipse class="glow" cx="262" cy="282" rx="34" ry="7" opacity=".6"/><path class="door" d="M249 282 V258 a13 13 0 0 1 26 0 V282Z"/><path class="glow" d="M255 282 V260 a7 7 0 0 1 14 0 V282Z"/></svg>
+      </section>
+      <section class="band" aria-labelledby="how"><h2 id="how">How it works if you lost your job</h2>
+        <ol class="steps"><li><strong>Post your skills</strong>Tell employers the role you want and what you can do. If you lost your job recently, say so: you are shown first.</li>
+          <li><strong>Employers invite you</strong>Posters search by skill and place, then invite you to a job. Your first 2 invited applications are free.</li>
+          <li><strong>Apply and follow up</strong>Apply with your resume and watch the status change. If an employer never answers, your credit comes back after ${14} days.</li></ol></section>
+      <section class="band" aria-labelledby="why"><h2 id="why">Why every post and application costs a credit</h2>
+        <div class="why"><div><h3>It keeps the board honest</h3><ul><li>Fake listings and mass applications get expensive fast, so fewer of them appear.</li><li>Posts are checked for links, emails and phone numbers, and a job is hidden after ${RULES.reportsToHide} reports.</li></ul></div>
+          <div><h3>It is small and fair</h3><ul><li>1 credit is ₹10 in India, shown in your own currency elsewhere.</li><li>There are no subscriptions. You pay only when you post or apply.</li></ul></div></div>
+        <div class="facts"><p><strong>Refunds are automatic.</strong> An application that gets no reply in ${14} days returns its credit. See the <a href="#/refunds">refund policy</a>.</p></div></section>
+      <h2 id="open-jobs" tabindex="-1">Open jobs</h2>`;
+    return { title: filtered ? 'Open jobs' : 'Lost your job? Be seen first', html: `
+      ${heroHtml}
       <form class="card row" role="search" aria-label="Filter jobs" id="filter">
         <div class="grow"><label for="q">Keyword</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
         <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
@@ -56,7 +79,8 @@ const views = {
         <div class="row">${u?.role === 'seeker' ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}${fileLink(j.jd, 'Download job description')}
         ${u?.role === 'seeker' ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply</a>`
           : !u ? `<a href="#/signin">Sign in to apply</a>` : ''}</div></article>`).join('') || '<p>No jobs match yet.</p>'}`,
-      after() { $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
+      after() { document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
+        $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
   },
 
