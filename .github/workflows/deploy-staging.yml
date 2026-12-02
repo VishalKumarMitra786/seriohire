@@ -25,4 +25,4 @@ jobs:
         run: |
           printf 'export const FIREBASE_CONFIG = %s;\n' '${{ secrets.FIREBASE_WEB_CONFIG }}' > public/js/config.local.js
       - run: npm install --prefix firebase/functions
-      - run: npx firebase-tools deploy --project seriohire-staging --config firebase/firebase.json --only "${{ inputs.only }}" --non-interactive
+      - run: npx firebase-tools deploy --project seriohire-staging --only "${{ inputs.only }}" --non-interactive
