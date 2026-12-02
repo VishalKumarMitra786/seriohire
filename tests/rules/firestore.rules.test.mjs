@@ -16,16 +16,16 @@ const job = (o = {}) => ({ owner: 'bob', ownerName: 'Bob', title: 'Dev', locatio
 const app = (o = {}) => ({ jobId: 'j1', jobOwner: 'bob', applicant: 'alice', applicantName: 'A', resumePath: 'resumes/alice/r.pdf', note: '', status: 'applied', created: now, updated: now, ...o });
 
 test('R7 users: create own profile with 0 credits and a valid role only', async () => {
-  await assertSucceeds(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR' }));
-  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'seeker', credits: 5, currency: 'INR' }));
+  await assertSucceeds(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'member', credits: 0, currency: 'INR' }));
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'member', credits: 5, currency: 'INR' }));
   await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'admin', credits: 0, currency: 'INR' }));
-  await assertFails(setDoc(doc(as('alice'), 'users/bob'), { name: 'B', role: 'seeker', credits: 0, currency: 'INR' }));
+  await assertFails(setDoc(doc(as('alice'), 'users/bob'), { name: 'B', role: 'member', credits: 0, currency: 'INR' }));
 });
 
 test('R4 users cannot change their own credits or role, but can rename', async () => {
-  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR' }));
+  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'member', credits: 0, currency: 'INR' }));
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { credits: 99 }));
-  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { role: 'poster' }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { role: 'seeker' }));
   await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { name: 'Alice' }));
   await assertFails(getDoc(doc(as('carol'), 'users/alice')));
 });
@@ -80,9 +80,9 @@ test('B2 an owner cannot reopen a job that was closed or auto-hidden by reports'
 });
 
 test('L1 display names must be a non-empty string of at most 60 characters', async () => {
-  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'x'.repeat(61), role: 'seeker', credits: 0, currency: 'INR' }));
-  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 123, role: 'seeker', credits: 0, currency: 'INR' }));
-  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR' }));
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'x'.repeat(61), role: 'member', credits: 0, currency: 'INR' }));
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 123, role: 'member', credits: 0, currency: 'INR' }));
+  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'member', credits: 0, currency: 'INR' }));
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { name: 'x'.repeat(61) }));
 });
 
@@ -100,9 +100,9 @@ test('S4 refunds collection is server-only', async () => {
 });
 
 test('S4 users cannot set or clear blocked or deleted, on create or update', async () => {
-  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR', blocked: false }));
-  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR', deleted: false }));
-  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'seeker', credits: -3, currency: 'INR', blocked: true }));
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'member', credits: 0, currency: 'INR', blocked: false }));
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'A', role: 'member', credits: 0, currency: 'INR', deleted: false }));
+  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'member', credits: -3, currency: 'INR', blocked: true }));
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { blocked: false }));
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { name: 'A2', blocked: false }));
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { deleted: true }));
