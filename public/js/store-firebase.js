@@ -18,7 +18,8 @@ export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app);
   let cur = null;
   const uid = () => { if (!auth.currentUser || !cur) throw new Error('Please sign in.'); return auth.currentUser.uid; };
-  const call = async (name, data) => { try { return (await httpsCallable(fns, name)(data)).data; } catch (e) { throw new Error(e.message || 'Something went wrong.'); } };
+  const isInternal = (e) => !e?.message || /^(functions\/)?(internal|unknown|unavailable)$/.test(e.code || '') || /^(internal|unknown)$/i.test(e.message); // never show SDK internals to users
+  const call = async (name, data) => { try { return (await httpsCallable(fns, name)(data)).data; } catch (e) { throw new Error(isInternal(e) ? 'Something went wrong.' : e.message); } };
   const fileUrl = (p) => `https://firebasestorage.googleapis.com/v0/b/${cfg.storageBucket}/o/${encodeURIComponent(p)}?alt=media`;
   const jobOf = (d) => ({ id: d.id, ...d.data(), jd: d.data().jdPath ? { data: fileUrl(d.data().jdPath), name: d.data().jdPath.split('/').pop().replace(/^\d+-/, '') } : null });
   const byNewest = (a, b) => b.created - a.created;

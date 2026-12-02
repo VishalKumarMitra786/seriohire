@@ -6,7 +6,7 @@
   "scripts": {
     "start": "python3 -m http.server 4173 -d public",
     "check": "node --check firebase/functions/index.js && node --check firebase/functions/seo.js && node --check firebase/functions/payments.js && node --check firebase/functions/search.js && node --check firebase/functions/lifecycle.js",
-    "test": "node --test tests/unit/*.test.mjs",
+    "test": "node --import ./tests/stubs/register.mjs --test tests/unit/*.test.mjs",
     "test:e2e": "playwright test",
     "test:rules": "firebase emulators:exec --only firestore --project demo-seriohire \"node --test tests/rules/*.test.mjs\"",
     "scan": "node scripts/secret-scan.mjs --all",
