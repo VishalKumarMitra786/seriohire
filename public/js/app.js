@@ -46,19 +46,16 @@ const views = {
     const heroHtml = filtered ? '<h1 id="h">Open jobs</h1>' : `
       <section class="hero" aria-labelledby="h">
         <div>
-          <h1 id="h">Lost your job? Be seen first.</h1>
+          <h1 id="h">Lost your job? Be seen <mark>first.</mark></h1>
           <p class="lead">Post your skills. Employers invite you.</p>
           <div class="actions"><a class="btn" href="${cta[0]}">${cta[1]}</a><a class="btn secondary" href="#/" id="to-jobs">Browse open jobs</a></div>
           <p class="fine">1 credit per post or application.</p>
         </div>
-        <svg class="art" viewBox="0 0 480 360" role="img" aria-label="Illustration: sunrise over a hill, with a path leading to a lit doorway."><rect class="sky" width="480" height="360"/><circle class="sun" cx="330" cy="170" r="70"/>
-          <path class="far" d="M0 230 Q90 170 190 215 T380 200 T480 215 V360 H0Z"/><path class="near" d="M0 275 Q120 215 240 262 T480 250 V360 H0Z"/>
-          <path class="path" d="M150 360 Q226 318 253 282 L271 282 Q300 318 372 360Z"/>
-          <ellipse class="glow" cx="262" cy="282" rx="34" ry="7" opacity=".6"/><path class="door" d="M249 282 V258 a13 13 0 0 1 26 0 V282Z"/><path class="glow" d="M255 282 V260 a7 7 0 0 1 14 0 V282Z"/></svg>
+        <div class="sample" aria-hidden="true"><div class="top"><strong>Backend developer</strong><span class="tag">Recently lost job</span></div><p>Pune · APIs, Azure, SQL</p><div class="fake">Invite to apply</div></div>
       </section>
       <section class="band" aria-labelledby="how"><h2 id="how">How it works</h2>
         <ol class="steps"><li><strong>Post your skills</strong></li><li><strong>Employers invite you</strong></li><li><strong>Apply and track</strong></li></ol></section>
-      <section class="band" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
+      <section class="band soft" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
         <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>
       <h2 id="open-jobs" tabindex="-1">Open jobs</h2>`;
     return { title: filtered ? 'Open jobs' : 'Lost your job? Be seen first', html: `
