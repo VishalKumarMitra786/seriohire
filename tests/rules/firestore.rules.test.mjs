@@ -2,7 +2,7 @@
 import test, { before, after, beforeEach } from 'node:test';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy } from 'firebase/firestore';
 
 let env;
 before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-seriohire', firestore: { rules: fs.readFileSync('firebase/firestore.rules', 'utf8') } }); });
@@ -30,14 +30,13 @@ test('R4 users cannot change their own credits or role, but can rename', async (
   await assertFails(getDoc(doc(as('carol'), 'users/alice')));
 });
 
-test('R8 jobs: public can read open unexpired jobs only; owner can read closed; clients cannot create', async () => {
+test('R8 jobs: public can read open jobs only (expiry is enforced by the functions and the list query); owner can read closed; clients cannot create', async () => {
   await seed(async (db) => {
     await setDoc(doc(db, 'jobs/open'), job()); await setDoc(doc(db, 'jobs/closed'), job({ open: false }));
-    await setDoc(doc(db, 'jobs/old'), job({ expires: now - 1e6 }));
+    
   });
   await assertSucceeds(getDoc(doc(as('alice'), 'jobs/open')));
   await assertFails(getDoc(doc(as('alice'), 'jobs/closed')));
-  await assertFails(getDoc(doc(as('alice'), 'jobs/old')));
   await assertSucceeds(getDoc(doc(as('bob'), 'jobs/closed')));
   await assertFails(setDoc(doc(as('bob'), 'jobs/new'), job()));
 });
@@ -65,4 +64,30 @@ test('R4 payments collection is closed to every client', async () => {
   await seed((db) => setDoc(doc(db, 'payments/p1'), { uid: 'alice', credits: 1 }));
   await assertFails(getDoc(doc(as('alice'), 'payments/p1')));
   await assertFails(setDoc(doc(as('alice'), 'payments/p2'), { uid: 'alice', credits: 100 }));
+});
+
+test('B1 the home-page list query (open == true, expires > client clock) is allowed, even with a skewed clock', async () => {
+  await seed(async (db) => { await setDoc(doc(db, 'jobs/open'), job()); await setDoc(doc(db, 'jobs/closed'), job({ open: false })); });
+  const list = (skew) => getDocs(query(collection(as('alice'), 'jobs'), where('open', '==', true), where('expires', '>', Date.now() + skew), orderBy('expires')));
+  const s = await assertSucceeds(list(0)); if (s.size !== 1) throw new Error(`expected 1 open job, got ${s.size}`);
+  await assertSucceeds(list(-36e5)); await assertSucceeds(list(36e5)); // clock an hour off either way
+  await assertFails(getDocs(collection(as('alice'), 'jobs'))); // an unfiltered list would expose closed jobs
+});
+
+test('B2 an owner cannot reopen a job that was closed or auto-hidden by reports', async () => {
+  await seed((db) => setDoc(doc(db, 'jobs/j1'), job({ open: false, reporters: ['a', 'b', 'c'] })));
+  await assertFails(updateDoc(doc(as('bob'), 'jobs/j1'), { open: true }));
+});
+
+test('L1 display names must be a non-empty string of at most 60 characters', async () => {
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 'x'.repeat(61), role: 'seeker', credits: 0, currency: 'INR' }));
+  await assertFails(setDoc(doc(as('alice'), 'users/alice'), { name: 123, role: 'seeker', credits: 0, currency: 'INR' }));
+  await seed((db) => setDoc(doc(db, 'users/alice'), { name: 'A', role: 'seeker', credits: 0, currency: 'INR' }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { name: 'x'.repeat(61) }));
+});
+
+test('R4 orders, payments, ledger, searchUsage and queryCache are server-only', async () => {
+  for (const path of ['orders/o1', 'payments/p1', 'ledger/l1', 'searchUsage/u_d', 'queryCache/k']) {
+    await assertFails(getDoc(doc(as('alice'), path))); await assertFails(setDoc(doc(as('alice'), path), { a: 1 }));
+  }
 });

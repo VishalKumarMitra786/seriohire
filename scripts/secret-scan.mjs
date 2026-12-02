@@ -2,6 +2,7 @@
 //   node scripts/secret-scan.mjs --staged   (pre-commit: scans the staged version of each file)
 //   node scripts/secret-scan.mjs --all      (CI: scans every tracked file)
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 export const RULES = [
   ['Google/Firebase API key', /AIza[0-9A-Za-z_-]{35}/],
@@ -35,7 +36,8 @@ function run(mode) {
   const hits = [];
   for (const f of files) {
     let text = '';
-    try { text = mode === '--staged' ? git('show', `:${f}`) : git('show', `HEAD:${f}`); } catch { continue; }
+    try { text = mode === '--staged' ? git('show', `:${f}`) : git('show', `HEAD:${f}`); }
+    catch { hits.push({ path: f, line: 0, rule: 'Could not read file for scanning (failing closed)' }); continue; }
     hits.push(...scanText(f, text));
   }
   if (hits.length) {
@@ -46,4 +48,4 @@ function run(mode) {
   }
   console.log(`secret-scan: ${files.length} files clean`);
 }
-if (import.meta.url === `file://${process.argv[1]}`) run(process.argv[2] || '--all');
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run(process.argv[2] || '--all');

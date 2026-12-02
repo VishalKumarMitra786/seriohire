@@ -2,12 +2,10 @@
 const crypto = require('crypto');
 
 // Keep in sync with public/js/pricing.js. Prices are in the currency's major unit.
+// Keep in sync with public/js/pricing.js (a test enforces it). Only currencies the app actually sells.
 const PACKS = {
   INR: [{ credits: 1, price: 10 }, { credits: 5, price: 45 }, { credits: 20, price: 160 }],
   USD: [{ credits: 10, price: 3 }, { credits: 30, price: 8 }],
-  EUR: [{ credits: 10, price: 3 }, { credits: 30, price: 8 }],
-  GBP: [{ credits: 10, price: 2.5 }, { credits: 30, price: 7 }],
-  AED: [{ credits: 10, price: 11 }, { credits: 30, price: 30 }],
 };
 
 const toMinor = (price) => Math.round(price * 100);
@@ -26,16 +24,13 @@ function verifyWebhookSignature(rawBody, signature, secret) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-// Decide what a captured payment is worth. Returns { uid, credits } or { error }.
-// Credits are granted only if the paid amount matches a real pack for that currency,
-// so edited notes can never mint extra credits.
-function creditsForPayment(entity) {
-  const { uid, credits } = entity?.notes || {};
-  const n = Number(credits);
-  if (!uid || !n) return { error: 'no notes' };
-  const pack = (PACKS[entity.currency] || []).find((p) => p.credits === n && toMinor(p.price) === entity.amount);
-  if (!pack) return { error: 'amount does not match a pack' };
-  return { uid, credits: pack.credits };
+// The order record we wrote in createOrder is the source of truth for who paid for what; we never trust
+// notes on the payment itself. Returns { uid, credits } or { error }.
+function creditsForPayment(entity, order) {
+  if (!order) return { error: 'unknown order' };
+  if (entity.amount !== order.amount || entity.currency !== order.currency) return { error: 'amount does not match order' };
+  if (!order.uid || !(order.credits > 0)) return { error: 'bad order record' };
+  return { uid: order.uid, credits: order.credits };
 }
 
 // Idempotent ledger write. `tx` is a Firestore-like transaction; `refs` are doc refs; `inc` adds credits.

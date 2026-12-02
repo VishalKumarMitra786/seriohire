@@ -54,3 +54,7 @@ test('geminiEmbed returns the vector, rejects errors and wrong shapes, sends the
   await assert.rejects(S.geminiEmbed('hi', 'k', async () => ({ ok: false, status: 429 })), /429/);
   await assert.rejects(S.geminiEmbed('hi', 'k', async () => ({ ok: true, json: async () => ({ embedding: { values: [1] } }) })), /shape/);
 });
+
+test('stop-word-only queries have no tokens (the function returns early instead of sharing one cache entry)', () => {
+  for (const q of ['job', 'the job in', '!!!', '']) assert.equal(S.tokens(q).length, 0, q);
+});

@@ -7,15 +7,20 @@ service cloud.firestore {
       allow create: if request.auth.uid == uid
         && request.resource.data.credits == 0
         && request.resource.data.role in ['poster', 'seeker']
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
         && request.resource.data.keys().hasOnly(['name', 'role', 'credits', 'currency']);
       allow update: if request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'currency']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'currency'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
     }
     match /jobs/{id} {
-      // Public reads only for open, unexpired jobs. Queries must include the same filters (open == true, expires > now).
-      allow read: if (resource.data.open == true && resource.data.expires > request.time.toMillis()) || request.auth.uid == resource.data.owner;
+      // Public reads only for open jobs; queries must filter open == true. Expiry is enforced by the functions and the app's query:
+      // a client clock bound cannot be proven to imply request.time, so a time condition here would reject the home-page list query.
+      allow read: if resource.data.open == true || request.auth.uid == resource.data.owner;
+      // Owners can only CLOSE a job. Reopening would undo report-to-hide.
       allow update: if request.auth.uid == resource.data.owner
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open'])
+        && request.resource.data.open == false;
     }
     match /applications/{id} {
       allow read: if request.auth.uid == resource.data.applicant || request.auth.uid == resource.data.jobOwner;
@@ -23,6 +28,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated'])
         && request.resource.data.status in ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
     }
+    match /orders/{id} { allow read, write: if false; }
+    match /searchUsage/{id} { allow read, write: if false; }
     match /payments/{id} { allow read, write: if false; }
     match /ledger/{id} { allow read, write: if false; }
     match /queryCache/{id} { allow read, write: if false; }
