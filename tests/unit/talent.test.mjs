@@ -33,10 +33,10 @@ test('R13 keyword match covers skills and location', () => {
 const P = (o = {}) => ({ headline: 'Backend developer', location: 'Pune', skills: 'C#, Azure', about: 'Ten years of APIs', currency: 'INR', expected: 1, laidOff: true, ...o });
 
 test('R13 seeker post costs 1 credit, poster invites, seeker applies (1 more credit)', async () => {
-  store.signIn({ email: 'boss@x.com', name: 'Boss', role: 'poster' }); store.testCheckout(5);
+  store.signIn({ email: 'boss@x.com', name: 'Boss', role: 'member' }); store.testCheckout(5);
   const job = await store.createJob({ title: 'Dev', location: 'Pune', currency: 'INR', current: 1, expected: 2, description: 'APIs' });
   store.signOut();
-  store.signIn({ email: 'a@x.com', name: 'Asha', role: 'seeker' });
+  store.signIn({ email: 'a@x.com', name: 'Asha', role: 'member' });
   await assert.rejects(async () => store.createTalent(P()), /NO_CREDITS/);
   store.testCheckout(3); store.createTalent(P());
   assert.equal(store.session().credits, 2);
@@ -55,11 +55,9 @@ test('R13 seeker post costs 1 credit, poster invites, seeker applies (1 more cre
   assert.equal(store.myInvites().length, 1);
 });
 
-test('R13 only seekers post, only posters browse and invite; daily cap', () => {
-  store.signIn({ email: 'boss@x.com' });
-  assert.throws(() => store.createTalent(P()), /Only applicants/);
-  store.signOut(); store.signIn({ email: 'a@x.com' });
-  assert.throws(() => store.listTalent(), /Only posters/);
+test('R13 any member can post skills, browse people and invite; daily cap', () => {
+  store.signIn({ email: 'a@x.com' });
+  assert.doesNotThrow(() => store.listTalent());
   store.testCheckout(10);
   const left = RULES.talentPerDay - store.myTalent().length;
   for (let i = 0; i < left; i++) store.createTalent(P({ headline: 'H' + i }));
@@ -75,9 +73,9 @@ test('R13 first 2 invited applications are free, then they cost 1 credit; free a
   assert.equal(T.freeInviteAvailable({}, null, 'u'), false);
   // demo store end to end
   const f = { name: 'r.pdf', type: 'application/pdf', size: 10 }; globalThis.FileReader = class { readAsDataURL() { this.result = 'data:x'; this.onload(); } };
-  store.signIn({ email: 'b2@x.com', name: 'B', role: 'poster' }); store.testCheckout(10);
+  store.signIn({ email: 'b2@x.com', name: 'B', role: 'member' }); store.testCheckout(10);
   const jobs = []; for (let i = 0; i < 3; i++) jobs.push(await store.createJob({ title: 'J' + i, location: 'Pune', currency: 'INR', current: 1, expected: 2, description: 'x' }));
-  store.signOut(); store.signIn({ email: 'c@x.com', name: 'Chi', role: 'seeker' }); store.testCheckout(5); const t = store.createTalent(P());
+  store.signOut(); store.signIn({ email: 'c@x.com', name: 'Chi', role: 'member' }); store.testCheckout(5); const t = store.createTalent(P());
   store.signOut(); store.signIn({ email: 'b2@x.com' }); jobs.forEach((j) => store.invite(t.id, j.id));
   store.signOut(); store.signIn({ email: 'c@x.com' }); const before = store.session().credits;
   await store.apply(jobs[0].id, f); await store.apply(jobs[1].id, f);

@@ -9,7 +9,7 @@ const axe = async (page, label) => {
 };
 const signIn = async (page, email, role) => {
   await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
-  if (role) await page.selectOption("#role", role); await page.click('button:has-text("Continue")');
+  await page.click('button:has-text("Continue")');
 };
 const demoState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('jb_demo_v1')));
 const buy = async (page, text) => { await page.click('nav >> text=Credits'); await page.click(`text=${text}`); };
@@ -60,7 +60,7 @@ test('errors: the app still renders when store.init() throws', async ({ page }) 
 
 test('R1 double-clicking Post job creates exactly one job and spends one credit', async ({ page }) => {
   await slowDemo(page);
-  await signIn(page, 'dbl-poster@x.com', 'poster'); await buy(page, 'Pay ₹45'); await page.click('nav >> text=Post a job');
+  await signIn(page, 'dbl-poster@x.com', 'poster'); await buy(page, 'Pay ₹45'); await page.click('nav >> text=Post job');
   await page.fill('#t', 'Dbl'); await page.fill('#l', 'Pune'); await page.fill('#d', 'APIs');
   await page.dblclick('button:has-text("Post job")');
   await expect(page.locator('h1')).toHaveText('My jobs');
@@ -71,7 +71,7 @@ test('R1 double-clicking Post job creates exactly one job and spends one credit'
 
 test('R2 double-clicking Submit application creates exactly one application and spends one credit', async ({ page }) => {
   await slowDemo(page);
-  await signIn(page, 'dbl-boss@x.com', 'poster'); await buy(page, 'Pay ₹45'); await page.click('nav >> text=Post a job');
+  await signIn(page, 'dbl-boss@x.com', 'poster'); await buy(page, 'Pay ₹45'); await page.click('nav >> text=Post job');
   await page.fill('#t', 'Target'); await page.fill('#l', 'Pune'); await page.fill('#d', 'APIs'); await page.click('button:has-text("Post job")');
   await expect(page.locator('h1')).toHaveText('My jobs'); await page.click('text=Sign out');
   await signIn(page, 'dbl-seeker@x.com', 'seeker'); await buy(page, 'Pay ₹45'); await page.goto('/#/');
@@ -95,14 +95,12 @@ async function kbSignIn(page, email, role) {
   await page.goto('/#/signin');
   await tabTo(page, '#email'); await page.keyboard.type(email);
   await page.keyboard.press('Tab'); await page.keyboard.type(email);
-  await tabTo(page, '#role');
-  if (role === 'poster') await page.keyboard.press('ArrowDown');
   await tabTo(page, 'button[type=submit]'); await page.keyboard.press('Enter');
 }
 
 test('a11y: sign in, buy credits, post and apply using the keyboard only', async ({ page }) => {
   await kbSignIn(page, 'kb-boss@x.com', 'poster');
-  await expect(page.locator('h1')).toHaveText('Post a job');
+  await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.');
   await tabTo(page, 'nav a[href="#/wallet"]'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('Credits');
   await tabTo(page, '[data-pack="1"]'); await page.keyboard.press('Enter');

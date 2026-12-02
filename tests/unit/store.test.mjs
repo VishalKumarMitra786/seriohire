@@ -15,7 +15,7 @@ test('R6 screenText blocks links, domains, emails and phones but allows ASP.NET'
 });
 
 test('R1 posting costs one credit and needs credits', async () => {
-  store.signIn({ email: 'p@x.com', name: 'P', role: 'poster' });
+  store.signIn({ email: 'p@x.com', name: 'P', role: 'member' });
   await assert.rejects(() => store.createJob(J()), /NO_CREDITS/);
   store.testCheckout(10);
   await store.createJob(J());
@@ -30,14 +30,14 @@ test('R6 daily post cap', async () => {
 
 test('R6 reports hide a job after 3 different reporters; expired jobs are hidden', async () => {
   const id = store.myJobs()[0].id; store.signOut();
-  for (const e of ['a@x.com', 'b@x.com', 'c@x.com']) { store.signIn({ email: e, name: e, role: 'seeker' }); store.reportJob(id); store.signOut(); }
+  for (const e of ['a@x.com', 'b@x.com', 'c@x.com']) { store.signIn({ email: e, name: e, role: 'member' }); store.reportJob(id); store.signOut(); }
   assert.ok(!store.listJobs().some(j => j.id === id));
   const db = JSON.parse(mem.get('jb_demo_v1')); db.jobs[1].expires = Date.now() - 1; mem.set('jb_demo_v1', JSON.stringify(db));
   assert.ok(!store.listJobs().some(j => j.id === db.jobs[1].id));
 });
 
 test('R2 resume is required and one application per job', async () => {
-  store.signIn({ email: 'app@x.com', name: 'A', role: 'seeker' }); store.testCheckout(2);
+  store.signIn({ email: 'app@x.com', name: 'A', role: 'member' }); store.testCheckout(2);
   const job = store.listJobs()[0];
   await assert.rejects(() => store.apply(job.id, null), /resume/i);
 });

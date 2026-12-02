@@ -50,8 +50,7 @@ export const store = {
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email address.');
     let u = db.users[email];
     if (!u) {
-      if (!['poster', 'seeker'].includes(role)) throw new Error('Choose a role.');
-      u = db.users[email] = { email, name: name.trim() || email.split('@')[0], role, credits: 0, currency: 'INR' };
+      u = db.users[email] = { email, name: name.trim() || email.split('@')[0], role: 'member', credits: 0, currency: 'INR' };
     }
     db.session = email; save(db); return u;
   },
@@ -71,7 +70,6 @@ export const store = {
   getJob(jid) { return load().jobs.find(j => j.id === jid); },
   async createJob({ title, location, currency, current, expected, description }, file) {
     const db = load(); const u = me(db);
-    if (u.role !== 'poster') throw new Error('Only posters can post jobs.');
     if (!title.trim() || !location.trim()) throw new Error('Title and location are required.');
     if (description.length > LIMITS.descMax) throw new Error(`Description is limited to ${LIMITS.descMax} characters.`);
     const bad = screenText(`${title} ${location} ${description}`); if (bad) throw new Error(bad);
@@ -96,7 +94,6 @@ export const store = {
   // "I am looking for work" posts (1 credit). Posters browse them and invite people to a job; contact happens through an application.
   createTalent({ headline, location, skills, about = '', currency, expected, laidOff }) {
     const db = load(); const u = me(db); db.talent = db.talent || [];
-    if (u.role !== 'seeker') throw new Error('Only applicants can post that they are looking for work.');
     const sk = cleanSkills(skills);
     if (!String(headline).trim() || !String(location).trim()) throw new Error('Role wanted and location are required.');
     if (!sk.length) throw new Error('Add at least one skill.');
@@ -110,7 +107,6 @@ export const store = {
   },
   listTalent({ q = '', location = '' } = {}) {
     const db = load(); const u = me(db);
-    if (u.role !== 'poster') throw new Error('Only posters can browse people looking for work.');
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return (db.talent || []).filter(t => t.open && t.expires > Date.now() && (!location || t.location.toLowerCase().includes(location.toLowerCase()))
       && words.every(w => (t.headline + ' ' + t.skills.join(' ') + ' ' + t.about).toLowerCase().includes(w)))
@@ -121,7 +117,6 @@ export const store = {
   closeTalent(tid) { const db = load(); const t = (db.talent || []).find(x => x.id === tid && x.owner === me(db).email); if (t) { t.open = false; save(db); } },
   invite(talentId, jobId) {
     const db = load(); const u = me(db); db.invites = db.invites || [];
-    if (u.role !== 'poster') throw new Error('Only posters can invite.');
     const job = db.jobs.find(j => j.id === jobId && j.owner === u.email && j.open && j.expires > Date.now()); if (!job) throw new Error('Choose one of your open jobs.');
     const t = (db.talent || []).find(x => x.id === talentId && x.open && x.expires > Date.now()); if (!t) throw new Error('This post is no longer open.');
     if (db.invites.some(i => i.jobId === jobId && i.talentId === talentId)) throw new Error('You already invited this person to this job.');
@@ -132,9 +127,9 @@ export const store = {
 
   async apply(jobId, file, note = '') {
     const db = load(); const u = me(db);
-    if (u.role !== 'seeker') throw new Error('Only applicants can apply.');
     const job = db.jobs.find(j => j.id === jobId);
     if (!job || !job.open) throw new Error('This job is no longer open.');
+    if (job.owner === u.email) throw new Error('You cannot apply to your own job.');
     if (db.apps.some(a => a.jobId === jobId && a.applicant === u.email)) throw new Error('You already applied to this job.');
     const badNote = screenText(note); if (badNote) throw new Error(badNote);
     if (db.apps.filter(a => a.applicant === u.email && Date.now() - a.created < DAY).length >= RULES.appsPerDay) throw new Error(`Daily limit reached: ${RULES.appsPerDay} applications per 24 hours.`);
