@@ -37,7 +37,8 @@ textarea{min-height:5.5rem;resize:vertical}
 input[type=file]{padding:.5rem}
 .btn{min-height:44px;padding:0 1.1rem;border-radius:8px;border:2px solid var(--primary);background:var(--primary);color:var(--primary-ink);font:inherit;font-weight:700;cursor:pointer}
 .btn.secondary{background:transparent;color:var(--primary)}
-.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn[disabled],.btn:disabled{opacity:.55;cursor:not-allowed}
+[aria-busy=true]{cursor:progress}
 .badge{display:inline-block;padding:.1rem .6rem;border-radius:999px;border:2px solid currentColor;font-size:.85rem;font-weight:700}
 .badge.applied{color:var(--muted)}.badge.shortlisted{color:var(--primary)}.badge.interview{color:var(--warn)}.badge.offered{color:var(--ok)}.badge.rejected{color:var(--bad)}
 .pay{border:2px dashed var(--border)}

@@ -23,6 +23,8 @@ function screenText(t) {
   return '';
 }
 const countSince = async (col, field, uid) => (await db.collection(col).where(field, '==', uid).where('created', '>', Date.now() - DAY).count().get()).data().count;
+// Display names are copied onto public pages, so they get the same screening as other text.
+const safeName = (n) => (screenText(String(n || '')) ? 'Member' : str(n, 60));
 const str = (v, max) => String(v || '').trim().slice(0, max);
 
 async function spendCredit(tx, uid, role) {
@@ -33,7 +35,7 @@ async function spendCredit(tx, uid, role) {
   return snap.data();
 }
 
-exports.createJob = onCall({ secrets: [GEMINI_KEY] }, async (req) => {
+exports.createJob = onCall({ secrets: [GEMINI_KEY], maxInstances: 10 }, async (req) => {
   const uid = need(req); const d = req.data || {};
   const title = str(d.title, 80), location = str(d.location, 80), description = str(d.description, 280);
   if (!title || !location) throw new HttpsError('invalid-argument', 'Title and location are required.');
@@ -43,7 +45,7 @@ exports.createJob = onCall({ secrets: [GEMINI_KEY] }, async (req) => {
   const ref = db.collection('jobs').doc();
   await db.runTransaction(async (tx) => {
     const u = await spendCredit(tx, uid, 'poster');
-    tx.set(ref, { owner: uid, ownerName: u.name, title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
+    tx.set(ref, { owner: uid, ownerName: safeName(u.name), title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
       expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now(), expires: Date.now() + LIMITS.jobDays * DAY, reporters: [] });
   });
   // Embed once at write time. Best effort: a failure never blocks or refunds a paid post; search falls back to keywords.
@@ -65,7 +67,7 @@ exports.applyToJob = onCall(async (req) => {
     if (!job.exists || !job.data().open || job.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This job is no longer open.');
     if (existing.exists) throw new HttpsError('already-exists', 'You already applied to this job.');
     const u = await spendCredit(tx, uid, 'seeker');
-    tx.set(appRef, { jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: u.name,
+    tx.set(appRef, { jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
       resumePath, note: str(note, 200), status: 'applied', created: Date.now(), updated: Date.now() });
   });
   return { ok: true };
@@ -79,32 +81,49 @@ exports.getFileUrl = onCall(async (req) => {
   return { url };
 });
 
-exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET] }, async (req) => {
+exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET], maxInstances: 5 }, async (req) => {
   const uid = need(req); const { currency, packIndex } = req.data || {};
   const pack = packFor(currency, packIndex); if (!pack) throw new HttpsError('invalid-argument', 'Unknown pack.');
+  if (!(await db.doc(`users/${uid}`).get()).exists) throw new HttpsError('failed-precondition', 'Finish sign-up first.');
   const Razorpay = require('razorpay'); const rz = new Razorpay({ key_id: RZP_KEY_ID.value(), key_secret: RZP_KEY_SECRET.value() });
   const order = await rz.orders.create({ amount: pack.amount, currency, notes: { uid, credits: String(pack.credits) } });
+  // Server-only record: the webhook reads who paid and for what from here, not from anything the browser can influence.
+  await db.doc(`orders/${order.id}`).set({ uid, credits: pack.credits, amount: pack.amount, currency, created: Date.now() });
   return { orderId: order.id, keyId: RZP_KEY_ID.value(), amount: order.amount, currency };
 });
 
 // Credits are added here, from Razorpay's signed webhook, so closing the browser mid-payment never loses a purchase.
-exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET] }, async (req, res) => {
+exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET], maxInstances: 5 }, async (req, res) => {
+  if (req.method !== 'POST') return res.status(405).send('POST only');
   if (!verifyWebhookSignature(req.rawBody, req.get('x-razorpay-signature'), RZP_WEBHOOK_SECRET.value())) return res.status(400).send('bad signature');
   if (req.body.event !== 'payment.captured') return res.send('ignored');
   const p = req.body.payload.payment.entity;
-  const r = creditsForPayment(p); if (r.error) { console.warn('payment not credited', p.id, r.error); return res.send(r.error); }
+  const order = p.order_id ? (await db.doc(`orders/${p.order_id}`).get()).data() : null;
+  const r = creditsForPayment(p, order);
+  if (r.error) { // paid but not creditable: keep a record to reconcile by hand, and shout in the logs
+    console.error('UNMATCHED PAYMENT', p.id, r.error);
+    await db.doc(`payments/${p.id}`).set({ status: 'unmatched', reason: r.error, amount: p.amount, currency: p.currency, orderId: p.order_id || null, at: Date.now() }, { merge: true });
+    return res.send(r.error);
+  }
   const inc = (n) => admin.firestore.FieldValue.increment(n);
-  await db.runTransaction((tx) => recordPayment(tx, {
-    payRef: db.doc(`payments/${p.id}`), userRef: db.doc(`users/${r.uid}`), ledgerRef: db.collection('ledger').doc(), inc,
-  }, p, r.credits, r.uid));
+  try {
+    await db.runTransaction((tx) => recordPayment(tx, {
+      payRef: db.doc(`payments/${p.id}`), userRef: db.doc(`users/${r.uid}`), ledgerRef: db.collection('ledger').doc(), inc,
+    }, p, r.credits, r.uid));
+  } catch (e) { console.error('PAYMENT NOT CREDITED', p.id, e.message); throw e; } // 500 so Razorpay retries
   res.send('ok');
 });
 
 // Semantic search (signed-in users only, so cost is attributable). Returns job ids in ranked order.
 // Query embeddings are cached; on any embedding failure we fall back to keyword ranking.
-exports.searchJobs = onCall({ secrets: [GEMINI_KEY] }, async (req) => {
-  need(req); const q = str(req.data?.q, 100); if (!q) return { ids: [], mode: 'empty' };
+const SEARCHES_PER_DAY = 100;
+exports.searchJobs = onCall({ secrets: [GEMINI_KEY], maxInstances: 10 }, async (req) => {
+  const uid = need(req); const q = str(req.data?.q, 100); if (!search.tokens(q).length) return { ids: [], mode: 'empty' };
   const now = Date.now();
+  // Per-user daily cap so one account cannot run up embedding cost or fill the cache.
+  const useRef = db.doc(`searchUsage/${uid}_${new Date(now).toISOString().slice(0, 10)}`);
+  const over = await db.runTransaction(async (tx) => { const n = (await tx.get(useRef)).data()?.n || 0; if (n >= SEARCHES_PER_DAY) return true; tx.set(useRef, { n: n + 1, at: now }); return false; });
+  if (over) throw new HttpsError('resource-exhausted', 'Daily search limit reached. Try again tomorrow.');
   try {
     const key = search.queryKey(q); const cref = db.doc(`queryCache/${key}`); const c = await cref.get();
     let vec = c.exists ? c.data().vec : null;

@@ -68,12 +68,13 @@ export function createStore(cfg) {
     async checkout(currency, packIndex) {
       const o = await call('createOrder', { currency, packIndex });
       await loadRazorpay();
-      const before = cur.credits;
+      await loadProfile(); const before = cur.credits; // fresh balance, not a cached one
       await new Promise((resolve, reject) => {
         const rz = new window.Razorpay({ key: o.keyId, order_id: o.orderId, amount: o.amount, currency: o.currency, name: 'SerioHire',
           description: 'Credits', prefill: { email: cur.email, name: cur.name }, theme: { color: '#1d4ed8' },
           handler: () => resolve(), modal: { ondismiss: () => reject(new Error('Payment cancelled. You were not charged.')) } });
-        rz.on('payment.failed', (r) => reject(new Error(r.error?.description || 'Payment failed. You were not charged.')));
+        // A failed attempt can be retried inside the same window, so do not give up here: wait for success or the user closing it.
+        rz.on('payment.failed', () => {});
         rz.open();
       });
       // Credits arrive via webhook, usually within seconds. Poll briefly, then tell the truth if it is slow.
@@ -93,7 +94,7 @@ export function createStore(cfg) {
         return ranked.length ? ranked : keyword();
       } catch { return keyword(); }
     },
-    async getJob(id) { const d = await getDoc(doc(db, 'jobs', id)); return d.exists() ? jobOf(d) : undefined; },
+    async getJob(id) { try { const d = await getDoc(doc(db, 'jobs', id)); return d.exists() ? jobOf(d) : undefined; } catch { return undefined; } }, // hidden/closed jobs are not readable: treat as not found
     async createJob(data, file) {
       uid(); needCredit(); checkFile(file, false);
       const jdPath = file ? await upload('jd', file) : null;

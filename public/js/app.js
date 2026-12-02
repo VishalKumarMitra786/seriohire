@@ -98,9 +98,9 @@ const views = {
       </form>`,
       after() {
         const d = document.getElementById('d'); d.addEventListener('input', () => document.getElementById('count').textContent = `${d.value.length} / ${LIMITS.descMax}`);
-        document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const err = document.getElementById('err');
+        document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const err = document.getElementById('err'); const sb = e.target.querySelector('button[type=submit], .btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
           try { await store.createJob({ title: $('t').value, location: $('l').value, currency: $('cur').value, current: $('c').value, expected: $('e').value, description: d.value }, $('jd').files[0]);
-            say('Job posted.'); location.hash = '#/my'; render(); } catch (x) { fail(err, x); } }); } };
+            say('Job posted.'); location.hash = '#/my'; render(); } catch (x) { fail(err, x); if (sb) sb.disabled = false; } }); } };
   },
 
   '/my': async () => {
@@ -138,8 +138,8 @@ const views = {
         <p class="card pay">Applying uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.</p>
         <button class="btn" type="submit">Submit application</button>
       </form>`,
-      after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault();
-        try { await store.apply(jid, $('r').files[0], $('n').value); say('Application submitted.'); location.hash = '#/my'; render(); } catch (x) { fail(document.getElementById('err'), x); } }); } };
+      after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
+        try { await store.apply(jid, $('r').files[0], $('n').value); say('Application submitted.'); location.hash = '#/my'; render(); } catch (x) { if (sb) sb.disabled = false; fail(document.getElementById('err'), x); } }); } };
   },
 
   '/wallet': () => {
@@ -153,24 +153,37 @@ const views = {
         <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}</button></div>`).join('')}</div>
       <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay (UPI, cards, international cards).</p>`,
       after() {
-        $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => { try { b.disabled = true; try { if (store.canTestPay) await store.testCheckout(packs[b.dataset.pack].credits); else await store.checkout(payCur, Number(b.dataset.pack)); } finally { b.disabled = false; } say('Credits added.'); render(false); } catch (x) { say(x.message); } })); } };
+        $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => {
+          const all = [...$main.querySelectorAll('[data-pack]')]; if (all.some(x => x.disabled)) return;
+          all.forEach(x => (x.disabled = true)); $main.setAttribute('aria-busy', 'true');
+          try { if (store.canTestPay) await store.testCheckout(packs[b.dataset.pack].credits); else { say('Waiting for payment. This can take a moment.'); await store.checkout(payCur, Number(b.dataset.pack)); }
+            say('Credits added.'); await render(false); }
+          catch (x) { say(x.message); all.forEach(y => (y.disabled = false)); }
+          finally { $main.removeAttribute('aria-busy'); } })); } };
   },
 };
 
 function redirect(h) { location.hash = h; return null; }
 
+// A failed load must never leave a blank page: say what happened and give a way out.
+function showError() {
+  $main.innerHTML = `<h1 id="h">Something went wrong</h1><p role="alert">We could not load this page. Check your connection and try again.</p><p><button class="btn" id="retry" type="button">Try again</button> <a href="#/">Go to jobs</a></p>`;
+  document.getElementById('retry').addEventListener('click', () => render());
+  const h = document.getElementById('h'); h.tabIndex = -1; h.focus();
+}
 let renderToken = 0;
 async function render(moveFocus = true) {
   const token = ++renderToken;
   const raw = (location.hash || '#/').slice(1); const path = raw.split('?')[0];
   const [, a, b] = path.split('/'); const key = '/' + (a || '');
-  await store.refresh();
-  const v = await (views[key] || views['/'])(b);
+  let v;
+  try { await store.refresh(); v = await (views[key] || views['/'])(b); }
+  catch (e) { console.error(e); if (token !== renderToken) return; showError(); return; }
   if (!v || token !== renderToken) return; // a newer navigation won
   $main.innerHTML = v.html; document.title = `${v.title} · SerioHire`;
   renderNav(); v.after?.();
   if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
 }
 addEventListener('hashchange', () => render());
-await store.init();
+try { await store.init(); } catch (e) { console.error(e); } // a bad or expired sign-in link must not stop the app
 render();

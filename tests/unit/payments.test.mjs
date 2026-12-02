@@ -8,7 +8,8 @@ const sign = (body, secret) => crypto.createHmac('sha256', secret).update(body).
 
 test('packFor derives amount in minor units and rejects unknown packs', () => {
   assert.deepEqual(packFor('INR', 0), { credits: 1, price: 10, amount: 1000, currency: 'INR' });
-  assert.equal(packFor('GBP', 0).amount, 250);
+  assert.equal(packFor('USD', 0).amount, 300);
+  assert.equal(packFor('GBP', 0), null); // only currencies the app sells
   assert.equal(packFor('INR', 9), null);
   assert.equal(packFor('XXX', 0), null);
 });
@@ -24,12 +25,14 @@ test('webhook signature: valid passes, tampered or missing fails', () => {
   assert.equal(verifyWebhookSignature(undefined, good, 's3cret'), false);
 });
 
-test('credits are granted only when the paid amount matches a real pack', () => {
-  const ok = { id: 'pay_1', amount: 4500, currency: 'INR', notes: { uid: 'u1', credits: '5' } };
-  assert.deepEqual(creditsForPayment(ok), { uid: 'u1', credits: 5 });
-  assert.match(creditsForPayment({ ...ok, amount: 1000 }).error, /match/); // paid for 1 credit, notes claim 5
-  assert.match(creditsForPayment({ ...ok, notes: {} }).error, /notes/);
-  assert.match(creditsForPayment({ ...ok, currency: 'JPY' }).error, /match/);
+test('credits come from our order record, never from payment notes', () => {
+  const order = { uid: 'u1', credits: 5, amount: 4500, currency: 'INR' };
+  const pay = { id: 'pay_1', amount: 4500, currency: 'INR', order_id: 'order_1', notes: { uid: 'attacker', credits: '999' } };
+  assert.deepEqual(creditsForPayment(pay, order), { uid: 'u1', credits: 5 });
+  assert.match(creditsForPayment(pay, null).error, /unknown order/);
+  assert.match(creditsForPayment({ ...pay, amount: 1000 }, order).error, /does not match/);
+  assert.match(creditsForPayment({ ...pay, currency: 'USD' }, order).error, /does not match/);
+  assert.match(creditsForPayment(pay, { ...order, credits: 0 }).error, /bad order/);
 });
 
 function fakeTx() {
@@ -60,7 +63,7 @@ test('recordPayment refuses when the user does not exist', async () => {
   await assert.rejects(recordPayment(tx, refs, { id: 'p', amount: 1000, currency: 'INR' }, 1, 'ghost'), /user missing/);
 });
 
-test('client and server INR/USD packs agree', async () => {
+test('client and server packs agree for every currency the server sells', async () => {
   const { packsFor } = await import('../../public/js/pricing.js');
-  for (const cur of ['INR', 'USD']) assert.deepEqual(packsFor(cur).map(p => [p.credits, p.price]), PACKS[cur].map(p => [p.credits, p.price]));
+  for (const cur of Object.keys(PACKS)) assert.deepEqual(packsFor(cur).map(p => [p.credits, p.price]), PACKS[cur].map(p => [p.credits, p.price]));
 });
