@@ -59,3 +59,21 @@ test('R5: a UK visitor sees GBP with the original currency noted', async ({ brow
   await q.goto('/'); await q.evaluate(s => localStorage.setItem('jb_demo_v1', s), state); await q.reload();
   await expect(q.locator('article dl dd').nth(1)).toContainText('£'); await expect(q.locator('article dl dd').nth(1)).toContainText('listed as');
 });
+
+test('R13: a seeker who lost a job posts, a poster finds and invites them, they apply; accessible', async ({ page }) => {
+  await signIn(page, 'boss3@x.com', 'poster'); await page.click('nav >> text=Credits'); await page.click('text=Pay ₹45'); await page.click('nav >> text=Post a job');
+  await page.fill('#t', 'Cloud Dev'); await page.fill('#l', 'Pune'); await page.fill('#d', 'Azure work.'); await page.click('button:has-text("Post job")'); await page.click('text=Sign out');
+
+  await signIn(page, 'laidoff@y.com', 'seeker'); await page.click('nav >> text=Credits'); await page.click('[data-pack] >> nth=1');
+  await page.click("nav >> text=I'm looking for work"); await a11y(page, 'looking for work');
+  await page.fill('#hd', 'Azure developer'); await page.fill('#l', 'Pune'); await page.fill('#sk', 'Azure, C#'); await page.check('#lo');
+  await page.click('button:has-text("Post")'); await expect(page.locator('#live')).toContainText('Posted'); await page.click('text=Sign out');
+
+  await signIn(page, 'boss3@x.com'); await page.click('nav >> text=Find people'); await a11y(page, 'find people');
+  await expect(page.locator('article').first()).toContainText('Recently lost job');
+  await page.click('button:has-text("Invite to apply")'); await expect(page.locator('#live')).toContainText('Invitation sent'); await page.click('text=Sign out');
+
+  await signIn(page, 'laidoff@y.com'); await page.click('nav >> text=My applications'); await a11y(page, 'invitations');
+  await page.click('a:has-text("Apply (free)")'); await page.setInputFiles('#r', pdf('resume2')); await page.click('button:has-text("Submit application")');
+  await expect(page.locator('.badge')).toHaveText('Applied');
+});

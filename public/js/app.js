@@ -29,7 +29,7 @@ function renderNav() {
   const u = store.session(); const route = location.hash || '#/';
   const link = (href, text) => `<li><a href="${href}" ${route.split('?')[0] === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
   $nav.innerHTML = link('#/', 'Jobs') +
-    (u ? (u.role === 'poster' ? link('#/post', 'Post a job') : '') + link('#/my', u.role === 'poster' ? 'My jobs' : 'My applications') +
+    (u ? (u.role === 'poster' ? link('#/post', 'Post a job') + link('#/talent', 'Find people') : link('#/looking', "I'm looking for work")) + link('#/my', u.role === 'poster' ? 'My jobs' : 'My applications') +
       link('#/wallet', `Credits: <span class="credit">&nbsp;${u.credits}</span>`) + `<li><button id="out" type="button">Sign out (${esc(u.name)})</button></li>`
       : link('#/signin', 'Sign in / Sign up'));
   $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" style="width:auto;min-height:44px">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
@@ -58,6 +58,59 @@ const views = {
           : !u ? `<a href="#/signin">Sign in to apply</a>` : ''}</div></article>`).join('') || '<p>No jobs match yet.</p>'}`,
       after() { $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
+  },
+
+  '/looking': async () => {
+    const u = store.session(); if (!u) return redirect('#/signin'); if (u.role !== 'seeker') return redirect('#/');
+    const mine = await store.myTalent();
+    return { title: "I'm looking for work", html: `
+      <h1 id="h">I'm looking for work</h1>
+      <p>Tell employers what you can do. Posters browse these posts and invite you to their jobs. Your email and phone stay private; you decide whether to apply.</p>
+      <form class="card" id="f" novalidate>
+        <label for="hd">Role you want</label><input id="hd" required maxlength="80">
+        <label for="l">Location <span class="hint">(city, country, or Remote)</span></label><input id="l" required maxlength="80" autocomplete="off">
+        <label for="sk">Skills <span class="hint">(separate with commas, up to ${RULES.skillsMax})</span></label><input id="sk" required autocomplete="off">
+        <label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <label for="e">Expected package <span class="hint">(per year, optional)</span></label><input id="e" type="number" inputmode="numeric" min="0">
+        <label for="a">About you <span class="hint">(up to ${LIMITS.descMax} characters; no links, emails or phone numbers)</span></label><textarea id="a" maxlength="${LIMITS.descMax}"></textarea>
+        <label style="font-weight:400"><input type="checkbox" id="lo" style="width:auto;min-height:0"> I recently lost my job. <span class="hint">Employers see this and you are shown first.</span></label>
+        <p id="err" class="error" role="alert"></p>
+        <p class="card pay">Posting uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>. It stays visible for ${RULES.talentDays} days.</p>
+        <button class="btn" type="submit">Post</button>
+      </form>
+      <h2>My posts</h2>
+      ${mine.map(t => `<article class="card"><h3 style="margin:0">${esc(t.headline)} ${t.open && t.expires > Date.now() ? '' : '<span class="badge">Closed</span>'}</h3>
+        <p class="muted">${esc(t.location)} · ${esc((t.skills || []).join(', '))}</p>${t.open && t.expires > Date.now() ? `<button class="btn secondary" type="button" data-closet="${t.id}">Close this post</button>` : ''}</article>`).join('') || '<p>No posts yet.</p>'}`,
+      after() {
+        document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
+          try { await store.createTalent({ headline: $('hd').value, location: $('l').value, skills: $('sk').value, currency: $('cur').value, expected: $('e').value, about: $('a').value, laidOff: $('lo').checked });
+            say('Posted. Employers can now find you.'); render(false); } catch (x) { if (sb) sb.disabled = false; fail($('err'), x); } });
+        $main.querySelectorAll('[data-closet]').forEach(b => b.addEventListener('click', async () => { await store.closeTalent(b.dataset.closet); say('Post closed.'); render(false); })); } };
+  },
+
+  '/talent': async () => {
+    const u = store.session(); if (!u) return redirect('#/signin'); if (u.role !== 'poster') return redirect('#/');
+    const q = new URLSearchParams(location.hash.split('?')[1] || '');
+    const [people, jobs] = await Promise.all([store.listTalent({ q: q.get('q') || '', location: q.get('loc') || '' }), store.myJobs()]);
+    const open = jobs.filter(j => j.open && (j.expires || Infinity) > Date.now());
+    return { title: 'Find people', html: `
+      <h1 id="h">People looking for work</h1>
+      <form class="card row" role="search" aria-label="Filter people" id="filter">
+        <div class="grow"><label for="q">Skill or role</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
+        <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
+        <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
+      </form>
+      <p class="muted" aria-live="polite">${people.length} ${people.length === 1 ? 'person' : 'people'} found</p>
+      ${people.map(t => `<article class="card"><h2 style="margin:0">${esc(t.headline)} ${t.laidOff ? '<span class="badge">Recently lost job</span>' : ''}</h2>
+        <dl class="meta"><dt>Name</dt><dd>${esc(t.ownerName)}</dd><dt>Location</dt><dd>${esc(t.location)}</dd><dt>Skills</dt><dd>${esc((t.skills || []).join(', '))}</dd>${t.expected ? `<dt>Expected</dt><dd>${esc(money(t.expected, t.currency))}</dd>` : ''}</dl>
+        ${t.about ? `<p>${esc(t.about)}</p>` : ''}
+        ${open.length ? `<div class="row"><label class="sr-only" for="j${t.id}">Job to invite ${esc(t.ownerName)} to</label>
+          <select id="j${t.id}" style="width:auto">${open.map(j => `<option value="${j.id}">${esc(j.title)}</option>`).join('')}</select>
+          <button class="btn" type="button" data-invite="${t.id}" aria-label="Invite ${esc(t.ownerName)}">Invite to apply</button></div>` : '<p class="muted"><a href="#/post">Post a job</a> to invite people.</p>'}</article>`).join('') || '<p>No one matches yet.</p>'}`,
+      after() {
+        document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/talent?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; });
+        $main.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true;
+          try { await store.invite(b.dataset.invite, $('j' + b.dataset.invite).value); say('Invitation sent.'); b.textContent = 'Invited'; } catch (x) { b.disabled = false; say(x.message); } })); } };
   },
 
   '/signin': () => ({ title: 'Sign in or sign up', html: `
@@ -107,8 +160,10 @@ const views = {
   '/my': async () => {
     const u = store.session(); if (!u) return redirect('#/signin');
     if (u.role === 'seeker') {
-      const apps = await store.myApplications();
-      return { title: 'My applications', html: `<h1 id="h">My applications</h1>${apps.map(a => `<article class="card"><h2 style="margin:0">${esc(a.jobTitle)}</h2>
+      const [apps, invites] = await Promise.all([store.myApplications(), store.myInvites()]);
+      const applied = new Set(apps.map(a => a.jobId)); const pending = invites.filter(i => !applied.has(i.jobId));
+      return { title: 'My applications', html: `<h1 id="h">My applications</h1>${pending.length ? `<h2>Invitations</h2>${pending.map(i => `<article class="card"><p>An employer invited you to apply for <strong>${esc(i.jobTitle)}</strong>.
+        <a class="btn" href="#/apply/${i.jobId}" aria-label="Apply for ${esc(i.jobTitle)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply${(u.freeInvitedApps || 0) < RULES.freeInvitedApps ? ' (free)' : ' (1 credit)'}</a></p></article>`).join('')}<h2>Applications</h2>` : ''}${apps.map(a => `<article class="card"><h2 style="margin:0">${esc(a.jobTitle)}</h2>
         <p>Status: <span class="badge ${a.status}">${label(a.status)}</span></p><p class="muted">Applied ${when(a.created)} · Updated ${when(a.updated)}</p></article>`).join('') || '<p>You have not applied to any jobs yet. <a href="#/">Browse jobs</a>.</p>'}` };
     }
     const jobs = await store.myJobs(); const rows = await Promise.all(jobs.map(async j => ({ j, apps: await store.applicantsFor(j.id) })));
@@ -130,13 +185,14 @@ const views = {
   '/apply': async (jid) => {
     const u = store.session(); if (!u) return redirect('#/signin'); if (u.role !== 'seeker') return redirect('#/');
     const j = await store.getJob(jid); if (!j) return redirect('#/');
+    const free = (u.freeInvitedApps || 0) < RULES.freeInvitedApps && (await store.myInvites()).some(i => i.jobId === jid);
     return { title: `Apply: ${j.title}`, html: `
       <h1 id="h">Apply: ${esc(j.title)}</h1><p class="muted">${esc(j.location)} · ${esc(pkg(j))}</p>
       <form class="card" id="f" novalidate>
         <label for="r">Resume <span class="hint">(PDF or Word, up to ${Math.round(LIMITS.fileMaxBytes / 1024)} KB in this demo)</span></label><input id="r" type="file" accept=".pdf,.doc,.docx" required>
         <label for="n">Short note <span class="hint">(optional, up to 200 characters)</span></label><input id="n" maxlength="200">
         <p id="err" class="error" role="alert"></p>
-        <p class="card pay">Applying uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.</p>
+        <p class="card pay">${free ? `This is an invited application: <strong>free</strong> (${RULES.freeInvitedApps - (u.freeInvitedApps || 0)} free left).` : `Applying uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.`}</p>
         <button class="btn" type="submit">Submit application</button>
       </form>`,
       after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
@@ -147,7 +203,7 @@ const views = {
     const u = store.session(); if (!u) return redirect('#/signin');
     const cur = viewerCurrency(); const payCur = cur === 'INR' ? 'INR' : 'USD'; const packs = packsFor(payCur);
     return { title: 'Credits', html: `
-      <h1 id="h">Credits</h1><p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post or application uses 1 credit.</p>
+      <h1 id="h">Credits</h1><p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post, application or "looking for work" post uses 1 credit.</p>
       <p class="muted">You pay in <strong>${payCur}</strong>${cur === payCur ? '' : ` (about ${money(packs[0].price, cur)} for ${packs[0].credits} credits in ${cur}; your bank converts it)`}.</p>
       <h2>Buy credits</h2>
       <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} <span class="muted">(${money(k.price / k.credits, payCur)} each)</span></p>
