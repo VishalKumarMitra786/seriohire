@@ -3,7 +3,7 @@
 const KEY = 'jb_demo_v1';
 export const STATUSES = ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
 export const LIMITS = { descMax: 280, fileMaxBytes: 700 * 1024 }; // demo cap; production cap is 2 MB in storage.rules
-export const RULES = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3, talentPerDay: 2, talentDays: 30, invitesPerDay: 20, skillsMax: 10 };
+export const RULES = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3, freeInvitedApps: 2, talentPerDay: 2, talentDays: 30, invitesPerDay: 20, skillsMax: 10 };
 const DAY = 864e5;
 // Keeps conversations and payments on the platform: no links, emails or phone numbers in free text.
 export function screenText(t) {
@@ -140,8 +140,10 @@ export const store = {
     if (db.apps.filter(a => a.applicant === u.email && Date.now() - a.created < DAY).length >= RULES.appsPerDay) throw new Error(`Daily limit reached: ${RULES.appsPerDay} applications per 24 hours.`);
     checkFile(file, true);
     const resume = await toDataUrl(file);
-    spend(u);
-    const app = { id: id(), jobId, jobTitle: job.title, applicant: u.email, applicantName: u.name, resume, note: note.trim().slice(0, 200), status: 'applied', created: Date.now(), updated: Date.now() };
+    const invited = (db.invites || []).some(i => i.jobId === jobId && i.talentOwner === u.email);
+    const free = invited && (u.freeInvitedApps || 0) < RULES.freeInvitedApps; // invited: first 2 applications are free
+    if (free) u.freeInvitedApps = (u.freeInvitedApps || 0) + 1; else spend(u);
+    const app = { id: id(), free, jobId, jobTitle: job.title, applicant: u.email, applicantName: u.name, resume, note: note.trim().slice(0, 200), status: 'applied', created: Date.now(), updated: Date.now() };
     db.apps.push(app); save(db); return app;
   },
   myApplications() { const db = load(); const u = me(db); return db.apps.filter(a => a.applicant === u.email).sort((a, b) => b.created - a.created); },

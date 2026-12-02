@@ -5,7 +5,7 @@ const POLICY = { refundAfterDays: 14, retentionDays: 90, orphanDays: 2, batch: 5
 // ---- R10 response guarantee ----
 // An application earns a refund when nobody has acted on it for more than 14 days and it was not refunded yet.
 function refundEligible(app, now = Date.now(), days = POLICY.refundAfterDays) {
-  return !!app && app.status === 'applied' && app.refunded !== true && Number.isFinite(app.created) && now - app.created > days * DAY;
+  return !!app && app.status === 'applied' && app.refunded !== true && app.free !== true && Number.isFinite(app.created) && now - app.created > days * DAY;
 }
 
 // Idempotent: re-checks the application inside the transaction, so a second run (or a concurrent one) refunds nothing.

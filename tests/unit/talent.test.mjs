@@ -65,3 +65,23 @@ test('R13 only seekers post, only posters browse and invite; daily cap', () => {
   for (let i = 0; i < left; i++) store.createTalent(P({ headline: 'H' + i }));
   assert.throws(() => store.createTalent(P()), /Daily limit/);
 });
+
+test('R13 first 2 invited applications are free, then they cost 1 credit; free apps are not refundable', async () => {
+  const L = createRequire(import.meta.url)('../../firebase/functions/lifecycle.js');
+  assert.equal(L.refundEligible({ status: 'applied', refunded: false, free: true, created: 0 }, 1e12), false);
+  assert.equal(T.freeInviteAvailable({ freeInvitedApps: 1 }, { talentOwner: 'u' }, 'u'), true);
+  assert.equal(T.freeInviteAvailable({ freeInvitedApps: 2 }, { talentOwner: 'u' }, 'u'), false);
+  assert.equal(T.freeInviteAvailable({ freeInvitedApps: 0 }, { talentOwner: 'other' }, 'u'), false, 'invite must be for this user');
+  assert.equal(T.freeInviteAvailable({}, null, 'u'), false);
+  // demo store end to end
+  const f = { name: 'r.pdf', type: 'application/pdf', size: 10 }; globalThis.FileReader = class { readAsDataURL() { this.result = 'data:x'; this.onload(); } };
+  store.signIn({ email: 'b2@x.com', name: 'B', role: 'poster' }); store.testCheckout(10);
+  const jobs = []; for (let i = 0; i < 3; i++) jobs.push(await store.createJob({ title: 'J' + i, location: 'Pune', currency: 'INR', current: 1, expected: 2, description: 'x' }));
+  store.signOut(); store.signIn({ email: 'c@x.com', name: 'Chi', role: 'seeker' }); store.testCheckout(5); const t = store.createTalent(P());
+  store.signOut(); store.signIn({ email: 'b2@x.com' }); jobs.forEach((j) => store.invite(t.id, j.id));
+  store.signOut(); store.signIn({ email: 'c@x.com' }); const before = store.session().credits;
+  await store.apply(jobs[0].id, f); await store.apply(jobs[1].id, f);
+  assert.equal(store.session().credits, before, 'two invited applications are free');
+  await store.apply(jobs[2].id, f);
+  assert.equal(store.session().credits, before - 1, 'the third costs a credit');
+});

@@ -31,12 +31,13 @@ const countSince = async (col, field, uid) => (await db.collection(col).where(fi
 const safeName = (n) => (screenText(String(n || '')) ? 'Member' : str(n, 60));
 const str = (v, max) => String(v || '').trim().slice(0, max);
 
-async function spendCredit(tx, uid, role) {
+async function spendCredit(tx, uid, role, { free = false } = {}) {
   const ref = db.doc(`users/${uid}`); const snap = await tx.get(ref);
   if (!snap.exists || snap.data().role !== role) throw new HttpsError('permission-denied', 'Wrong role.');
   const blocked = life.spendBlock(snap.data());
   if (blocked === 'ACCOUNT_BLOCKED') throw new HttpsError('failed-precondition', 'ACCOUNT_BLOCKED: your account is blocked after a payment refund or dispute left a negative balance. Contact support.');
   if (blocked) throw new HttpsError('failed-precondition', blocked);
+  if (free) { tx.update(ref, { freeInvitedApps: admin.firestore.FieldValue.increment(1) }); return snap.data(); }
   if (snap.data().credits < 1) throw new HttpsError('failed-precondition', 'NO_CREDITS');
   tx.update(ref, { credits: admin.firestore.FieldValue.increment(-1) });
   return snap.data();
@@ -70,11 +71,12 @@ exports.applyToJob = onCall(async (req) => {
   if (await countSince('applications', 'applicant', uid) >= LIMITS.appsPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${LIMITS.appsPerDay} applications per 24 hours.`);
   const jobRef = db.doc(`jobs/${jobId}`); const appRef = db.doc(`applications/${jobId}_${uid}`); // one application per job per user
   await db.runTransaction(async (tx) => {
-    const [job, existing] = await Promise.all([tx.get(jobRef), tx.get(appRef)]);
+    const [job, existing, inv, me] = await Promise.all([tx.get(jobRef), tx.get(appRef), tx.get(db.doc(`invites/${jobId}_${uid}`)), tx.get(db.doc(`users/${uid}`))]);
     if (!job.exists || !job.data().open || job.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This job is no longer open.');
     if (existing.exists) throw new HttpsError('already-exists', 'You already applied to this job.');
-    const u = await spendCredit(tx, uid, 'seeker');
-    tx.set(appRef, { jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
+    const free = tal.freeInviteAvailable(me.data(), inv.exists ? inv.data() : null, uid); // invited: first 2 applications cost nothing
+    const u = await spendCredit(tx, uid, 'seeker', { free });
+    tx.set(appRef, { free, jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
       resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
   });
   return { ok: true };

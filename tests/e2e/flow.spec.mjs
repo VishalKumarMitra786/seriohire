@@ -74,6 +74,6 @@ test('R13: a seeker who lost a job posts, a poster finds and invites them, they 
   await page.click('button:has-text("Invite to apply")'); await expect(page.locator('#live')).toContainText('Invitation sent'); await page.click('text=Sign out');
 
   await signIn(page, 'laidoff@y.com'); await page.click('nav >> text=My applications'); await a11y(page, 'invitations');
-  await page.click('a:has-text("Apply (1 credit)")'); await page.setInputFiles('#r', pdf('resume2')); await page.click('button:has-text("Submit application")');
+  await page.click('a:has-text("Apply (free)")'); await page.setInputFiles('#r', pdf('resume2')); await page.click('button:has-text("Submit application")');
   await expect(page.locator('.badge')).toHaveText('Applied');
 });

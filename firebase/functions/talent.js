@@ -1,5 +1,5 @@
 // Pure helpers for seeker ("I am looking for work") posts. No Firebase imports, so they are unit tested directly.
-const LIMITS = { skillsMax: 10, skillLen: 30, perDay: 2, days: 30, invitesPerDay: 20, listMax: 100 };
+const LIMITS = { skillsMax: 10, skillLen: 30, perDay: 2, days: 30, invitesPerDay: 20, freeInvitedApps: 2, listMax: 100 };
 
 // "React, Node.js ,  react" -> ['React', 'Node.js'] (trimmed, de-duplicated ignoring case, capped).
 function cleanSkills(input) {
@@ -32,4 +32,9 @@ function publicTalent(id, t) {
     laidOff: t.laidOff === true, ownerName: t.ownerName, created: t.created };
 }
 
-module.exports = { LIMITS, cleanSkills, visibleTalent, matchesTalent, publicTalent };
+// An application that answers an invitation is free for the first N per seeker (counter kept server-side on the user doc).
+function freeInviteAvailable(user, invite, uid) {
+  return !!user && !!invite && invite.talentOwner === uid && (Number(user.freeInvitedApps) || 0) < LIMITS.freeInvitedApps;
+}
+
+module.exports = { freeInviteAvailable, LIMITS, cleanSkills, visibleTalent, matchesTalent, publicTalent };

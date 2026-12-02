@@ -162,7 +162,7 @@ const views = {
       const [apps, invites] = await Promise.all([store.myApplications(), store.myInvites()]);
       const applied = new Set(apps.map(a => a.jobId)); const pending = invites.filter(i => !applied.has(i.jobId));
       return { title: 'My applications', html: `<h1 id="h">My applications</h1>${pending.length ? `<h2>Invitations</h2>${pending.map(i => `<article class="card"><p>An employer invited you to apply for <strong>${esc(i.jobTitle)}</strong>.
-        <a class="btn" href="#/apply/${i.jobId}" aria-label="Apply for ${esc(i.jobTitle)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply (1 credit)</a></p></article>`).join('')}<h2>Applications</h2>` : ''}${apps.map(a => `<article class="card"><h2 style="margin:0">${esc(a.jobTitle)}</h2>
+        <a class="btn" href="#/apply/${i.jobId}" aria-label="Apply for ${esc(i.jobTitle)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply${(u.freeInvitedApps || 0) < RULES.freeInvitedApps ? ' (free)' : ' (1 credit)'}</a></p></article>`).join('')}<h2>Applications</h2>` : ''}${apps.map(a => `<article class="card"><h2 style="margin:0">${esc(a.jobTitle)}</h2>
         <p>Status: <span class="badge ${a.status}">${label(a.status)}</span></p><p class="muted">Applied ${when(a.created)} · Updated ${when(a.updated)}</p></article>`).join('') || '<p>You have not applied to any jobs yet. <a href="#/">Browse jobs</a>.</p>'}` };
     }
     const jobs = await store.myJobs(); const rows = await Promise.all(jobs.map(async j => ({ j, apps: await store.applicantsFor(j.id) })));
@@ -184,13 +184,14 @@ const views = {
   '/apply': async (jid) => {
     const u = store.session(); if (!u) return redirect('#/signin'); if (u.role !== 'seeker') return redirect('#/');
     const j = await store.getJob(jid); if (!j) return redirect('#/');
+    const free = (u.freeInvitedApps || 0) < RULES.freeInvitedApps && (await store.myInvites()).some(i => i.jobId === jid);
     return { title: `Apply: ${j.title}`, html: `
       <h1 id="h">Apply: ${esc(j.title)}</h1><p class="muted">${esc(j.location)} · ${esc(pkg(j))}</p>
       <form class="card" id="f" novalidate>
         <label for="r">Resume <span class="hint">(PDF or Word, up to ${Math.round(LIMITS.fileMaxBytes / 1024)} KB in this demo)</span></label><input id="r" type="file" accept=".pdf,.doc,.docx" required>
         <label for="n">Short note <span class="hint">(optional, up to 200 characters)</span></label><input id="n" maxlength="200">
         <p id="err" class="error" role="alert"></p>
-        <p class="card pay">Applying uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.</p>
+        <p class="card pay">${free ? `This is an invited application: <strong>free</strong> (${RULES.freeInvitedApps - (u.freeInvitedApps || 0)} free left).` : `Applying uses <strong>1 credit</strong>. You have <strong>${u.credits}</strong>.`}</p>
         <button class="btn" type="submit">Submit application</button>
       </form>`,
       after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
