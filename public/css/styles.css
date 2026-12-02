@@ -49,3 +49,6 @@ input[type=file]{padding:.5rem}
 dl.meta{display:grid;grid-template-columns:auto 1fr;gap:.15rem .8rem;margin:.5rem 0}
 dl.meta dt{color:var(--muted)}dl.meta dd{margin:0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.site-foot{text-align:center;padding:1rem;border-top:1px solid var(--border)}
+.foot-links{display:flex;flex-wrap:wrap;gap:.25rem 1rem;justify-content:center;list-style:none;margin:0;padding:0}
+.foot-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary)}
