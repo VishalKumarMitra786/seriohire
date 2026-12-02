@@ -1,5 +1,6 @@
 import { store, STATUSES, LIMITS, RULES } from './data.js';
 import { packsFor, money } from './pricing.js';
+import { LEGAL, UPDATED } from './legal.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert } from './currency.js';
 
 const $main = document.getElementById('main');
@@ -162,6 +163,9 @@ const views = {
           finally { $main.removeAttribute('aria-busy'); } })); } };
   },
 };
+
+const legalView = p => ({ title: p.title, html: `<h1 id="h">${esc(p.title)}</h1><p class="muted">Last updated ${esc(UPDATED)}</p>${p.sections.map(s => `<section><h2>${esc(s.heading)}</h2>${s.body.map(t => `<p>${esc(t)}</p>`).join('')}</section>`).join('')}` });
+for (const p of Object.values(LEGAL)) views['/' + p.path] = () => legalView(p);
 
 function redirect(h) { location.hash = h; return null; }
 
