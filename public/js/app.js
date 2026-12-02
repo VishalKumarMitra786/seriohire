@@ -59,7 +59,7 @@ const views = {
       <section class="band" aria-labelledby="how"><h2 id="how">How it works</h2>
         <ol class="steps"><li><strong>Post your skills</strong></li><li><strong>Employers invite you</strong></li><li><strong>Apply and track</strong></li></ol></section>
       <section class="band" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
-        <p>A small fee keeps fake and spam posts out. No reply in 14 days? Your credit comes back. <a href="#/refunds">Refund policy</a></p></section>
+        <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>
       <h2 id="open-jobs" tabindex="-1">Open jobs</h2>`;
     return { title: filtered ? 'Open jobs' : 'Lost your job? Be seen first', html: `
       ${heroHtml}

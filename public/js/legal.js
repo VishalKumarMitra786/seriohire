@@ -28,9 +28,8 @@ export const LEGAL = {
     { heading: 'Changes', body: ['If we change this policy we will update the date below.'] },
   ] },
 
-  refunds: { path: 'refunds', title: 'Refund and Cancellation Policy', description: 'When SerioHire credits are refunded: unanswered applications after 14 days, and how unused credits are treated.', sections: [
-    { heading: 'In short', body: ['Each job post and each application costs 1 credit. Once a credit is used it is not refunded, with the exceptions below.'] },
-    { heading: 'Applications nobody answers', body: ['If you apply and the poster does not change your application status within 14 days, the credit you spent on that application is refunded to your credit balance automatically. (This guarantee is planned and not yet live. It will apply from the day it launches.)'] },
+  refunds: { path: 'refunds', title: 'Refund and Cancellation Policy', description: 'When SerioHire credits are refunded and how unused credits are treated.', sections: [
+    { heading: 'In short', body: ['Each job post and each application costs 1 credit. Once a credit is used it is not refunded, except where we made an error (see below).'] },
     { heading: 'Job posts', body: ['A credit spent on a job post is not refunded when the post expires after 30 days or when you close it. If we remove a post because of our own error, we return the credit.'] },
     { heading: 'Unused purchased credits', body: ['[TO CONFIRM: refund policy for unused credits]'] },
     { heading: 'Payment problems', body: ['If you were charged but credits were not added, or you were charged twice, contact us with your Razorpay payment reference. We will add the credits or return the money to the original payment method. Refunds to the original payment method usually take 5 to 7 working days after we approve them.'] },

@@ -244,8 +244,11 @@ const inc = (n) => admin.firestore.FieldValue.increment(n);
 const bucket = () => admin.storage().bucket();
 const delFile = (path) => bucket().file(path).delete({ ignoreNotFound: true });
 
-// R10: refund 1 credit when an application sat untouched for 14+ days. Each refund is its own idempotent transaction.
+// R10 (PAUSED by owner decision until there is a strong user base): refund 1 credit when an application sat untouched for 14+ days.
+// Set AUTO_REFUND to true to switch it back on; also restore the policy text in public/js/legal.js. Each refund is its own idempotent transaction.
+const AUTO_REFUND = false;
 exports.refundUnanswered = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  if (!AUTO_REFUND) { console.log('refundUnanswered paused'); return; }
   const cutoff = Date.now() - life.POLICY.refundAfterDays * life.DAY; let n = 0;
   const snap = await db.collection('applications').where('status', '==', 'applied').where('created', '<', cutoff).limit(life.POLICY.batch).get();
   for (const d of snap.docs) {
