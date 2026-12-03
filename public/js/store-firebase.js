@@ -1,7 +1,7 @@
 // Firebase data layer: same methods as the demo store (store.js), behind data.js.
 // NOT yet verified against a live Firebase project. Bump the SDK version below when you deploy.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut as fbSignOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut as fbSignOut, GoogleAuthProvider, signInWithPopup, RecaptchaVerifier, signInWithPhoneNumber } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { getFirestore, collection, doc, getDoc, setDoc, getDocs, updateDoc, query, where, orderBy, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { getStorage, ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js';
@@ -38,15 +38,29 @@ export function createStore(cfg) {
   };
   const needCredit = () => { if (cur.credits < 1) throw new Error('NO_CREDITS'); }; // server re-checks; this avoids orphan uploads
 
+  // Create the profile on first sign-in (any method), then give the welcome credits once (server-side).
+  async function ensureUser(u, name) {
+    const r = doc(db, 'users', u.uid);
+    if (!(await getDoc(r)).exists()) {
+      const nm = (name || '').trim() || u.displayName || (u.email ? u.email.split('@')[0] : 'Member');
+      await setDoc(r, { name: nm.slice(0, 60), role: 'member', credits: 0, currency: 'INR' });
+      try { await call('claimWelcomeCredits', {}); } catch { /* retried next sign-in; never block sign-in */ }
+    }
+  }
+  const authMsg = (e) => ({
+    'auth/popup-closed-by-user': 'Sign-in was cancelled.', 'auth/cancelled-popup-request': 'Sign-in was cancelled.',
+    'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups and try again.',
+    'auth/invalid-phone-number': 'Enter a valid phone number.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.',
+    'auth/invalid-verification-code': 'That code is not right. Check it and try again.', 'auth/code-expired': 'That code expired. Request a new one.',
+    'auth/quota-exceeded': 'Codes are paused for now. Use Google or email instead.', 'auth/operation-not-allowed': 'This sign-in method is not turned on yet.',
+  }[e?.code] || 'Sign-in failed. Try again.');
+  let confirmation = null, recaptcha = null;
+
   let needsEmail = false, linkError = '';
   async function finishLink(email, name) {
     try {
       const cred = await signInWithEmailLink(auth, email.trim().toLowerCase(), location.href);
-      const r = doc(db, 'users', cred.user.uid);
-      if (!(await getDoc(r)).exists()) {
-        await setDoc(r, { name: (name || '').trim() || email.split('@')[0], role: 'member', credits: 0, currency: 'INR' });
-        try { await call('claimWelcomeCredits', {}); } catch { /* the gift is retried next sign-in; never block sign-in */ }
-      }
+      await ensureUser(cred.user, name || email.split('@')[0]);
       localStorage.removeItem('jb_pending'); needsEmail = false;
     } catch (e) {
       linkError = e?.code === 'auth/invalid-email' ? 'That email does not match the link. Check it and try again.' : 'This sign-in link has expired or was already used. Request a new one.';
@@ -76,6 +90,28 @@ export function createStore(cfg) {
       localStorage.setItem('jb_pending', JSON.stringify({ email, name: name.trim(), role: 'member' }));
       await sendSignInLinkToEmail(auth, email, { url: location.origin + '/', handleCodeInApp: true });
       return { pending: true, email };
+    },
+    async signInGoogle() {
+      try { const cred = await signInWithPopup(auth, new GoogleAuthProvider()); await ensureUser(cred.user); await loadProfile(); }
+      catch (e) { throw new Error(authMsg(e)); }
+    },
+    // Phone: step 1 sends the code (invisible reCAPTCHA stops bots), step 2 checks it.
+    async phoneStart(number) {
+      const n = String(number || '').replace(/[\s()-]/g, '');
+      const e164 = /^\d{10}$/.test(n) ? `+91${n}` : n;
+      if (!/^\+\d{8,15}$/.test(e164)) throw new Error('Enter a valid phone number.');
+      try {
+        if (recaptcha) { try { recaptcha.clear(); } catch { /* already gone */ } }
+        recaptcha = new RecaptchaVerifier(auth, 'recaptcha-box', { size: 'invisible' });
+        confirmation = await signInWithPhoneNumber(auth, e164, recaptcha);
+      } catch (e) { throw new Error(authMsg(e)); }
+      return { phone: e164 };
+    },
+    async phoneVerify({ code, name }) {
+      if (!confirmation) throw new Error('Request a code first.');
+      if (!/^\d{6}$/.test(String(code || '').trim())) throw new Error('Enter the 6-digit code.');
+      try { const cred = await confirmation.confirm(String(code).trim()); await ensureUser(cred.user, name); await loadProfile(); confirmation = null; }
+      catch (e) { throw new Error(authMsg(e)); }
     },
     async signOut() { await fbSignOut(auth); cur = null; },
     // Real payment: server creates the order, Razorpay Checkout collects money, the signed webhook adds credits.

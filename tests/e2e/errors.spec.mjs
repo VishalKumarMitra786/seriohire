@@ -9,7 +9,7 @@ const axe = async (page, label) => {
 };
 const signIn = async (page, email, role) => {
   await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
-  await page.click('button:has-text("Continue")');
+  await page.click('button:has-text("Send link")');
 };
 const demoState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('jb_demo_v1')));
 const buy = async (page, text) => { await page.click('nav >> text=Credits'); await page.click(`text=${text}`); };

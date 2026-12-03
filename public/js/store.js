@@ -54,6 +54,24 @@ export const store = {
     }
     db.session = email; save(db); return u;
   },
+  // Demo versions of Google and phone sign-in. The demo code is always 123456.
+  signInGoogle() {
+    const db = load(); const email = 'demo.google@example.com';
+    db.users[email] = db.users[email] || { email, name: 'Demo Google', role: 'member', credits: 2, currency: 'INR' };
+    db.session = email; save(db); return db.users[email];
+  },
+  phoneStart(number) {
+    const n = String(number || '').replace(/[\s()-]/g, ''); const e164 = /^\d{10}$/.test(n) ? `+91${n}` : n;
+    if (!/^\+\d{8,15}$/.test(e164)) throw new Error('Enter a valid phone number.');
+    this._phone = e164; return { phone: e164 };
+  },
+  phoneVerify({ code, name }) {
+    if (!this._phone) throw new Error('Request a code first.');
+    if (String(code || '').trim() !== '123456') throw new Error('That code is not right. Check it and try again.');
+    const db = load(); const k = this._phone;
+    db.users[k] = db.users[k] || { email: k, name: (name || '').trim() || 'Member', role: 'member', credits: 2, currency: 'INR' };
+    db.session = k; save(db); this._phone = null; return db.users[k];
+  },
   signOut() { const db = load(); db.session = null; save(db); },
   setCurrency(c) { const db = load(); me(db).currency = c; save(db); },
 

@@ -52,3 +52,14 @@ test('R2 resume is required and one application per job', async () => {
   const job = store.listJobs()[0];
   await assert.rejects(() => store.apply(job.id, null), /resume/i);
 });
+
+test('R18 demo Google and phone sign-in give a member with welcome credits; wrong code is refused', () => {
+  const g = store.signInGoogle(); assert.equal(g.credits, 2); store.signOut();
+  assert.throws(() => store.phoneStart('123'), /valid phone/);
+  assert.throws(() => store.phoneVerify({ code: '123456' }), /Request a code/);
+  assert.deepEqual(store.phoneStart('98765 43210'), { phone: '+919876543210' });
+  assert.throws(() => store.phoneVerify({ code: '000000' }), /not right/);
+  const u = store.phoneVerify({ code: '123456', name: 'Ravi' });
+  assert.equal(u.name, 'Ravi'); assert.equal(u.credits, 2); assert.equal(store.session().email, '+919876543210');
+  store.signOut();
+});

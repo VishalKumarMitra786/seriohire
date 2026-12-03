@@ -10,6 +10,10 @@ export const isSignInWithEmailLink = () => !!h().emailLink;
 export const signInWithEmailLink = async () => h().emailLink;
 export const sendSignInLinkToEmail = async (...a) => h().sent?.push(a);
 export const signOut = async () => { h().auth.currentUser = null; };
+export class GoogleAuthProvider {}
+export const signInWithPopup = async () => h().popup;
+export class RecaptchaVerifier { clear() {} }
+export const signInWithPhoneNumber = async () => h().phoneConfirmation;
 export const collection = (_d, name) => ({ col: name });
 export const doc = (_d, ...p) => ({ path: p.join('/') });
 export const getDoc = (r) => h().getDoc(r);
