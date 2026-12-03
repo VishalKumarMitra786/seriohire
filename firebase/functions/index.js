@@ -282,6 +282,14 @@ exports.purgeExpiredApplications = onSchedule({ schedule: 'every 24 hours', maxI
   console.log('purgeExpiredApplications deleted', n, 'of', snap.size);
 });
 
+// My transaction history: purchases (paid, pending, not completed), credit use, refunds. Built only from my own records.
+exports.myHistory = onCall({ maxInstances: 10 }, async (req) => {
+  const uid = need(req);
+  const mine = (col, field) => db.collection(col).where(field, '==', uid).limit(100).get().then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() })));
+  const [orders, payments, ledger, jobs, talent, apps] = await Promise.all([mine('orders', 'uid'), mine('payments', 'uid'), mine('ledger', 'uid'), mine('jobs', 'owner'), mine('talent', 'owner'), mine('applications', 'applicant')]);
+  return { rows: require('./history').buildHistory({ orders, payments, ledger, jobs, talent, apps }) };
+});
+
 // Delete my data: resumes, applications, Auth user; the user doc stays as a deleted marker; ledger rows are kept, anonymised.
 exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (req) => {
   const uid = need(req);

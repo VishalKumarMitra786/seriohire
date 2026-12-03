@@ -77,3 +77,11 @@ test('R13: a seeker who lost a job posts, a poster finds and invites them, they 
   await page.click('a:has-text("Apply (free)")'); await page.setInputFiles('#r', pdf('resume2')); await page.click('button:has-text("Submit application")');
   await expect(page.locator('.badge')).toHaveText('Applied');
 });
+
+test('wallet shows a transaction history with status, accessible', async ({ page }) => {
+  await signIn(page, 'hist@x.com', 'poster');
+  await page.click('nav >> text=credits'); await expect(page.locator('.history, p:has-text("Nothing yet")').first()).toBeVisible();
+  await page.click('[data-pack] >> nth=1'); await expect(page.locator('#live')).toContainText('Credits added');
+  await expect(page.locator('.history li').first()).toContainText('Bought'); await expect(page.locator('.history li').first()).toContainText('Paid');
+  await a11y(page, 'wallet history');
+});

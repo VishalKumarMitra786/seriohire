@@ -111,6 +111,7 @@ export function createStore(cfg) {
       const jdPath = file ? await upload('jd', file) : null;
       const r = await call('createJob', { ...data, jdPath }); await loadProfile(); return r;
     },
+    async history() { return (await call('myHistory', {})).rows; },
     async myJobs() { const s = await getDocs(query(collection(db, 'jobs'), where('owner', '==', uid()))); return s.docs.map(jobOf).sort(byNewest); },
     async closeJob(id) { await updateDoc(doc(db, 'jobs', id), { open: false }); },
     async reportJob(jobId) { await call('reportJob', { jobId }); },

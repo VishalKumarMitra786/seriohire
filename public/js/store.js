@@ -58,7 +58,12 @@ export const store = {
   setCurrency(c) { const db = load(); me(db).currency = c; save(db); },
 
   // Wallet. In production the credit is added by the payment webhook, never by the browser.
-  testCheckout(credits) { const db = load(); const u = me(db); u.credits += credits; save(db); return u.credits; },
+  testCheckout(credits) { const db = load(); const u = me(db); u.credits += credits; (db.purchases = db.purchases || []).push({ owner: u.email, credits, created: Date.now() }); save(db); return u.credits; },
+  history() { const db = load(); const u = me(db); const mine = (a, f) => (a || []).filter((x) => x[f] === u.email);
+    return [...mine(db.purchases, 'owner').map((p) => ({ at: p.created, title: `Bought ${p.credits} credit${p.credits === 1 ? '' : 's'}`, detail: '', credits: p.credits, status: 'Paid' })),
+      ...mine(db.jobs, 'owner').map((j) => ({ at: j.created, title: 'Posted a job', detail: j.title, credits: -1, status: 'Done' })),
+      ...mine(db.talent, 'owner').map((t) => ({ at: t.created, title: 'Posted skills', detail: t.headline, credits: -1, status: 'Done' })),
+      ...mine(db.apps, 'applicant').map((a) => ({ at: a.created, title: 'Applied to a job', detail: a.jobTitle, credits: a.free ? 0 : -1, status: a.free ? 'Free' : a.status[0].toUpperCase() + a.status.slice(1) }))].sort((a, b) => b.at - a.at); },
 
   listJobs({ q = '', location = '' } = {}) {
     const db = load(); const lc = location.toLowerCase(), qq = q.toLowerCase();
