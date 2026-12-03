@@ -246,8 +246,9 @@ const views = {
         try { await store.apply(jid, $('r').files[0], $('n').value); say('Application submitted.'); location.hash = '#/my'; render(); } catch (x) { if (sb) sb.disabled = false; fail(document.getElementById('err'), x); } }); } };
   },
 
-  '/wallet': () => {
+  '/wallet': async () => {
     const u = store.session(); if (!u) return redirect('#/signin');
+    let rows = []; try { rows = await store.history(); } catch { rows = null; }
     const cur = viewerCurrency(); const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
     const payCur = walletPay || ((cur === 'INR' || /^Asia\/(Calcutta|Kolkata)$/.test(tz)) ? 'INR' : 'USD'); const packs = packsFor(payCur);
     return { title: 'Credits', html: `
@@ -258,6 +259,10 @@ const views = {
       <h2>Buy credits</h2>
       <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} <span class="muted">(${money(k.price / k.credits, payCur)} each)</span></p>
         <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}</button></div>`).join('')}</div>
+      <h2 id="hh">History</h2>
+      ${rows === null ? '<p role="alert">Could not load your history. Try again later.</p>' : !rows.length ? '<p class="muted">Nothing yet. Buy credits or post to get started.</p>' : `<ul class="history" aria-labelledby="hh">${rows.map(r => `<li>
+        <div class="h-main"><strong>${esc(r.title)}</strong>${r.detail ? `<span class="muted">${esc(r.detail)}</span>` : ''}<span class="muted">${esc(new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))}</span></div>
+        <div class="h-side"><span class="h-amt">${r.credits > 0 ? '+' + r.credits : r.credits < 0 ? '\u2212' + Math.abs(r.credits) : '0'} credit${Math.abs(r.credits) === 1 ? '' : 's'}</span><span class="chip st-${esc(r.status.toLowerCase().replace(/ /g, '-'))}">${esc(r.status)}</span></div></li>`).join('')}</ul>`}
       <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay.</p>`,
       after() {
         $('pay').addEventListener('change', e => { walletPay = e.target.value; render(false); });

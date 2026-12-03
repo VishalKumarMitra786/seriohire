@@ -37,3 +37,5 @@
 3. Tax invoices for the ₹10 payments (GST) and who issues them.
 
 - R14 One account type (member). Sign up asks only for email and name. Posting a job, posting skills, browsing people, inviting and applying are all available to any member; the role is chosen by the action. A member cannot apply to their own job. Legacy poster/seeker users keep working.
+
+- R15 Transaction history on the Credits page: purchases (Paid, Pending, Not completed), credit use (jobs, skills, applications with their status, Free for invited ones), refunds. Built by the myHistory function from the member's own records only.
