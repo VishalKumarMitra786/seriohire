@@ -17,8 +17,8 @@ function buildHistory({ orders = [], payments = [], ledger = [], jobs = [], tale
     else if (l.reason === 'welcome') rows.push({ at: l.at, title: 'Welcome credits', detail: 'Free to get you started', credits: l.delta, status: 'Added' });
     else if (l.reason === 'no-response-refund') rows.push({ at: l.at, title: 'Credit returned', detail: 'No reply to your application', credits: l.delta, status: 'Refunded' });
   }
-  for (const j of jobs) rows.push({ at: j.created, title: 'Posted a job', detail: j.title, credits: -1, status: 'Done' });
-  for (const t of talent) rows.push({ at: t.created, title: 'Posted skills', detail: t.headline, credits: -1, status: 'Done' });
+  for (const j of jobs) rows.push({ at: j.created, title: 'Posted a job', detail: j.title, credits: j.ownerFree ? 0 : -1, status: j.ownerFree ? 'Free' : 'Done' });
+  for (const t of talent) rows.push({ at: t.created, title: 'Posted skills', detail: t.headline, credits: t.ownerFree ? 0 : -1, status: t.ownerFree ? 'Free' : 'Done' });
   for (const a of apps) rows.push({ at: a.created, title: 'Applied to a job', detail: a.jobTitle, credits: a.free ? 0 : -1, status: a.free ? 'Free' : cap(a.status) });
   return rows.filter((r) => r.at).sort((a, b) => b.at - a.at).slice(0, 100);
 }

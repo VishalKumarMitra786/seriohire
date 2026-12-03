@@ -133,3 +133,18 @@ test('R16 welcome credits: 2 once, with one ledger row; a repeat call adds nothi
   assert.equal(e.state.data.get('users/w').credits, 2); assert.equal(ledgerRows(e).length, 1);
   await assert.rejects(() => call(e, 'claimWelcomeCredits', null, {}), code('unauthenticated'));
 }));
+
+const asOwner = (e, uid, data, name) => e.fns[name]({ auth: { uid, token: { email: 'boss@x.com', email_verified: true } }, data });
+const JOB = { title: 'Dev', location: 'Pune', currency: 'INR', current: 1, expected: 2, description: 'APIs with ASP.NET Core' };
+test('R17 owner posts cost nothing, are marked, and get a higher daily cap; others are unchanged', env(async (e) => {
+  e.state.secrets.OWNER_EMAILS = 'boss@x.com';
+  e.state.data.set('users/o', { role: 'member', credits: 0, name: 'Boss' });
+  const r = await asOwner(e, 'o', JOB, 'createJob');
+  assert.equal(e.state.data.get('users/o').credits, 0); assert.equal(e.state.data.get(`jobs/${r.id}`).ownerFree, true);
+  for (let i = 0; i < 6; i++) await asOwner(e, 'o', { ...JOB, title: 'D' + i }, 'createJob'); // past the normal cap of 5
+  // a non-owner with no credits still cannot post
+  e.state.data.set('users/n', { role: 'member', credits: 0, name: 'N' });
+  await assert.rejects(() => e.fns.createJob({ auth: { uid: 'n', token: { email: 'n@x.com', email_verified: true } }, data: JOB }), code('failed-precondition'));
+  // an unverified token with the owner address gets no free post
+  await assert.rejects(() => e.fns.createJob({ auth: { uid: 'n', token: { email: 'boss@x.com', email_verified: false } }, data: JOB }), code('failed-precondition'));
+}));

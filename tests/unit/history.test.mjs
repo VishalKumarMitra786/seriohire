@@ -30,3 +30,8 @@ test('R16 welcome credits show as an Added row', () => {
   const rows = buildHistory({ ledger: [{ reason: 'welcome', delta: 2, at: 5 }] }, 10);
   assert.deepEqual(rows[0], { at: 5, title: 'Welcome credits', detail: 'Free to get you started', credits: 2, status: 'Added' });
 });
+
+test('R17 owner posts show as Free', () => {
+  const rows = buildHistory({ jobs: [{ created: 5, title: 'T', ownerFree: true }] }, 10);
+  assert.deepEqual([rows[0].credits, rows[0].status], [0, 'Free']);
+});
