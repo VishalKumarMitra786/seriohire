@@ -45,8 +45,9 @@ function renderNav() {
   const u = store.session(); const route = location.hash || '#/';
   const link = (href, text) => `<li><a href="${href}" ${route.split('?')[0] === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
   $nav.innerHTML = link('#/', 'Jobs') +
-    (u ? link('#/post', 'Post job') + link('#/talent', 'Find people') + link('#/looking', 'Post skills') + link('#/myjobs', 'My jobs') + link('#/my', 'Applications') +
-      link('#/wallet', `Credits: <span class="credit">&nbsp;${u.credits}</span>`) + `<li><button id="out" type="button">Sign out (${esc(u.name)})</button></li>`
+    (u ? link('#/talent', 'Find people') + link('#/post', 'Post job') + link('#/looking', 'Post skills') + link('#/myjobs', 'My jobs') + link('#/my', 'Applications') +
+      link('#/wallet', `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`) +
+      `<li><button id="out" type="button" title="${esc(u.name)}"><span class="avatar" aria-hidden="true">${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>Sign out</button></li>`
       : link('#/signin', 'Sign in / Sign up'));
   $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" style="width:auto;min-height:44px">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
   document.getElementById('vc').addEventListener('change', e => { setViewerCurrency(e.target.value); render(false); });
