@@ -12,6 +12,9 @@ const RZP_KEY_ID = defineSecret('RAZORPAY_KEY_ID');
 const RZP_KEY_SECRET = defineSecret('RAZORPAY_KEY_SECRET');
 const RZP_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 const GEMINI_KEY = defineSecret('GEMINI_API_KEY');
+const OWNER_EMAILS = defineSecret('OWNER_EMAILS');
+const owner = require('./owner');
+const ownerOf = (req) => { try { return owner.isOwner(req.auth && req.auth.token, OWNER_EMAILS.value()); } catch { return false; } };
 
 const search = require('./search');
 const life = require('./lifecycle');
@@ -33,29 +36,31 @@ const countSince = async (col, field, uid) => (await db.collection(col).where(fi
 const safeName = (n) => (screenText(String(n || '')) ? 'Member' : str(n, 60));
 const str = (v, max) => String(v || '').trim().slice(0, max);
 
-async function spendCredit(tx, uid, { free = false } = {}) {
+async function spendCredit(tx, uid, { free = false, owner: isOwner = false } = {}) {
   const ref = db.doc(`users/${uid}`); const snap = await tx.get(ref);
   if (!snap.exists) throw new HttpsError('permission-denied', 'Sign up first.');
   const blocked = life.spendBlock(snap.data());
   if (blocked === 'ACCOUNT_BLOCKED') throw new HttpsError('failed-precondition', 'ACCOUNT_BLOCKED: your account is blocked after a payment refund or dispute left a negative balance. Contact support.');
   if (blocked) throw new HttpsError('failed-precondition', blocked);
+  if (isOwner) return snap.data(); // owner posts cost nothing
   if (free) { tx.update(ref, { freeInvitedApps: admin.firestore.FieldValue.increment(1) }); return snap.data(); }
   if (snap.data().credits < 1) throw new HttpsError('failed-precondition', 'NO_CREDITS');
   tx.update(ref, { credits: admin.firestore.FieldValue.increment(-1) });
   return snap.data();
 }
 
-exports.createJob = onCall({ secrets: [GEMINI_KEY], maxInstances: 10 }, async (req) => {
-  const uid = need(req); const d = req.data || {};
+exports.createJob = onCall({ secrets: [GEMINI_KEY, OWNER_EMAILS], maxInstances: 10 }, async (req) => {
+  const uid = need(req); const d = req.data || {}; const isOwner = ownerOf(req);
   const title = str(d.title, 80), location = str(d.location, 80), description = str(d.description, 280);
   if (!title || !location) throw new HttpsError('invalid-argument', 'Title and location are required.');
   const bad = screenText(`${title} ${location} ${description}`); if (bad) throw new HttpsError('invalid-argument', bad);
-  if (await countSince('jobs', 'owner', uid) >= LIMITS.postsPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${LIMITS.postsPerDay} job posts per 24 hours.`);
+  const jobCap = isOwner ? owner.OWNER_POSTS_PER_DAY : LIMITS.postsPerDay;
+  if (await countSince('jobs', 'owner', uid) >= jobCap) throw new HttpsError('resource-exhausted', `Daily limit reached: ${jobCap} job posts per 24 hours.`);
   const jdPath = d.jdPath && String(d.jdPath).startsWith(`jd/${uid}/`) ? String(d.jdPath) : null;
   const ref = db.collection('jobs').doc();
   await db.runTransaction(async (tx) => {
-    const u = await spendCredit(tx, uid);
-    tx.set(ref, { owner: uid, ownerName: safeName(u.name), title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
+    const u = await spendCredit(tx, uid, { owner: isOwner });
+    tx.set(ref, { owner: uid, ownerName: safeName(u.name), ...(isOwner ? { ownerFree: true } : {}), title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
       expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now(), expires: Date.now() + LIMITS.jobDays * DAY, reporters: [] });
   });
   // Embed once at write time. Best effort: a failure never blocks or refunds a paid post; search falls back to keywords.
@@ -86,8 +91,8 @@ exports.applyToJob = onCall(async (req) => {
 });
 
 // ---- Seeker posts: "I am looking for work" (costs 1 credit) and poster invites (free, capped). Contact stays on the platform. ----
-exports.createTalent = onCall({ maxInstances: 5 }, async (req) => {
-  const uid = need(req); const d = req.data || {};
+exports.createTalent = onCall({ secrets: [OWNER_EMAILS], maxInstances: 5 }, async (req) => {
+  const uid = need(req); const d = req.data || {}; const isOwner = ownerOf(req);
   const headline = str(d.headline, 80), location = str(d.location, 80), about = str(d.about, 280); const skills = tal.cleanSkills(d.skills);
   if (!headline || !location) throw new HttpsError('invalid-argument', 'Role wanted and location are required.');
   if (!skills.length) throw new HttpsError('invalid-argument', 'Add at least one skill.');
@@ -95,8 +100,8 @@ exports.createTalent = onCall({ maxInstances: 5 }, async (req) => {
   if (await countSince('talent', 'owner', uid) >= tal.LIMITS.perDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.perDay} posts per 24 hours.`);
   const ref = db.collection('talent').doc();
   await db.runTransaction(async (tx) => {
-    const u = await spendCredit(tx, uid);
-    tx.set(ref, { owner: uid, ownerName: safeName(u.name), headline, location, skills, about, currency: str(d.currency, 3), expected: Number(d.expected) || 0,
+    const u = await spendCredit(tx, uid, { owner: isOwner });
+    tx.set(ref, { owner: uid, ownerName: safeName(u.name), ...(isOwner ? { ownerFree: true } : {}), headline, location, skills, about, currency: str(d.currency, 3), expected: Number(d.expected) || 0,
       laidOff: d.laidOff === true, open: true, created: Date.now(), expires: Date.now() + tal.LIMITS.days * DAY });
   });
   return { id: ref.id };
