@@ -229,15 +229,19 @@ const views = {
 
   '/wallet': () => {
     const u = store.session(); if (!u) return redirect('#/signin');
-    const cur = viewerCurrency(); const payCur = cur === 'INR' ? 'INR' : 'USD'; const packs = packsFor(payCur);
+    const cur = viewerCurrency(); const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
+    const payCur = walletPay || ((cur === 'INR' || /^Asia\/(Calcutta|Kolkata)$/.test(tz)) ? 'INR' : 'USD'); const packs = packsFor(payCur);
     return { title: 'Credits', html: `
       <h1 id="h">Credits</h1><p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post, application or "looking for work" post uses 1 credit.</p>
-      <p class="muted">You pay in <strong>${payCur}</strong>${cur === payCur ? '' : ` (about ${money(packs[0].price, cur)} for ${packs[0].credits} credits in ${cur}; your bank converts it)`}.</p>
+      <label for="pay">Pay in</label>
+      <select id="pay" style="width:auto"><option value="INR" ${payCur === 'INR' ? 'selected' : ''}>INR: UPI, cards, netbanking</option><option value="USD" ${payCur === 'USD' ? 'selected' : ''}>USD: international cards</option></select>
+      <p class="muted">${cur === payCur ? '' : `About ${money(packs[0].price, cur)} for ${packs[0].credits} credits in ${cur}; your bank converts it. `}UPI works with INR only.</p>
       <h2>Buy credits</h2>
       <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} <span class="muted">(${money(k.price / k.credits, payCur)} each)</span></p>
         <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}</button></div>`).join('')}</div>
-      <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay (UPI, cards, international cards).</p>`,
+      <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay.</p>`,
       after() {
+        $('pay').addEventListener('change', e => { walletPay = e.target.value; render(false); });
         $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => {
           const all = [...$main.querySelectorAll('[data-pack]')]; if (all.some(x => x.disabled)) return;
           all.forEach(x => (x.disabled = true)); $main.setAttribute('aria-busy', 'true');
@@ -259,7 +263,7 @@ function showError() {
   document.getElementById('retry').addEventListener('click', () => render());
   const h = document.getElementById('h'); h.tabIndex = -1; h.focus();
 }
-let renderToken = 0, linkMsg = '';
+let renderToken = 0, linkMsg = '', walletPay = '';
 async function render(moveFocus = true) {
   const token = ++renderToken;
   const raw = (location.hash || '#/').slice(1); const path = raw.split('?')[0];
