@@ -57,7 +57,7 @@ test('R5: a UK visitor sees GBP with the original currency noted', async ({ brow
   const state = await p.evaluate(() => localStorage.getItem('jb_demo_v1'));
   const uk = await browser.newContext({ locale: 'en-GB' }); await demoOnly(uk); const q = await uk.newPage();
   await q.goto('/'); await q.evaluate(s => localStorage.setItem('jb_demo_v1', s), state); await q.reload();
-  await expect(q.locator('article dl dd').nth(1)).toContainText('£'); await expect(q.locator('article dl dd').nth(1)).toContainText('listed as');
+  await expect(q.locator('article .chip').nth(1)).toContainText('£'); await expect(q.locator('article .chip').nth(1)).toContainText('listed as');
 });
 
 test('R13: a seeker who lost a job posts, a poster finds and invites them, they apply; accessible', async ({ page }) => {
