@@ -16,6 +16,24 @@ const pkg = j => { const v = viewerCurrency(); const orig = money(j.expected, j.
   if (v === j.currency) return orig;
   return `≈ ${money(convert(j.expected, j.currency, v), v, { approx: true })} (listed as ${orig})`; };
 
+// Decorative inline icons (aria-hidden); the text next to them carries the meaning.
+const ICONS = {
+  pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>',
+  code: '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  bank: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  wallet: '<path d="M4 7a2 2 0 0 1 2-2h11v3"/><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M16 13h.01"/>',
+};
+const ico = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[n]}</svg>`;
+const chip = (icon, label, text) => `<li class="chip">${ico(icon)}<span><span class="sr-only">${label}: </span>${esc(text)}</span></li>`;
+const isRemote = l => /\bremote\b/i.test(l || '');
+const ART = `<svg class="art" viewBox="0 0 400 320" aria-hidden="true" focusable="false"><rect width="400" height="320" fill="var(--art-1)"/><circle cx="262" cy="118" r="54" fill="var(--art-sun)"/><path d="M0 214 Q90 150 190 196 T400 168 V320 H0Z" fill="var(--art-2)"/><path d="M0 252 Q110 196 220 240 T400 220 V320 H0Z" fill="var(--art-3)"/><path d="M0 290 Q130 250 250 280 T400 268 V320 H0Z" fill="var(--art-4)"/><path d="M104 214 Q180 150 296 206" fill="none" stroke="var(--art-4)" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/><g fill="var(--art-4)"><circle cx="104" cy="184" r="12"/><path d="M84 224a20 20 0 0 1 40 0z"/></g><g fill="var(--art-sun)" stroke="var(--art-4)" stroke-width="3"><circle cx="296" cy="176" r="12"/><path d="M276 216a20 20 0 0 1 40 0z"/></g><circle cx="60" cy="70" r="5" fill="var(--art-3)" opacity=".5"/><circle cx="342" cy="58" r="7" fill="var(--art-3)" opacity=".5"/><circle cx="150" cy="44" r="4" fill="var(--art-3)" opacity=".5"/></svg>`;
+
 function say(msg) { $live.textContent = ''; setTimeout(() => ($live.textContent = msg), 30); }
 function fail(el, e) { el.textContent = e.message === 'NO_CREDITS' ? '' : e.message; if (e.message === 'NO_CREDITS') el.innerHTML = 'You are out of credits. <a href="#/wallet">Add credits</a> to continue.'; }
 function openFile(url, name) {
@@ -50,7 +68,7 @@ const views = {
           <div class="actions">${actions}</div>
           <p class="fine">1 credit per post or application.</p>
         </div>
-        <div class="sample" aria-hidden="true"><div class="top"><strong>Backend developer</strong><span class="tag">Recently lost job</span></div><p>Pune · APIs, Azure, SQL</p><div class="fake">Invite</div></div>
+        ${ART}
       </section>
       <section class="band" aria-labelledby="how"><h2 id="how">How it works</h2>
         <ol class="steps"><li><strong>Pick your side</strong></li><li><strong>Post a job or your skills</strong></li><li><strong>Connect and track</strong></li></ol></section>
@@ -59,18 +77,17 @@ const views = {
       <h2 id="open-jobs" tabindex="-1">Open jobs</h2>`;
     return { title: filtered ? 'Open jobs' : 'Hire or get hired. Seriously.', html: `
       ${heroHtml}
-      <form class="card row" role="search" aria-label="Filter jobs" id="filter">
-        <div class="grow"><label for="q">Keyword</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
-        <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
-        <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
+      <form class="card searchbar" role="search" aria-label="Filter jobs" id="filter">
+        <div><label for="q">Keyword</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
+        <div><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
+        <div><button class="btn" id="go" type="submit">Search</button></div>
       </form>
       <p class="muted" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
-      ${jobs.map(j => `<article class="card"><h2 style="margin:0">${esc(j.title)}</h2>
-        <dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd><dt>Expected package</dt><dd>${esc(pkg(j))}</dd><dt>Posted</dt><dd>${when(j.created)}</dd></dl>
-        <p>${esc(j.description)}</p>
-        <div class="row">${u ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}${fileLink(j.jd, 'Download job description')}
-        ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply</a>`
-          : !u ? `<a href="#/signin">Sign in to apply</a>` : ''}</div></article>`).join('') || '<p>No jobs match yet.</p>'}`,
+      ${jobs.map(j => `<article class="card post"><div class="post-head"><span class="mark" aria-hidden="true">${ico('briefcase')}</span>
+        <div><h2 class="post-title">${esc(j.title)}</h2>${isRemote(j.location) ? '<ul class="tags"><li class="tag plain">Remote</li></ul>' : ''}</div></div>
+        <ul class="chips">${chip('pin', 'Location', j.location)}${j.expected ? chip('cash', 'Expected package', pkg(j)) : ''}${chip('clock', 'Posted', when(j.created))}</ul>
+        <p class="desc">${esc(j.description)}</p>
+        <div class="actions">${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a><button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : `<a class="btn" href="#/signin" aria-label="Sign in to apply for ${esc(j.title)}">Sign in</a>`}${fileLink(j.jd, 'Download job description')}</div></article>`).join('') || '<p>No jobs match yet.</p>'}`,
       after() { document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
         $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
@@ -111,18 +128,19 @@ const views = {
     const open = jobs.filter(j => j.open && (j.expires || Infinity) > Date.now());
     return { title: 'Find people', html: `
       <h1 id="h">People looking for work</h1>
-      <form class="card row" role="search" aria-label="Filter people" id="filter">
-        <div class="grow"><label for="q">Skill or role</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
-        <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
-        <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
+      <form class="card searchbar" role="search" aria-label="Filter people" id="filter">
+        <div><label for="q">Skill or role</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
+        <div><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
+        <div><button class="btn" id="go" type="submit">Search</button></div>
       </form>
       <p class="muted" aria-live="polite">${people.length} ${people.length === 1 ? 'person' : 'people'} found</p>
-      ${people.map(t => `<article class="card"><h2 style="margin:0">${esc(t.headline)} ${t.laidOff ? '<span class="badge">Recently lost job</span>' : ''}</h2>
-        <dl class="meta"><dt>Name</dt><dd>${esc(t.ownerName)}</dd><dt>Location</dt><dd>${esc(t.location)}</dd><dt>Skills</dt><dd>${esc((t.skills || []).join(', '))}</dd>${t.expected ? `<dt>Expected</dt><dd>${esc(money(t.expected, t.currency))}</dd>` : ''}</dl>
-        ${t.about ? `<p>${esc(t.about)}</p>` : ''}
-        ${open.length ? `<div class="row"><label class="sr-only" for="j${t.id}">Job to invite ${esc(t.ownerName)} to</label>
-          <select id="j${t.id}" style="width:auto">${open.map(j => `<option value="${j.id}">${esc(j.title)}</option>`).join('')}</select>
-          <button class="btn" type="button" data-invite="${t.id}" aria-label="Invite ${esc(t.ownerName)}">Invite to apply</button></div>` : '<p class="muted"><a href="#/post">Post a job</a> to invite people.</p>'}</article>`).join('') || '<p>No one matches yet.</p>'}`,
+      ${people.map(t => `<article class="card post"><div class="post-head"><span class="mark" aria-hidden="true">${ico('person')}</span>
+        <div><h2 class="post-title">${esc(t.headline)}</h2>${t.laidOff || isRemote(t.location) ? `<ul class="tags">${t.laidOff ? '<li class="tag">Recently lost job</li>' : ''}${isRemote(t.location) ? '<li class="tag plain">Remote</li>' : ''}</ul>` : ''}</div></div>
+        <ul class="chips">${chip('person', 'Name', t.ownerName)}${chip('pin', 'Location', t.location)}${(t.skills || []).length ? chip('code', 'Skills', t.skills.join(', ')) : ''}${t.expected ? chip('cash', 'Expected package', money(t.expected, t.currency)) : ''}</ul>
+        ${t.about ? `<p class="desc">${esc(t.about)}</p>` : ''}
+        ${open.length ? `<div class="actions invite"><label class="sr-only" for="j${t.id}">Job to invite ${esc(t.ownerName)} to</label>
+          <select id="j${t.id}">${open.map(j => `<option value="${j.id}">${esc(j.title)}</option>`).join('')}</select>
+          <button class="btn" type="button" data-invite="${t.id}" aria-label="Invite ${esc(t.ownerName)} to apply">Invite</button></div>` : '<p class="muted"><a href="#/post">Post a job</a> to invite people.</p>'}</article>`).join('') || '<p>No one matches yet.</p>'}`,
       after() {
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/talent?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; });
         $main.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true;
@@ -234,9 +252,11 @@ const views = {
       <h1 id="h">Credits</h1><p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post, application or "looking for work" post uses 1 credit.</p>
       <p class="muted">You pay in <strong>${payCur}</strong>${cur === payCur ? '' : ` (about ${money(packs[0].price, cur)} for ${packs[0].credits} credits in ${cur}; your bank converts it)`}.</p>
       <h2>Buy credits</h2>
-      <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} <span class="muted">(${money(k.price / k.credits, payCur)} each)</span></p>
-        <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}</button></div>`).join('')}</div>
-      <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay (UPI, cards, international cards).</p>`,
+      ${payCur === 'INR' ? `<ul class="methods" aria-label="Payment methods"><li class="method first">${ico('phone')}UPI <span class="first-note">fastest</span></li><li class="method">${ico('card')}Cards</li><li class="method">${ico('bank')}Netbanking</li></ul>`
+        : `<ul class="methods" aria-label="Payment methods"><li class="method">${ico('card')}Cards</li></ul>`}
+      <div class="grid two">${packs.map((k, i) => `<div class="card pack"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p class="price">${money(k.price, payCur)}</p><p class="muted">${money(k.price / k.credits, payCur)} each</p>
+        <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}${payCur === 'INR' ? ' with UPI or card' : ''}</button></div>`).join('')}</div>
+      <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Secure payment by Razorpay.${payCur === 'INR' ? ' Pay with any UPI app, a card or netbanking.' : ' International cards are accepted.'}</p>`,
       after() {
         $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => {
           const all = [...$main.querySelectorAll('[data-pack]')]; if (all.some(x => x.disabled)) return;
