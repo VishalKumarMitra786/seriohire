@@ -43,7 +43,10 @@ export function createStore(cfg) {
     try {
       const cred = await signInWithEmailLink(auth, email.trim().toLowerCase(), location.href);
       const r = doc(db, 'users', cred.user.uid);
-      if (!(await getDoc(r)).exists()) await setDoc(r, { name: (name || '').trim() || email.split('@')[0], role: 'member', credits: 0, currency: 'INR' });
+      if (!(await getDoc(r)).exists()) {
+        await setDoc(r, { name: (name || '').trim() || email.split('@')[0], role: 'member', credits: 0, currency: 'INR' });
+        try { await call('claimWelcomeCredits', {}); } catch { /* the gift is retried next sign-in; never block sign-in */ }
+      }
       localStorage.removeItem('jb_pending'); needsEmail = false;
     } catch (e) {
       linkError = e?.code === 'auth/invalid-email' ? 'That email does not match the link. Check it and try again.' : 'This sign-in link has expired or was already used. Request a new one.';

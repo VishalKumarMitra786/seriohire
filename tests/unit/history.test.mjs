@@ -25,3 +25,8 @@ test('history: credit use, free invited applications, refunds; newest first', ()
   assert.equal(rows[1].status, 'Interview'); assert.equal(rows[1].credits, -1);
   assert.equal(rows[2].status, 'Free'); assert.equal(rows[2].credits, 0);
 });
+
+test('R16 welcome credits show as an Added row', () => {
+  const rows = buildHistory({ ledger: [{ reason: 'welcome', delta: 2, at: 5 }] }, 10);
+  assert.deepEqual(rows[0], { at: 5, title: 'Welcome credits', detail: 'Free to get you started', credits: 2, status: 'Added' });
+});

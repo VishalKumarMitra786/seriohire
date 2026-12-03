@@ -66,7 +66,7 @@ test('R1 double-clicking Post job creates exactly one job and spends one credit'
   await expect(page.locator('h1')).toHaveText('My jobs');
   const db = await demoState(page);
   expect(db.jobs.filter(j => j.title === 'Dbl')).toHaveLength(1);
-  await expect(page.locator('.credit').first()).toHaveText(/4/);
+  await expect(page.locator('.credit').first()).toHaveText(/6/);
 });
 
 test('R2 double-clicking Submit application creates exactly one application and spends one credit', async ({ page }) => {
@@ -80,7 +80,7 @@ test('R2 double-clicking Submit application creates exactly one application and 
   await expect(page.locator('h1')).toHaveText('My applications');
   await expect(page.locator('article')).toHaveCount(1);
   expect((await demoState(page)).apps.filter(a => a.jobTitle === 'Target')).toHaveLength(1);
-  await expect(page.locator('.credit').first()).toHaveText(/4/);
+  await expect(page.locator('.credit').first()).toHaveText(/6/);
 });
 
 // Press Tab until `selector` has focus (fails the test if it is unreachable by keyboard).
@@ -104,7 +104,7 @@ test('a11y: sign in, buy credits, post and apply using the keyboard only', async
   await tabTo(page, 'nav a[href="#/wallet"]'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('Credits');
   await tabTo(page, '[data-pack="1"]'); await page.keyboard.press('Enter');
-  await expect(page.locator('.credit').first()).toHaveText(/5/);
+  await expect(page.locator('.credit').first()).toHaveText(/7/);
   await tabTo(page, 'nav a[href="#/post"]'); await page.keyboard.press('Enter');
   await tabTo(page, '#t'); await page.keyboard.type('Keyboard Role');
   await tabTo(page, '#l'); await page.keyboard.type('Remote');
@@ -116,7 +116,7 @@ test('a11y: sign in, buy credits, post and apply using the keyboard only', async
   await kbSignIn(page, 'kb-seeker@x.com', 'seeker');
   await tabTo(page, 'nav a[href="#/wallet"]'); await page.keyboard.press('Enter');
   await tabTo(page, '[data-pack="1"]'); await page.keyboard.press('Enter');
-  await expect(page.locator('.credit').first()).toHaveText(/5/);
+  await expect(page.locator('.credit').first()).toHaveText(/7/);
   await tabTo(page, 'nav a[href="#/"]'); await page.keyboard.press('Enter');
   await tabTo(page, 'a[href^="#/apply/"]'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toContainText('Apply: Keyboard Role');
