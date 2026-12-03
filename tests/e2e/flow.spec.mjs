@@ -71,7 +71,7 @@ test('R13: a seeker who lost a job posts, a poster finds and invites them, they 
 
   await signIn(page, 'boss3@x.com'); await page.click('nav >> text=Find people'); await a11y(page, 'find people');
   await expect(page.locator('article').first()).toContainText('Recently lost job');
-  await page.click('button:has-text("Invite to apply")'); await expect(page.locator('#live')).toContainText('Invitation sent'); await page.click('text=Sign out');
+  await page.click('button[data-invite]'); await expect(page.locator('#live')).toContainText('Invitation sent'); await page.click('text=Sign out');
 
   await signIn(page, 'laidoff@y.com'); await page.click('nav >> text=Applications'); await a11y(page, 'invitations');
   await page.click('a:has-text("Apply (free)")'); await page.setInputFiles('#r', pdf('resume2')); await page.click('button:has-text("Submit application")');
