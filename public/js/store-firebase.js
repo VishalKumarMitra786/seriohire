@@ -14,6 +14,17 @@ function loadRazorpay() {
   return new Promise((ok, no) => { const t = document.createElement('script'); t.src = 'https://checkout.razorpay.com/v1/checkout.js'; t.onload = ok; t.onerror = () => no(new Error('Could not load the payment window. Check your connection.')); document.head.appendChild(t); });
 }
 
+// Razorpay Standard Checkout display config: list UPI first for INR payers (display only; amounts and credits stay server-side).
+// UPI must also be enabled in the Razorpay dashboard, otherwise it will not appear. Option names follow Razorpay's "configure payment methods" docs (not re-verified against a live account).
+export const UPI_FIRST = {
+  blocks: {
+    upi: { name: 'Pay with UPI', instruments: [{ method: 'upi' }] },
+    other: { name: 'Cards, netbanking and wallets', instruments: [{ method: 'card' }, { method: 'netbanking' }, { method: 'wallet' }] },
+  },
+  sequence: ['block.upi', 'block.other'],
+  preferences: { show_default_blocks: false },
+};
+
 export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app, 'asia-south1');
   let cur = null;
@@ -82,7 +93,8 @@ export function createStore(cfg) {
       await loadProfile(); const before = cur.credits; // fresh balance, not a cached one
       await new Promise((resolve, reject) => {
         const rz = new window.Razorpay({ key: o.keyId, order_id: o.orderId, amount: o.amount, currency: o.currency, name: 'SerioHire',
-          description: 'Credits', prefill: { email: cur.email, name: cur.name }, theme: { color: '#1d4ed8' },
+          description: 'Credits', prefill: { email: cur.email, name: cur.name }, theme: { color: '#1e40af' },
+          ...(o.currency === 'INR' ? { config: { display: UPI_FIRST } } : {}),
           handler: () => resolve(), modal: { ondismiss: () => reject(new Error('Payment cancelled. You were not charged.')) } });
         // A failed attempt can be retried inside the same window, so do not give up here: wait for success or the user closing it.
         rz.on('payment.failed', () => {});

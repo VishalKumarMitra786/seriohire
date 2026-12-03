@@ -85,6 +85,8 @@ test('R4 checkout resolves once credits arrive (polls the profile)', async () =>
   const { store } = setup({ callables: { createOrder: order }, creditsSeq: (n) => (n < 4 ? 0 : 1) }); await store.init();
   assert.equal(await withFastTimers(() => store.checkout('INR', 0)), 1);
   assert.equal(FakeRazorpay.last.o.order_id, 'order_1');
+  assert.deepEqual(FakeRazorpay.last.o.config.display.sequence, ['block.upi', 'block.other']); // UPI listed first for INR
+  assert.equal(FakeRazorpay.last.o.config.display.blocks.upi.instruments[0].method, 'upi');
 });
 
 test('R4 closing the payment window rejects with a not-charged message', async () => {
