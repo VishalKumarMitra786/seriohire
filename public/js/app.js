@@ -18,7 +18,7 @@ const pkg = j => { const v = viewerCurrency(); const orig = money(j.expected, j.
 
 const ICONS = {
   pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
-  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.8-1.5-1.2-2.8-1.2-1.6 0-2.7.8-2.7 2 0 2.8 5.6 1.4 5.6 4.2 0 1.2-1.1 2-2.9 2-1.3 0-2.4-.5-3-1.4M12 6.5V8m0 8v1.5"/>',
+  coin: '<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
   user: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.7 3.5-5.6 7-5.6s6.4 1.9 7 5.6"/>',
 };
@@ -83,12 +83,12 @@ const views = {
         <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
       </form>
       <p class="muted" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
-      ${jobs.map(j => `<article class="card item"><h2 class="ct">${esc(j.title)}</h2>
+      <div class="cards">${jobs.map(j => `<article class="card item"><h2 class="ct">${esc(j.title)}</h2>
         <dl class="info">${fact('pin', 'Location', esc(j.location))}${fact('coin', 'Expected package', esc(pkg(j)))}${fact('calendar', 'Posted', when(j.created))}</dl>
         <p>${esc(j.description)}</p>
         <div class="actions">${fileLink(j.jd, 'Download job description')}${u ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}
         ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a>`
-          : `<a href="#/signin">Sign in to apply</a>`}</div></article>`).join('') || '<p>No jobs match yet.</p>'}`,
+          : `<a href="#/signin">Sign in to apply</a>`}</div></article>`).join('') || '<p>No jobs match yet.</p>'}</div>`,
       after() { document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
         $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
@@ -135,13 +135,13 @@ const views = {
         <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
       </form>
       <p class="muted" aria-live="polite">${people.length} ${people.length === 1 ? 'person' : 'people'} found</p>
-      ${people.map(t => `<article class="card item"><h2 class="ct">${esc(t.headline)} ${t.laidOff ? '<span class="badge">Recently lost job</span>' : ''}</h2>
+      <div class="cards">${people.map(t => `<article class="card item"><h2 class="ct">${esc(t.headline)} ${t.laidOff ? '<span class="badge">Recently lost job</span>' : ''}</h2>
         <dl class="info">${fact('user', 'Name', esc(t.ownerName))}${fact('pin', 'Location', esc(t.location))}${t.expected ? fact('coin', 'Expected package', esc(money(t.expected, t.currency))) : ''}</dl>
         ${(t.skills || []).length ? `<ul class="chips" aria-label="Skills">${t.skills.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
         ${t.about ? `<p>${esc(t.about)}</p>` : ''}
         ${open.length ? `<div class="actions"><label class="sr-only" for="j${t.id}">Job to invite ${esc(t.ownerName)} to</label>
           <select id="j${t.id}" style="width:auto">${open.map(j => `<option value="${j.id}">${esc(j.title)}</option>`).join('')}</select>
-          <button class="btn" type="button" data-invite="${t.id}" aria-label="Invite ${esc(t.ownerName)}">Invite to apply</button></div>` : '<p class="muted"><a href="#/post">Post a job</a> to invite people.</p>'}</article>`).join('') || '<p>No one matches yet.</p>'}`,
+          <button class="btn" type="button" data-invite="${t.id}" aria-label="Invite ${esc(t.ownerName)}">Invite to apply</button></div>` : '<p class="muted"><a href="#/post">Post a job</a> to invite people.</p>'}</article>`).join('') || '<p>No one matches yet.</p>'}</div>`,
       after() {
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/talent?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; });
         $main.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true;
