@@ -124,3 +124,12 @@ test('R2 applyToJob: no credits, expired job, duplicate, success', env(async (e)
   await assert.rejects(() => call(e, 'applyToJob', 's', { jobId: 'j1', resumePath }), code('already-exists'));
   assert.equal(e.state.data.get('users/s').credits, 2); // duplicate costs nothing
 }));
+
+test('R16 welcome credits: 2 once, with one ledger row; a repeat call adds nothing', env(async (e) => {
+  e.state.data.set('users/w', { role: 'member', credits: 0, name: 'W' });
+  const r1 = await call(e, 'claimWelcomeCredits', 'w', {}); assert.deepEqual(r1, { granted: true, credits: 2 });
+  assert.equal(e.state.data.get('users/w').credits, 2);
+  const r2 = await call(e, 'claimWelcomeCredits', 'w', {}); assert.equal(r2.granted, false);
+  assert.equal(e.state.data.get('users/w').credits, 2); assert.equal(ledgerRows(e).length, 1);
+  await assert.rejects(() => call(e, 'claimWelcomeCredits', null, {}), code('unauthenticated'));
+}));

@@ -14,8 +14,19 @@ test('R6 screenText blocks links, domains, emails and phones but allows ASP.NET'
   assert.equal(screenText('ASP.NET and Node.js roles, pay 1200000'), '');
 });
 
+// Welcome credits are on by default; tests that need an empty balance spend them down first.
+const drain = () => { const db = JSON.parse(mem.get('jb_demo_v1')); db.users[db.session].credits = 0; mem.set('jb_demo_v1', JSON.stringify(db)); };
+
+test('R16 a new member starts with 2 free credits, once', () => {
+  store.signIn({ email: 'new@x.com', name: 'N', role: 'member' });
+  assert.equal(store.session().credits, 2);
+  drain(); store.signOut(); store.signIn({ email: 'new@x.com' });
+  assert.equal(store.session().credits, 0, 'signing in again does not add more');
+  store.signOut();
+});
+
 test('R1 posting costs one credit and needs credits', async () => {
-  store.signIn({ email: 'p@x.com', name: 'P', role: 'member' });
+  store.signIn({ email: 'p@x.com', name: 'P', role: 'member' }); drain();
   await assert.rejects(() => store.createJob(J()), /NO_CREDITS/);
   store.testCheckout(10);
   await store.createJob(J());

@@ -14,6 +14,7 @@ function buildHistory({ orders = [], payments = [], ledger = [], jobs = [], tale
   }
   for (const l of ledger) {
     if (l.reason === 'payment-refund' || l.reason === 'payment-dispute') rows.push({ at: l.at, title: l.reason === 'payment-refund' ? 'Payment refunded' : 'Payment disputed', detail: '', credits: l.delta, status: 'Refunded' });
+    else if (l.reason === 'welcome') rows.push({ at: l.at, title: 'Welcome credits', detail: 'Free to get you started', credits: l.delta, status: 'Added' });
     else if (l.reason === 'no-response-refund') rows.push({ at: l.at, title: 'Credit returned', detail: 'No reply to your application', credits: l.delta, status: 'Refunded' });
   }
   for (const j of jobs) rows.push({ at: j.created, title: 'Posted a job', detail: j.title, credits: -1, status: 'Done' });

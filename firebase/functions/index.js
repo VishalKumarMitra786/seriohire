@@ -282,6 +282,21 @@ exports.purgeExpiredApplications = onSchedule({ schedule: 'every 24 hours', maxI
   console.log('purgeExpiredApplications deleted', n, 'of', snap.size);
 });
 
+// Welcome gift: 2 free credits, once per account. Server-side only; the flag and the ledger row make a repeat call do nothing.
+const WELCOME_CREDITS = 2;
+exports.claimWelcomeCredits = onCall({ maxInstances: 5 }, async (req) => {
+  const uid = need(req); const ref = db.doc(`users/${uid}`);
+  const granted = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError('permission-denied', 'Sign up first.');
+    if (snap.data().welcomed === true || snap.data().deleted === true) return false;
+    tx.update(ref, { credits: admin.firestore.FieldValue.increment(WELCOME_CREDITS), welcomed: true });
+    tx.set(db.collection('ledger').doc(`welcome_${uid}`), { uid, delta: WELCOME_CREDITS, reason: 'welcome', at: Date.now() });
+    return true;
+  });
+  return { granted, credits: granted ? WELCOME_CREDITS : 0 };
+});
+
 // My transaction history: purchases (paid, pending, not completed), credit use, refunds. Built only from my own records.
 exports.myHistory = onCall({ maxInstances: 10 }, async (req) => {
   const uid = need(req);

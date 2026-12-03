@@ -37,6 +37,7 @@ test('R13 seeker post costs 1 credit, poster invites, seeker applies (1 more cre
   const job = await store.createJob({ title: 'Dev', location: 'Pune', currency: 'INR', current: 1, expected: 2, description: 'APIs' });
   store.signOut();
   store.signIn({ email: 'a@x.com', name: 'Asha', role: 'member' });
+  { const db = JSON.parse(localStorage.getItem('jb_demo_v1')); db.users['a@x.com'].credits = 0; localStorage.setItem('jb_demo_v1', JSON.stringify(db)); }
   await assert.rejects(async () => store.createTalent(P()), /NO_CREDITS/);
   store.testCheckout(3); store.createTalent(P());
   assert.equal(store.session().credits, 2);
@@ -49,7 +50,7 @@ test('R13 seeker post costs 1 credit, poster invites, seeker applies (1 more cre
   assert.equal('owner' in list[0], false, 'poster never gets the seeker email');
   store.invite(list[0].id, job.id);
   assert.throws(() => store.invite(list[0].id, job.id), /already invited/);
-  assert.equal(store.session().credits, 4, 'inviting is free');
+  assert.equal(store.session().credits, 6, 'inviting is free (2 welcome + 5 bought - 1 job)');
   store.signOut();
   store.signIn({ email: 'a@x.com' });
   assert.equal(store.myInvites().length, 1);
