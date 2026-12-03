@@ -20,11 +20,13 @@
 | --ok / --warn / --bad | #0d5c2e / #6b4500 / #8f1d1d | lighter | status text |
 | --border | #475569 | #94a3b8 | form controls (3:1 or more) |
 
-Type: one system sans stack for everything (no web fonts: speed, CSP). Headlines weight 800, tight tracking. h1 clamp(2.4rem, 8vw, 4.25rem), h2 clamp(1.5rem, 3.4vw, 2rem), body 1.0625rem. Radius 14px controls, 16-20px cards.
+Type: one system sans stack for everything (no web fonts: speed, CSP). Headlines weight 800, tight tracking. h1 clamp(2.4rem, 8vw, 4.25rem), h2 clamp(1.5rem, 3.4vw, 2rem), body 1.0625rem. Radius 10-14px controls, 18px cards. Header is sticky; the active nav link has a soft surface fill and a 3px primary underline. Footer sits on --surface.
 
 ## Patterns
-- **Hero** (home): one headline for both audiences, one short lead, two buttons (Sign up, Browse jobs), one fine-print line, one sample card. No illustration art.
+- **Hero** (home): one headline for both audiences, one short lead, two buttons (Sign up, Browse jobs), one fine-print line, and one inline SVG illustration (`.hero-art`: two people linked to two job cards, one amber check node). It is decorative (aria-hidden), uses only tokens (no photos, fonts or requests), and never shows a sample post that could be mistaken for a real one.
 - **Cards** are for items a person acts on (a job, a person, a wallet pack). Sections that explain use plain headings or one soft surface block.
+- **Card anatomy** (`.card.item`): title (`.ct`, h2) -> facts (`dl.info`, one icon + value per row; the name is in a sr-only `dt`) -> chips for skills (`ul.chips`) -> short text -> action bar (`.actions`, ruled above; secondary left, primary right). Radius 18px, soft `--shadow`; hover lifts 3px with `--shadow-up` in 180ms (off with reduced motion; never animate opacity on text).
+- **Icons**: inline SVG, 20px, 24 viewBox, stroke 1.8 currentColor, round caps, `aria-hidden`, coloured `--primary`. Set: pin (location), coin (expected package), calendar (posted), user (name, applicants). Icons never carry meaning alone: the value text is always beside them. No icon fonts or external files.
 - **Numbered steps** only for a real sequence; always side by side (3 columns), also on phones.
 - **Forms**: visible labels above fields, hints in the label, errors in a role=alert line above the button, the credit cost stated before the button. Choices of two or more options use a select ("I am: Looking for a job / Hiring"), not long radio text.
 
@@ -39,6 +41,6 @@ Type: one system sans stack for everything (no web fonts: speed, CSP). Headlines
 One short line per idea; no paragraphs on the page. Headings 6 words or fewer; leads 12 words or fewer; no sentence stacks. Plain, warm, specific. Sentence case. Verbs for actions; see Buttons and links. Say what a credit buys and when it comes back. Errors state the problem and the fix; they do not apologise. No jargon, no hype.
 
 ## Do not
-- Add illustrations, long button labels, or a second audience message on the hero; put amber text on light backgrounds, use colour alone to carry meaning, or add motion on load.
+- Add photos or further illustrations, long button labels, or a second audience message on the hero; put amber text on light backgrounds, use colour alone to carry meaning, or add motion on load.
 - Use all-caps labels, decorative eyebrows, or gradient washes.
 - Add a new colour, font or radius without updating this file.
