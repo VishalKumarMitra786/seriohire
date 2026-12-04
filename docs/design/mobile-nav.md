@@ -16,6 +16,8 @@ Tokens used: `--text`, `--card`, `--surface`, `--border`, `--rule`, `--focus`, `
 
 ## 3. Wireframes
 
+R24: the Display currency row is removed while `INTERNATIONAL_PAYMENTS` (design name `MULTI_CURRENCY`) is false; the select and its refocus code return only when it is true.
+
 ### Mobile 390px, signed in, menu closed (about 60px tall)
 
 ```

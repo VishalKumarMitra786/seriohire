@@ -12,7 +12,7 @@
 | R2 | Applicant applies | Given I am a verified applicant with 1+ credit, when I upload a PDF/Word resume (max 2 MB) to an open job, then my application exists with status Applied and 1 credit is spent; applying twice is rejected | done (demo) |
 | R3 | Status tracking | When a poster sets Shortlisted/Interview/Offered/Rejected, then the applicant sees it on My applications | done (demo) |
 | R4 | Buy credits | Given I choose a pack in my currency, when Razorpay confirms payment, then credits are added exactly once even if the webhook retries | todo |
-| R5 | Local currency | Given my browser region is India, prices show INR; otherwise my region currency, with an override menu | done |
+| R5 | Local currency | Given my browser region is India, prices show INR; otherwise my region currency, with an override menu. Applies only while `INTERNATIONAL_PAYMENTS` is true; INR-only by default (R24) | done |
 | R6 | Serious-only controls | Daily caps, no links/emails/phones in text (and scam wording, see R19), 30-day expiry, report-to-hide at 3 reports | done (demo) |
 | R7 | Verified sign-in | Email-link sign-in; paid actions require a verified email | todo |
 | R8 | Crawlable jobs | Each open job has a server-rendered URL with JobPosting data; closed or expired jobs return 410; sitemap lists open jobs | done (functions, untested live) |
@@ -37,7 +37,7 @@
 3. Tax invoices for the ₹10 payments (GST) and who issues them.
 4. R23: show real small numbers from the first post (proposed, honest), or hide the strip until a threshold such as 10 jobs? Does "Jobs posted" include owner-free posts (R17)? Proposed: yes, they are real posts, but say so if the owner prefers to exclude them.
 5. R24: is the INR lock enforced in the checkout Cloud Function too (needs a functions change and security record) or only in the UI? Proposed: both, because the browser must never choose the charge currency.
-6. R24: keep the post-form "Currency" field for all members, or default it to INR? Proposed: keep it, relabelled. Note CLAUDE.md and R5 still say international users see local currency; update them when R24 merges.
+6. R24: keep the post-form "Currency" field for all members, or default it to INR? Proposed: keep it, relabelled. Note CLAUDE.md and R5 still say international users see local currency; R24 build updates both: CLAUDE.md says INR for everyone until the flag is on, and R5 is marked as flag-dependent. Decided in the build: the form field is removed while the flag is false and the code stores INR; the checkout function rejects (not coerces) a non-INR order.
 
 - R14 One account type (member). Sign up asks only for email and name. Posting a job, posting skills, browsing people, inviting and applying are all available to any member; the role is chosen by the action. A member cannot apply to their own job. Legacy poster/seeker users keep working.
 

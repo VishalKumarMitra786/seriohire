@@ -3,6 +3,11 @@
 export const RATES = { USD: 1, INR: 88, EUR: 0.86, GBP: 0.75, AED: 3.67, SGD: 1.3, CAD: 1.38, AUD: 1.52, NZD: 1.7, JPY: 150, CNY: 7.1, HKD: 7.8,
   KRW: 1400, CHF: 0.8, SEK: 9.5, NOK: 10.2, DKK: 6.4, PLN: 3.7, CZK: 22, TRY: 40, ILS: 3.6, SAR: 3.75, QAR: 3.64, KWD: 0.31, ZAR: 18, NGN: 1500,
   KES: 129, EGP: 49, BRL: 5.4, MXN: 18.5, THB: 33, MYR: 4.2, IDR: 16000, PHP: 57, VND: 25000, PKR: 280, BDT: 122, LKR: 300, NPR: 140 };
+import { INTERNATIONAL_PAYMENTS } from './config.js';
+// R24: one switch. `flags` is mutable only so unit tests can run the R5 behaviour under true; production code never writes it.
+export const MULTI_CURRENCY = INTERNATIONAL_PAYMENTS;
+export const flags = { multi: INTERNATIONAL_PAYMENTS };
+export const multiCurrency = () => flags.multi;
 export const ALL_CURRENCIES = Object.keys(RATES);
 
 const EUR = ['DE', 'FR', 'IT', 'ES', 'NL', 'BE', 'AT', 'IE', 'PT', 'FI', 'GR', 'LU', 'SK', 'SI', 'EE', 'LV', 'LT', 'MT', 'CY', 'HR'];
@@ -19,8 +24,8 @@ export function detectRegion() {
   return /Kolkata|Calcutta/.test(tz) ? 'IN' : 'US';
 }
 export const detectedCurrency = () => COUNTRY[detectRegion()] || 'USD';
-export const viewerCurrency = () => { try { const c = localStorage.getItem('jb_cur'); if (c && RATES[c]) return c; } catch {} return detectedCurrency(); };
-export const setViewerCurrency = (c) => { try { localStorage.setItem('jb_cur', c); } catch {} };
+export const viewerCurrency = () => { if (!flags.multi) return 'INR'; try { const c = localStorage.getItem('jb_cur'); if (c && RATES[c]) return c; } catch {} return detectedCurrency(); };
+export const setViewerCurrency = (c) => { if (!flags.multi) return; try { localStorage.setItem('jb_cur', c); } catch {} };
 
 export const convert = (amount, from, to) => (from === to || !RATES[from] || !RATES[to]) ? amount : (amount / RATES[from]) * RATES[to];
 // Round converted amounts to a readable figure (3 significant digits) so "≈" values do not look falsely precise.
@@ -28,5 +33,5 @@ const tidy = (n) => { if (n === 0) return 0; const p = 10 ** (Math.floor(Math.lo
 export function money(amount, cur, { approx = false } = {}) {
   const v = approx ? tidy(amount) : amount;
   const zero = ['JPY', 'KRW', 'VND', 'IDR'].includes(cur);
-  return new Intl.NumberFormat(navigator.language || 'en', { style: 'currency', currency: cur, maximumFractionDigits: zero || v >= 100 || Number.isInteger(v) ? 0 : 2 }).format(v);
+  return new Intl.NumberFormat(flags.multi ? (navigator.language || 'en') : 'en-IN', { style: 'currency', currency: cur, maximumFractionDigits: zero || v >= 100 || Number.isInteger(v) ? 0 : 2 }).format(v);
 }

@@ -64,6 +64,23 @@ test('R4 createOrder requires sign-in, a user doc and a known pack', env(async (
   assert.deepEqual(e.state.data.get('orders/order_test1'), { ...e.state.data.get('orders/order_test1'), uid: 'u1', credits: 1, amount: 1000, currency: 'INR' });
 }));
 
+test('R24 createOrder rejects a non-INR order with no Razorpay call and no order record (flag off)', env(async (e) => {
+  e.state.data.set('users/u1', user('seeker', 0));
+  for (const currency of ['USD', 'GBP', 'inr', undefined, { a: 1 }]) {
+    await assert.rejects(() => call(e, 'createOrder', 'u1', { currency, packIndex: 0 }), (x) => x.code === 'invalid-argument' && /rupees/.test(x.message), String(currency));
+  }
+  assert.equal(e.state.razorpayCalls.length, 0);
+  assert.ok(![...e.state.data.keys()].some(k => k.startsWith('orders/')));
+  // amount stays server-computed: a client-sent amount is ignored
+  const r = await call(e, 'createOrder', 'u1', { currency: 'INR', packIndex: 1, amount: 1 });
+  assert.equal(r.amount, 4500); assert.equal(r.currency, 'INR');
+}));
+test('R24 createOrder keeps USD orders when INTERNATIONAL_PAYMENTS=true', env(async (e) => {
+  process.env.INTERNATIONAL_PAYMENTS = 'true';
+  try { e.state.data.set('users/u1', user('seeker', 0)); const r = await call(e, 'createOrder', 'u1', { currency: 'USD', packIndex: 0 }); assert.equal(r.amount, 300); assert.equal(r.currency, 'USD'); }
+  finally { delete process.env.INTERNATIONAL_PAYMENTS; }
+}));
+
 const jobDoc = (o = {}) => ({ owner: 'p', title: 'Backend Dev', location: 'Pune', description: 'dotnet apis', open: true, expires: Date.now() + DAY, ...o });
 test('R9 searchJobs: empty query returns early without touching usage or embedding', env(async (e) => {
   let embedded = 0; e.search.geminiEmbed = async () => { embedded++; return []; };

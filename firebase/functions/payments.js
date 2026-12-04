@@ -11,6 +11,11 @@ const PACKS = {
 const toMinor = (price) => Math.round(price * 100);
 
 // Server decides amount and credits from the pack list; the browser only sends an index.
+// R24: while INTERNATIONAL_PAYMENTS is off (the default), orders are created in INR only. A request for another currency is rejected,
+// never coerced, so nobody is charged an amount different from the one shown. The flag holds no secret.
+const internationalPayments = (env = process.env) => env.INTERNATIONAL_PAYMENTS === 'true';
+const currencyAllowed = (currency, intl = internationalPayments()) => currency === 'INR' || (intl && currency in PACKS);
+
 function packFor(currency, packIndex) {
   const p = PACKS[currency]?.[Number(packIndex)];
   return p ? { ...p, amount: toMinor(p.price), currency } : null;
@@ -45,4 +50,4 @@ async function recordPayment(tx, { payRef, userRef, ledgerRef, inc }, entity, cr
   return true;
 }
 
-module.exports = { PACKS, packFor, verifyWebhookSignature, creditsForPayment, recordPayment };
+module.exports = { PACKS, internationalPayments, currencyAllowed, packFor, verifyWebhookSignature, creditsForPayment, recordPayment };
