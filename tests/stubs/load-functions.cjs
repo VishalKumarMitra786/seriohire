@@ -9,13 +9,13 @@ const isInc = (v) => v && typeof v === 'object' && '__inc' in v;
 const apply = (cur, patch) => { const o = { ...cur }; for (const [k, v] of Object.entries(patch)) o[k] = isInc(v) ? (o[k] || 0) + v.__inc : v; return o; };
 
 function makeDb(data, state) {
-  const snap = (p) => ({ id: p.split('/').pop(), exists: data.has(p), data: () => (data.has(p) ? data.get(p) : undefined) });
-  const docRef = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), set: async (v, o) => { data.set(p, o?.merge ? { ...data.get(p), ...v } : v); }, update: async (v) => { data.set(p, apply(data.get(p) || {}, v)); } });
+  const snap = (p) => ({ id: p.split('/').pop(), exists: data.has(p), data: () => (data.has(p) ? data.get(p) : undefined), get ref() { return docRef(p); } });
+  const docRef = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), set: async (v, o) => { data.set(p, o?.merge ? apply(data.get(p) || {}, v) : v); }, update: async (v) => { data.set(p, apply(data.get(p) || {}, v)); } });
   const query = (col, filters = []) => {
     const rows = () => [...data.keys()].filter((k) => k.startsWith(col + '/') && !k.slice(col.length + 1).includes('/'))
-      .filter((k) => filters.every(([f, op, v]) => (op === '==' ? data.get(k)[f] === v : data.get(k)[f] > v))).map(snap);
+      .filter((k) => filters.every(([f, op, v]) => (op === '==' ? data.get(k)[f] === v : op === '<' ? data.get(k)[f] < v : data.get(k)[f] > v))).map(snap);
     const q = {
-      where: (f, op, v) => query(col, [...filters, [f, op, v]]), orderBy: () => q, limit: () => q,
+      where: (f, op, v) => query(col, [...filters, [f, op, v]]), orderBy: () => q, limit: () => q, startAfter: () => q,
       get: async () => ({ docs: rows() }), count: () => ({ get: async () => ({ data: () => ({ count: rows().length }) }) }),
       findNearest: () => ({ get: async () => { if (state.nearestError) throw state.nearestError; return { docs: rows() }; } }),
     };
@@ -23,7 +23,7 @@ function makeDb(data, state) {
   };
   return {
     doc: docRef, collection: (c) => ({ ...query(c), doc: (id = `auto${++state.seq}`) => docRef(`${c}/${id}`) }),
-    runTransaction: async (fn) => fn({ get: async (r) => r.get(), set: (r, v) => { data.set(r.path, v); }, update: (r, v) => { data.set(r.path, apply(data.get(r.path) || {}, v)); } }),
+    runTransaction: async (fn) => fn({ get: async (r) => r.get(), set: (r, v, o) => { data.set(r.path, o?.merge ? apply(data.get(r.path) || {}, v) : v); }, update: (r, v) => { data.set(r.path, apply(data.get(r.path) || {}, v)); } }),
   };
 }
 

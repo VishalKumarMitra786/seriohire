@@ -26,9 +26,8 @@ service cloud.firestore {
     }
     match /applications/{id} {
       allow read: if request.auth.uid == resource.data.applicant || request.auth.uid == resource.data.jobOwner;
-      allow update: if request.auth.uid == resource.data.jobOwner
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated'])
-        && request.resource.data.status in ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
+      // No client write of any kind (R23): a status change is the setApplicationStatus function, which also keeps the public counter exact.
+      // `status`, `updated`, `offerCounted` and `offeredAt` are therefore written only by Functions.
     }
     // Seeker posts are listed to posters only through the listTalent function; the owner may read and close their own.
     match /talent/{id} {
@@ -45,5 +44,11 @@ service cloud.firestore {
     match /queryCache/{id} { allow read, write: if false; }
     match /welcomeClaims/{id} { allow read, write: if false; }
     match /welcomeDaily/{id} { allow read, write: if false; }
+    // R23 public counters: one readable document, nothing else; only Functions (Admin SDK) write it.
+    match /stats/{id} {
+      allow get: if id == 'public';
+      allow list, create, update, delete: if false;
+    }
+    match /statsMeta/{id} { allow read, write: if false; }
   }
 }

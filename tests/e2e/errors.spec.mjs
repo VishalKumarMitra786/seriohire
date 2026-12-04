@@ -184,6 +184,7 @@ test('layout: one open job spans the full grid on desktop, 2 jobs share a row, m
   await page.unroute('**/js/data.js');
   await stubData(page, `listJobs: async () => []`);
   await page.goto('/?x=0');
+  await expect(page.locator('.cards > p')).toBeVisible();
   const col = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.cards > p')); return [c.gridColumnStart, c.gridColumnEnd]; });
   expect(col).toEqual(['1', '-1']); // the empty message still spans the grid (its text keeps its own max-width)
 });

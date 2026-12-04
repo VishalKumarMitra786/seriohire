@@ -1,6 +1,6 @@
 # ADR 0002: Public counters ("Jobs posted", "Offers made")
 
-Status: Proposed (needs the decisions at the end). Date: 2026-12-04. Requirement: R23 (taken from the branch name; confirm the ID in `docs/sdlc/REQUIREMENTS.md`). Architect: design only, nothing implemented.
+Status: Accepted and built (R23). Owner decisions that override the text below: each real number shows from 1 (no minimum, never 0); owner-free posts count; hidden, closed and expired jobs count; labels are exactly "Jobs posted" and "Offers made"; the client strip is above the header (not a footer line), not a live region. The reconcile mode in section 5 is not built yet. Date: 2026-12-04. Requirement: R23 (taken from the branch name; confirm the ID in `docs/sdlc/REQUIREMENTS.md`). Architect: design only, nothing implemented.
 Note: ADR-001 to ADR-005 live in `docs/sdlc/ARCHITECTURE.md`; 0001 is `0001-production-environment.md`. Add a one-line pointer to this ADR in ARCHITECTURE.md and a row in COST-MODEL.md when merging (not done here, other agents own those files).
 
 ## Context

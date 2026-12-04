@@ -22,5 +22,9 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Keyboard-only: sign in, buy, post, apply (file attach is set directly; native chooser cannot be keyed in automation) | `tests/e2e/errors.spec.mjs` | 1 | Demo mode |
 | Dark-mode axe: home, wallet | `tests/e2e/errors.spec.mjs` | 1 | `colorScheme: 'dark'` |
 | Wallet pay buttons disabled during payment (R4) | `tests/e2e/errors.spec.mjs` | 1 | Stub store with a pending `testCheckout` |
+| Public counters (R23): jobsPosted per accepted post, scam/no-credit posts not counted, owner-free counted, Offered once per application, ownership and input validation of `setApplicationStatus`, backfill once and dry run | `tests/unit/stats.test.mjs` | 11 | Same fake DB; blind increments are applied by the stub |
+| Public counters client (R23): demo store parity and migration, Firebase store one read and 10-minute cache, null on failure, `setStatus` via callable, strip view (0, 1, many, bad data) | `tests/unit/stats-client.test.mjs` | 10 | Firebase SDK stub |
+| Public counters rules (R23): `stats/public` get only, no list or writes, `statsMeta` closed, no client write of applications | `tests/rules/firestore.rules.test.mjs` | 3 added, 2 changed | CI only (needs the emulator) |
+| Site totals strip (R23): placement, states, route changes, focus order, CLS 0, axe AAA light/dark at 320, 390, 1280 signed out and in, end to end counting | `tests/e2e/stats.spec.mjs` | 14 (desktop project only) | Demo mode; viewports set in the test |
 
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.

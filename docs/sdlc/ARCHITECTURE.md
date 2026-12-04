@@ -12,6 +12,9 @@ Flow: user -> Hosting/CDN -> Functions -> Firestore + Storage. Payment: Razorpay
 - `payments/{paymentId}`: uid, credits, amount, currency, at (idempotency record)
 - `refunds/{id}`: server-only record per Razorpay refund/dispute id (idempotency); payments/{id} gains `reversedCredits`
 - `ledger/{id}`: every credit change with reason, for audit and refunds
+- `stats/public`: `jobsPosted`, `offersMade` (integers), `updated` (ms). The only publicly readable stats document (`get` only, no list); written only by Functions with blind increments inside the createJob / setApplicationStatus transactions; counters only ever increase (R23, ADR-007)
+- `statsMeta/{id}`: server-only; `backfill` marker `{done, cutoff, jobs, offers, at}` so the one-time backfill runs once
+- `applications/{id}` also gains `offerCounted` (true after the first Offered) and `offeredAt`, written only by Functions; the browser cannot write an application at all (status changes use the `setApplicationStatus` callable)
 Indexes: jobs(open, expires), applications(applicant, created), applications(jobOwner, created), jobs(owner, created); vector index on jobs.embedding.
 
 ## ADRs

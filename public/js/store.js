@@ -31,7 +31,12 @@ export function screenPost(t) {
 // --- end scam screen ---
 const ALLOWED = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
 
-const load = () => JSON.parse(localStorage.getItem(KEY) || '{"users":{},"jobs":[],"apps":[],"talent":[],"invites":[],"session":null}');
+// R23 public counters live in db.stats and only ever go up. Old databases get them derived once, on load (the demo's backfill).
+function migrateStats(db) {
+  db.apps.forEach((a) => { if (a.status === 'offered') { a.offerCounted = true; a.offeredAt = a.offeredAt || a.updated || Date.now(); } });
+  db.stats = { jobsPosted: db.jobs.length, offersMade: db.apps.filter((a) => a.offerCounted === true).length };
+}
+const load = () => { const db = JSON.parse(localStorage.getItem(KEY) || '{"users":{},"jobs":[],"apps":[],"talent":[],"invites":[],"session":null}'); if (!db.stats) migrateStats(db); return db; };
 const save = (db) => localStorage.setItem(KEY, JSON.stringify(db));
 const cleanSkills = (v) => { const seen = new Set(); return String(v || '').split(',').map(x => x.trim().replace(/\s+/g, ' ').slice(0, 30)).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, RULES.skillsMax); };
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -107,6 +112,9 @@ export const store = {
       (!qq || (j.title + ' ' + j.description).toLowerCase().includes(qq)))
       .sort((a, b) => b.created - a.created);
   },
+  // R23: public totals, no sign-in needed. Same shape as the Firebase store; null when unavailable.
+  publicStats() { try { const { jobsPosted, offersMade } = load().stats; return { jobsPosted, offersMade }; } catch { return null; } },
+  siteStats() { return this.publicStats(); },
   getJob(jid) { return load().jobs.find(j => j.id === jid); },
   async createJob({ title, location, currency, current, expected, description }, file) {
     const db = load(); const u = me(db);
@@ -119,7 +127,7 @@ export const store = {
     spend(u);
     const job = { id: id(), owner: u.email, ownerName: u.name, title: title.trim(), location: location.trim(), currency,
       current: Number(current) || 0, expected: Number(expected) || 0, description: description.trim(), jd, open: true, created: Date.now(), expires: Date.now() + RULES.jobDays * DAY, reporters: [] };
-    db.jobs.push(job); save(db); return job;
+    db.jobs.push(job); db.stats.jobsPosted += 1; save(db); return job; // the counter moves with the post in the same save
   },
   // Reports hide a job automatically once enough different people flag it.
   reportJob(jid) {
@@ -199,6 +207,8 @@ export const store = {
     const a = db.apps.find(x => x.id === appId);
     const j = a && db.jobs.find(x => x.id === a.jobId && x.owner === u.email);
     if (!j) throw new Error('Not allowed.');
-    a.status = status; a.updated = Date.now(); save(db);
+    a.status = status; a.updated = Date.now();
+    if (status === 'offered' && a.offerCounted !== true) { a.offerCounted = true; a.offeredAt = a.updated; db.stats.offersMade += 1; } // once per application, never decremented
+    save(db);
   },
 };

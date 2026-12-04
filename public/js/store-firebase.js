@@ -14,9 +14,22 @@ function loadRazorpay() {
   return new Promise((ok, no) => { const t = document.createElement('script'); t.src = 'https://checkout.razorpay.com/v1/checkout.js'; t.onload = ok; t.onerror = () => no(new Error('Could not load the payment window. Check your connection.')); document.head.appendChild(t); });
 }
 
+// R23 public totals: one getDoc, kept in memory for the page and in sessionStorage for 10 minutes. Any failure is null (the strip hides).
+const STATS_KEY = 'jb_stats_v1', STATS_TTL = 10 * 60 * 1000;
+const statCount = (v) => (v === undefined ? 0 : Number.isSafeInteger(v) && v >= 0 ? v : null);
+export function cleanStats(d) {
+  if (!d || typeof d !== 'object') return null;
+  const jobsPosted = statCount(d.jobsPosted), offersMade = statCount(d.offersMade);
+  return jobsPosted === null || offersMade === null ? null : { jobsPosted, offersMade };
+}
+function cachedStats(now) {
+  try { const c = JSON.parse(sessionStorage.getItem(STATS_KEY) || 'null'); return c && Number.isFinite(c.at) && now - c.at >= 0 && now - c.at < STATS_TTL ? cleanStats(c.v) : null; } catch { return null; }
+}
+const cacheStats = (v, now) => { try { sessionStorage.setItem(STATS_KEY, JSON.stringify({ at: now, v })); } catch { /* storage may be blocked */ } };
+
 export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app, 'asia-south1');
-  let cur = null;
+  let cur = null, statsOnce = null;
   const uid = () => { if (!auth.currentUser || !cur) throw new Error('Please sign in.'); return auth.currentUser.uid; };
   const isInternal = (e) => !e?.message || /^(functions\/)?(internal|unknown|unavailable)$/.test(e.code || '') || /^(internal|unknown)$/i.test(e.message); // never show SDK internals to users
   const call = async (name, data) => { try { return (await httpsCallable(fns, name)(data)).data; } catch (e) { throw new Error(isInternal(e) ? 'Something went wrong.' : e.message); } };
@@ -175,7 +188,16 @@ export function createStore(cfg) {
       const s = await getDocs(query(collection(db, 'applications'), where('jobId', '==', jobId), where('jobOwner', '==', uid())));
       return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest);
     },
-    async setStatus(id, status) { await updateDoc(doc(db, 'applications', id), { status, updated: Date.now() }); },
+    // R23: status changes go through the server, which also counts the first Offered; the browser cannot write applications.
+    async setStatus(id, status) { await call('setApplicationStatus', { applicationId: id, status }); },
+    publicStats() {
+      statsOnce = statsOnce || (async () => {
+        const hit = cachedStats(Date.now()); if (hit) return hit;
+        try { const s = await getDoc(doc(db, 'stats', 'public')); const v = s.exists() ? cleanStats(s.data()) : null; if (v) cacheStats(v, Date.now()); return v; } catch { return null; }
+      })();
+      return statsOnce;
+    },
+    siteStats() { return this.publicStats(); },
     async resumeFile(applicationId) { const r = await call('getFileUrl', { applicationId }); return { url: r.url, name: 'resume' }; },
   };
 }
