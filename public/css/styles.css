@@ -188,4 +188,3 @@ nav .avatar{display:inline-grid;place-items:center;width:1.9rem;height:1.9rem;ma
 /* Hero art is decorative: on phones it only pushes the job list down. */
 @media(max-width:47.99rem){.hero-art{display:none}}
 /* A lone card fills the row. */
-.cards>.card:only-child{grid-column:1/-1}
