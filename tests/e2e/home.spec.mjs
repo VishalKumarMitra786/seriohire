@@ -103,3 +103,13 @@ for (const scheme of ['light', 'dark']) {
     await page.goto('/#/?q=zzzz&loc='); await expect(page.locator('.cards')).toContainText('No jobs match'); await axeAll(page, 'no results');
   });
 }
+
+test('R20 screen reader: the h1 accessible description carries the balance at 0, 1 and many credits', async ({ page }) => {
+  await signIn(page);
+  for (const [n, text] of [[0, '0 credits'], [1, '1 credit'], [7, '7 credits']]) {
+    await setCredits(page, n);
+    await expect(page.locator('h1')).toHaveAttribute('aria-describedby', 'bal');
+    await expect(page.locator('h1')).toHaveAccessibleDescription(text);
+    await expect(page.locator('h1')).toHaveAccessibleName('Hi, Asha');
+  }
+});
