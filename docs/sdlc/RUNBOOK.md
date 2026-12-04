@@ -16,7 +16,10 @@ Scheduled daily: `refundUnanswered` (14 days; PAUSED, it exits at once while `AU
 ## Disputes won or closed (manual)
 `payment.dispute.created` and `lost` take credits back automatically. `won` and `closed` are NOT automated: if a dispute is won, check the `refunds/{id}` and `ledger` rows, add the credits back by hand through the Firebase console with a ledger row (`reason: dispute-won`), and clear `blocked` on the user if set. Users who are `blocked` cannot spend credits or delete their data until support clears them.
 
-## Before turning on phone sign-in (each Firebase project)
+## Turning on Google or phone sign-in (each Firebase project)
+Launch default is email link only. The Google and phone code is still in the app behind one flag: `SIGNIN_METHODS` in `public/js/config.js` (allowed: `'email'`, `'google'`, `'phone'`). To bring a method back: enable its provider in the Firebase console (prerequisites below), test it on staging, then add it to the list, e.g. `['email', 'google', 'phone']`, and deploy. No CSP change is needed (firebase.json already allows the Google and reCAPTCHA hosts); reCAPTCHA is only loaded when a phone code is requested.
+
+Before turning on phone sign-in:
 Phone codes cost money per SMS, and the app's India-only check is only a first filter (the Firebase API can be called directly). In the Firebase console, BEFORE enabling the Phone provider:
 1. Authentication > Settings > SMS region policy: allow only India (IN).
 2. Turn on SMS toll-fraud protection / reCAPTCHA enforcement for phone auth.
