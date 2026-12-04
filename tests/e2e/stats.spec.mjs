@@ -99,8 +99,8 @@ for (const [scheme, width] of [['light', 320], ['dark', 320], ['light', 390], ['
   });
 }
 
-test('200% zoom equivalent (640px wide at 2x): strip wraps, nothing clipped', async ({ page }) => {
-  await page.setViewportSize({ width: 160, height: 600 }); await seed(page, { jobsPosted: 1240, offersMade: 123456 });
+test('400% zoom equivalent (320 CSS px wide, WCAG reflow width): strip wraps, nothing clipped', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 }); await seed(page, { jobsPosted: 1240, offersMade: 123456 });
   expect(await page.evaluate(() => { const s = document.querySelector('section.stats'); return s.scrollWidth <= s.clientWidth; })).toBe(true);
 });
 
