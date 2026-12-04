@@ -287,20 +287,37 @@ exports.purgeExpiredApplications = onSchedule({ schedule: 'every 24 hours', maxI
   console.log('purgeExpiredApplications deleted', n, 'of', snap.size);
 });
 
-// Welcome gift: 2 free credits, once per account. Server-side only; the flag and the ledger row make a repeat call do nothing.
-const WELCOME_CREDITS = 2;
+// Welcome gift: 2 free credits, once per PERSON (verified email or phone), not once per account.
+// Claimed identities are kept forever in `welcomeClaims` (server only, never deleted), so deleting an account and signing up again gets nothing.
+const ident = require('./identity');
+const WELCOME_CREDITS = 2, WELCOME_PER_DAY = 200; // the daily cap is a circuit breaker against a farming run
 exports.claimWelcomeCredits = onCall({ maxInstances: 5 }, async (req) => {
   const uid = need(req); const ref = db.doc(`users/${uid}`);
+  const keys = ident.identityKeys(req.auth.token);
+  if (!keys.length) throw new HttpsError('failed-precondition', 'Verify your email or phone number first.');
+  const day = new Date().toISOString().slice(0, 10); const dayRef = db.doc(`welcomeDaily/${day}`);
   const granted = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('permission-denied', 'Sign up first.');
-    if (snap.data().welcomed === true || snap.data().deleted === true) return false;
+    const u = snap.data();
+    if (u.welcomed === true || u.deleted === true) return false;
+    const blocked = life.spendBlock(u); if (blocked) throw new HttpsError('failed-precondition', blocked);
+    const claims = await Promise.all(keys.map((k) => tx.get(db.doc(`welcomeClaims/${k}`))));
+    const used = claims.some((c) => c.exists);
+    const dsnap = await tx.get(dayRef); const today = (dsnap.exists && dsnap.data().n) || 0;
+    if (used) { tx.update(ref, { welcomed: true }); return false; } // this person already had the gift: mark done so it is not retried
+    if (today >= WELCOME_PER_DAY) return false; // circuit breaker: do NOT mark, so a real user is retried at the next sign-in (tomorrow the cap is fresh)
     tx.update(ref, { credits: admin.firestore.FieldValue.increment(WELCOME_CREDITS), welcomed: true });
+    keys.forEach((k) => tx.set(db.doc(`welcomeClaims/${k}`), { uid, at: Date.now() }));
+    tx.set(dayRef, { n: today + 1 });
     tx.set(db.collection('ledger').doc(`welcome_${uid}`), { uid, delta: WELCOME_CREDITS, reason: 'welcome', at: Date.now() });
     return true;
   });
   return { granted, credits: granted ? WELCOME_CREDITS : 0 };
 });
+
+// Lets the browser know it may skip its own "no credits" check (the server still decides).
+exports.ownerCheck = onCall({ secrets: [OWNER_EMAILS], maxInstances: 5 }, async (req) => { need(req); return { owner: ownerOf(req) }; });
 
 // My transaction history: purchases (paid, pending, not completed), credit use, refunds. Built only from my own records.
 exports.myHistory = onCall({ maxInstances: 10 }, async (req) => {

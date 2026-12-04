@@ -15,3 +15,10 @@ Scheduled daily: `refundUnanswered` (14 days; PAUSED, it exits at once while `AU
 
 ## Disputes won or closed (manual)
 `payment.dispute.created` and `lost` take credits back automatically. `won` and `closed` are NOT automated: if a dispute is won, check the `refunds/{id}` and `ledger` rows, add the credits back by hand through the Firebase console with a ledger row (`reason: dispute-won`), and clear `blocked` on the user if set. Users who are `blocked` cannot spend credits or delete their data until support clears them.
+
+## Before turning on phone sign-in (each Firebase project)
+Phone codes cost money per SMS, and the app's India-only check is only a first filter (the Firebase API can be called directly). In the Firebase console, BEFORE enabling the Phone provider:
+1. Authentication > Settings > SMS region policy: allow only India (IN).
+2. Turn on SMS toll-fraud protection / reCAPTCHA enforcement for phone auth.
+3. Set a low daily SMS quota and a Google Cloud billing budget alert.
+4. Production: firebase.json `frame-src` is pinned to the staging hosts; add the production auth domain (`<project>.firebaseapp.com`, `<project>.web.app`) before launch or the Google popup breaks.

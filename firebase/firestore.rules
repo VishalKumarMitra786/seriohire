@@ -43,5 +43,7 @@ service cloud.firestore {
     match /refunds/{id} { allow read, write: if false; }
     match /ledger/{id} { allow read, write: if false; }
     match /queryCache/{id} { allow read, write: if false; }
+    match /welcomeClaims/{id} { allow read, write: if false; }
+    match /welcomeDaily/{id} { allow read, write: if false; }
   }
 }
