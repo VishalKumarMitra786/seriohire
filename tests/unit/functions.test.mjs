@@ -186,9 +186,17 @@ test('R17 ownerCheck tells the browser if it is an owner (verified email on the 
   await assert.rejects(() => e.fns.ownerCheck({ auth: null }), code('unauthenticated'));
 }));
 
-test('R19 createJob and createTalent refuse scam wording and charge nothing', env(async (e) => {
+test('R19 createJob and createTalent refuse scam wording and charge nothing; salary text passes', env(async (e) => {
   e.state.data.set('users/s', { role: 'member', credits: 3, name: 'S' });
   await assert.rejects(() => call(e, 'createJob', 's', { ...JOB, description: 'Pay a registration fee to start' }), code('invalid-argument'));
-  await assert.rejects(() => call(e, 'createTalent', 's', { headline: 'Dev', location: 'Pune', skills: 'azure', about: 'Contact me on WhatsApp' }), code('invalid-argument'));
+  await assert.rejects(() => call(e, 'createTalent', 's', { headline: 'Dev', location: 'Pune', skills: 'azure', about: 'Message us on WhatsApp' }), code('invalid-argument'));
   assert.equal(e.state.data.get('users/s').credits, 3);
+  await call(e, 'createJob', 's', { ...JOB, description: 'We pay Rs 50000 per month. Telegram bots team.' });
+  assert.equal(e.state.data.get('users/s').credits, 2);
+}));
+test('R19 an application note of 300k characters is handled quickly (no regex blow-up)', env(async (e) => {
+  e.state.data.set('users/b', { role: 'member', credits: 3, name: 'B' }); e.state.data.set('users/p', { role: 'member', credits: 3, name: 'P' });
+  const j = await call(e, 'createJob', 'p', JOB);
+  const t0 = Date.now(); await call(e, 'applyToJob', 'b', { jobId: j.id, note: 'a'.repeat(300000), resumePath: 'resumes/b/x.pdf' }).catch(() => {});
+  assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
 }));

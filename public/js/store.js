@@ -6,16 +6,29 @@ export const LIMITS = { descMax: 280, fileMaxBytes: 700 * 1024 }; // demo cap; p
 export const RULES = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3, freeInvitedApps: 2, talentPerDay: 2, talentDays: 30, invitesPerDay: 20, skillsMax: 10 };
 const DAY = 864e5;
 // Keeps conversations and payments on the platform: no links, emails or phone numbers in free text.
-const SCAM_MSG = 'This looks like a fee, a get-rich promise or a request to move to a chat app. Real jobs on SerioHire never ask applicants to pay or to leave the site.';
 export function screenText(t) {
-  if (/https?:\/\/|www\.|\b[\w-]+\.(com|in|io|org|app|dev|xyz)\b/i.test(t)) return 'Links are not allowed. Describe the role in plain text or attach a JD file.';
-  if (/[\w.+-]+@[\w-]+\.\w+/.test(t)) return 'Email addresses are not allowed. Applicants contact you through SerioHire.';
+  t = String(t).slice(0, 2000);
+  if (/https?:\/\/|www\.|\b[\w-]+\.(com|in|io|org|app|dev|xyz|me)\b/i.test(t)) return 'Links are not allowed. Describe the role in plain text or attach a JD file.';
+  if (/[\w.+-]{1,64}@[\w-]{1,63}\.\w{2,24}/.test(t)) return 'Email addresses are not allowed. Applicants contact you through SerioHire.';
   if (/(\+?\d[\s-]?){10,}/.test(t)) return 'Phone numbers are not allowed. Applicants contact you through SerioHire.';
-  if (/\b(registration|security|training|joining|processing|application|kit|uniform|laptop|refundable)\s+(fee|fees|deposit|charges?|amount)\b|\bpay\s+(to\s+(apply|join|start)|(\u20b9|rs\.?|inr|usd|\$)\s*\d)|\b(send|transfer)\s+(us\s+)?money\b|\bgift\s*cards?\b|\b(crypto|bitcoin)\s+(invest|trading)/i.test(t)) return SCAM_MSG;
-  if (/\b(whatsapp|telegram)\b|\bsignal\s+(app|group|chat)\b/i.test(t)) return SCAM_MSG;
-  if (/\bearn\s+(up\s+to\s+)?(\u20b9|rs\.?|inr|usd|\$)?\s*\d[\d,]*\s*(\/|per|a)\s*(day|week|hour)\b|\b(guaranteed|100%)\s+(job|placement|income)\b|\bno\s+interview\b/i.test(t)) return SCAM_MSG;
   return '';
 }
+// --- scam screen (job and skills text only; keep identical in public/js/store.js and firebase/functions/index.js) ---
+const SCAM_MSG = 'This looks like a fee, a get-rich promise or a request to move to a chat app. Real jobs on SerioHire never ask applicants to pay or to leave the site.';
+const squashText = (t) => String(t).normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').slice(0, 2000);
+const unNegate = (t) => t.replace(/\b(?:no|not|never|without)\s+(?:[a-z]+\s+){0,6}?(?:fee|fees|deposit|charges?)\b|\b(?:fee|fees|deposit|charges?)\s+(?:is\s+|are\s+)?(?:waived|reimbursed|refunded|not\s+(?:charged|required))\b/gi, ' ');
+export function screenPost(t) {
+  const base = screenText(t); if (base) return base;
+  const s = unNegate(squashText(t));
+  if (/\b(?:registration|security|training|joining|processing|application|kit|uniform|laptop|refundable)[\s_-]+(?:fee|fees|deposit|charges?|amount)\b/i.test(s)) return SCAM_MSG;
+  if (/\b(?:fee|fees|deposit)\s+(?:of\s+(?:\S+\s+){1,2})?(?:is\s+)?(?:required|needed|mandatory|payable)\b|\bpay\s+(?:an?\s+|the\s+)?(?:fee|deposit)\b|\bpay\s+(?:to\s+(?:apply|join|start)|(?:₹|rs\.?|inr|usd|\$)?\s*\d[\d,]*\s*(?:rs|rupees|inr)?\s+(?:to|for)\s+(?:apply|join|start|register|registration|kit|training))\b/i.test(s)) return SCAM_MSG;
+  if (/\b(?:send|transfer|wire)\s+(?:us|me)\s+(?:money|(?:₹|rs\.?|inr|usd|\$)\s*\d+)/i.test(s) || /\b(?:buy|purchase|send)\s+(?:\w+\s+){0,2}gift\s*cards?\b/i.test(s)) return SCAM_MSG;
+  if (/\b(?:contact|message|text|chat|reach|add|join|dm|apply|call|ping)\b[^.!?\n]{0,30}\b(?:whats\s*app|telegram|signal)\b|\b(?:whats\s*app|telegram)\s*(?:number|group|channel|id|only|link)\b/i.test(s)) return SCAM_MSG;
+  if (/\bearn\s+(?:up\s+to\s+)?(?:₹|rs\.?|inr|usd|\$)?\s*\d[\d,]{2,}\s*(?:\/|per|a)\s*(?:day|week)\b|\bearn\s+(?:₹|rs\.?|inr|usd|\$)?\s*\d[\d,]*\s*daily\b/i.test(s)) return SCAM_MSG;
+  if (/\bguaranteed\s+(?:placement|income|job\s+(?:after|offer))\b|\b100%\s+(?:placement|job\s+guarantee)\b|\bno\s+interview\s*(?:needed|required|process|,|\.|$)/i.test(s)) return SCAM_MSG;
+  return '';
+}
+// --- end scam screen ---
 const ALLOWED = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
 
 const load = () => JSON.parse(localStorage.getItem(KEY) || '{"users":{},"jobs":[],"apps":[],"talent":[],"invites":[],"session":null}');
@@ -99,7 +112,7 @@ export const store = {
     const db = load(); const u = me(db);
     if (!title.trim() || !location.trim()) throw new Error('Title and location are required.');
     if (description.length > LIMITS.descMax) throw new Error(`Description is limited to ${LIMITS.descMax} characters.`);
-    const bad = screenText(`${title} ${location} ${description}`); if (bad) throw new Error(bad);
+    const bad = screenPost(`${title} ${location} ${description}`); if (bad) throw new Error(bad);
     if (db.jobs.filter(j => j.owner === u.email && Date.now() - j.created < DAY).length >= RULES.postsPerDay) throw new Error(`Daily limit reached: ${RULES.postsPerDay} job posts per 24 hours.`);
     checkFile(file, false);
     const jd = file ? await toDataUrl(file) : null;
@@ -125,7 +138,7 @@ export const store = {
     if (!String(headline).trim() || !String(location).trim()) throw new Error('Role wanted and location are required.');
     if (!sk.length) throw new Error('Add at least one skill.');
     if (about.length > LIMITS.descMax) throw new Error(`About you is limited to ${LIMITS.descMax} characters.`);
-    const bad = screenText(`${headline} ${location} ${about} ${sk.join(' ')}`); if (bad) throw new Error(bad);
+    const bad = screenPost(`${headline} ${location} ${about} ${sk.join(' ')}`); if (bad) throw new Error(bad);
     if (db.talent.filter(t => t.owner === u.email && Date.now() - t.created < DAY).length >= RULES.talentPerDay) throw new Error(`Daily limit reached: ${RULES.talentPerDay} posts per 24 hours.`);
     spend(u);
     const t = { id: id(), owner: u.email, ownerName: u.name, headline: headline.trim(), location: location.trim(), skills: sk, about: about.trim(), currency, expected: Number(expected) || 0,

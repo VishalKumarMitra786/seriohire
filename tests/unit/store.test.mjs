@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // Minimal localStorage stub so the demo store runs in Node.
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
-const { store, screenText, RULES } = await import('../../public/js/store.js');
+const { store, screenText, screenPost, RULES } = await import('../../public/js/store.js');
 const J = (o = {}) => ({ title: 'Dev', location: 'Pune', currency: 'INR', current: 1, expected: 2, description: 'APIs with ASP.NET Core', ...o });
 
 test('R6 screenText blocks links, domains, emails and phones but allows ASP.NET', () => {
@@ -64,10 +64,27 @@ test('R18 demo Google and phone sign-in give a member with welcome credits; wron
   store.signOut();
 });
 
-test('R19 scam wording is blocked; ordinary job text is not', () => {
-  for (const bad of ['Pay a registration fee of 500 to start', 'refundable security deposit needed', 'pay Rs 1000 to apply', 'Pay ₹500 first', 'Message us on WhatsApp', 'join our telegram group',
-    'Earn Rs 5000 per day from home', 'earn $200/day', '100% placement guaranteed', 'guaranteed job after training', 'No interview, start today', 'buy gift cards for the company', 'send us money for the kit', 'crypto trading team'])
-    assert.ok(screenText(bad), bad);
-  for (const ok of ['We pay market salary, paid monthly', 'ASP.NET and Angular developer, 3 years, Pune', 'Application development with Azure', 'Training provided on the job, salary 6 LPA', 'Signal processing engineer', 'Pay band L5, hybrid role', 'Interview in two rounds'])
-    assert.equal(screenText(ok), '', ok);
+const ZW = String.fromCharCode(0x200b), SHY = String.fromCharCode(0xad);
+const fullwidth = (t) => [...t].map((c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)).join('');
+test('R19 scam wording is blocked in posts, including simple evasions', () => {
+  for (const bad of ['Pay a registration fee of 500 to start', 'refundable security deposit needed', 'pay Rs 1000 to apply', 'Pay 500 to apply', 'fee of Rs 500 required', 'deposit required',
+    'Message us on WhatsApp', 'join our telegram group', 'contact us on Signal', 'Earn Rs 5000 per day from home', 'earn $200/day', 'earn Rs 5000 daily',
+    '100% placement guaranteed', 'guaranteed job after training', 'No interview, start today', 'buy gift cards for the company', 'send us money for the kit',
+    'registration-fee 500', 'regis' + ZW + 'tration fee', 'registration' + SHY + ' fee', 'Message us on Whats App', 'Message ' + fullwidth('whatsapp'), 'No experience needed, registration fee Rs 500'])
+    assert.ok(screenPost(bad), bad);
+  assert.ok(screenPost('chat on wa.me/9198'), 'wa.me is a link'); assert.ok(screenPost('t.me/jobs'), 't.me is a link');
+});
+test('R19 honest job text is not blocked (salary, negations, tech words)', () => {
+  for (const ok of ['We pay market salary, paid monthly', 'We pay Rs 50000 per month', 'Pay $100 per hour', 'ASP.NET and Angular developer, 3 years, Pune', 'Application development with Azure',
+    'Training provided on the job, salary 6 LPA', 'Signal processing engineer', 'Pay band L5, hybrid role', 'Interview in two rounds', 'Signal app developer', 'Build Telegram bots',
+    'Telegram operator', 'gift card platform developer', 'crypto trading platforms', 'money transfer platform', 'application fee waived', 'training fee reimbursed', 'laptop fee not charged',
+    'We never ask you to pay a registration fee', 'no interview fatigue', 'Guaranteed job security', 'Earn 500 per hour as consultant', 'earn your degree', 'earn 20 LPA', 'Signal Corps veteran'])
+    assert.equal(screenPost(ok), '', ok);
+});
+test('R19 the scam screen applies to posts only: names and notes use the plain screen', () => {
+  assert.equal(screenText('I built WhatsApp Business integrations'), ''); assert.equal(screenText('Telegram Ravi'), '');
+});
+test('R19 screening very long input is fast (no regex blow-up)', () => {
+  const t0 = Date.now(); screenText('a'.repeat(300000)); screenPost('pay '.repeat(80000)); screenPost('1,'.repeat(100000) + ' earn');
+  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
 });
