@@ -221,3 +221,4 @@ select.vc{width:auto;min-height:44px}
 .stats [hidden]{display:none}
 .stats[data-state="load"]{visibility:hidden}
 .stats[data-state="off"]{display:none}
+@media(max-width:22rem){.stats{min-height:3.65rem}}
