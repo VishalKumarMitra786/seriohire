@@ -1,0 +1,31 @@
+// Pure markup helpers for the home page (R20). No data access: the caller passes the session and the job list it already loaded.
+export const firstName = (name = '') => String(name || '').trim().split(/\s+/)[0] || '';
+export const creditWord = n => `credit${n === 1 ? '' : 's'}`;
+export const greeting = name => { const f = firstName(name); return f ? `Hi, ${f}` : 'Welcome back'; };
+
+// The signed-in start panel: greeting, balance, three actions, three quick links, and a note at zero credits.
+export function welcomeHtml(u, esc) {
+  const n = Number(u.credits) || 0; const zero = !(n > 0);
+  const btn = (href, text, primary) => `<a class="btn${primary ? '' : ' secondary'}" href="${href}">${text}</a>`;
+  return `
+      <section class="welcome" aria-labelledby="h">
+        <div>
+          <h1 id="h" tabindex="-1" aria-describedby="bal">${esc(greeting(u.name))}</h1>
+          <div class="card balance"><p class="muted">Your credits</p>
+            <p class="big" id="bal"><strong class="credit">${n}</strong><span class="sr-only"> ${creditWord(n)}</span></p>
+            <p class="muted">1 credit = 1 post or application.</p>
+            ${btn('#/wallet', 'Buy credits', zero)}</div>
+        </div>
+        <div>
+          <h2>What do you want to do?</h2>
+          <div class="stack">${btn('#/post', 'Post job', !zero)}${btn('#/looking', 'Post skills')}${btn('#/talent', 'Find people')}</div>
+          <nav class="quick" aria-label="Your pages"><ul><li><a href="#/myjobs">My jobs</a></li><li><a href="#/my">My applications</a></li><li><a href="#/wallet">Credits</a></li></ul></nav>
+        </div>
+      </section>${zero ? '\n      <div class="facts" role="status"><p>You have 0 credits. Buy 1 to post or apply.</p></div>' : ''}`;
+}
+
+// What to show when the list is empty.
+export function emptyJobsHtml({ filtered, signedIn }) {
+  if (filtered) return '<p>No jobs match. Try a shorter keyword or clear the location. <a href="#/">Clear search</a></p>';
+  return signedIn ? '<p>No jobs yet. Check back soon, or <a href="#/looking">post your skills</a>.</p>' : '<p>No jobs yet. Check back soon.</p>';
+}

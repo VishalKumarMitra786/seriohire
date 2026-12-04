@@ -19,7 +19,7 @@ test.beforeEach(async ({ context }) => { await demoOnly(context); });
 
 test('R1-R3 R5: poster posts, applicant applies, status flows back; accessible', async ({ page }) => {
   await page.goto('/'); await a11y(page, 'home');
-  await signIn(page, 'boss@x.com', 'poster'); await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.');
+  await signIn(page, 'boss@x.com', 'poster'); await expect(page.locator('h1')).toHaveText('Hi, boss@x.com');
   await page.click('nav >> text=Credits'); await a11y(page, 'wallet');
   await expect(page.locator('[data-pack]').first()).toContainText('₹10');           // R5 India shows INR, Rs 10 pack
   await page.click('text=Pay ₹45');

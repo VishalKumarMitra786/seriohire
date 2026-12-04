@@ -1,6 +1,7 @@
 import { store, STATUSES, LIMITS, RULES } from './data.js';
 import { packsFor, money } from './pricing.js';
 import { LEGAL, UPDATED } from './legal.js';
+import { welcomeHtml, emptyJobsHtml } from './home.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert } from './currency.js';
 
 const $main = document.getElementById('main');
@@ -34,7 +35,7 @@ const HERO_ART = `<svg class="hero-art" viewBox="0 0 360 300" aria-hidden="true"
 </svg>`;
 
 function say(msg) { $live.textContent = ''; setTimeout(() => ($live.textContent = msg), 30); }
-function fail(el, e) { el.textContent = e.message === 'NO_CREDITS' ? '' : e.message; if (e.message === 'NO_CREDITS') el.innerHTML = 'You are out of credits. <a href="#/wallet">Add credits</a> to continue.'; }
+function fail(el, e) { el.textContent = e.message === 'NO_CREDITS' ? '' : e.message; if (e.message === 'NO_CREDITS') el.innerHTML = 'You are out of credits. <a href="#/wallet">Buy credits</a> to continue.'; }
 function openFile(url, name) {
   if (url.startsWith('data:')) { const a = document.createElement('a'); a.href = url; a.download = name || 'file'; document.body.append(a); a.click(); a.remove(); }
   else window.open(url, '_blank', 'noopener');
@@ -45,10 +46,10 @@ function renderNav() {
   const u = store.session(); const route = location.hash || '#/';
   const link = (href, text) => `<li><a href="${href}" ${route.split('?')[0] === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
   $nav.innerHTML = link('#/', 'Jobs') +
-    (u ? link('#/talent', 'Find people') + link('#/post', 'Post job') + link('#/looking', 'Post skills') + link('#/myjobs', 'My jobs') + link('#/my', 'Applications') +
+    (u ? link('#/talent', 'Find people') + link('#/post', 'Post job') + link('#/looking', 'Post skills') + link('#/myjobs', 'My jobs') + link('#/my', 'My applications') +
       link('#/wallet', `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`) +
       `<li><button id="out" type="button" title="${esc(u.name)}"><span class="avatar" aria-hidden="true">${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>Sign out</button></li>`
-      : link('#/signin', 'Sign in / Sign up'));
+      : link('#/signin', 'Sign in'));
   $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" style="width:auto;min-height:44px">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
   document.getElementById('vc').addEventListener('change', e => { setViewerCurrency(e.target.value); render(false); });
   document.getElementById('out')?.addEventListener('click', async () => { await store.signOut(); location.hash = '#/'; render(); });
@@ -59,8 +60,8 @@ const views = {
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
     const jobs = await store.listJobs({ q: q.get('q') || '', location: q.get('loc') || '' });
     const u = store.session(); const filtered = !!(q.get('q') || q.get('loc'));
-        const actions = !u ? `<a class="btn" href="#/signin">Sign up</a><a class="btn secondary" href="#/" id="to-jobs">Browse jobs</a>` : `<a class="btn" href="#/post">Post job</a><a class="btn secondary" href="#/looking">Post skills</a>`;
-    const heroHtml = filtered ? '<h1 id="h">Open jobs</h1>' : `
+    const actions = `<a class="btn" href="#/signin">Sign up</a><a class="btn secondary" href="#open-jobs" id="to-jobs">Browse jobs</a>`;
+    const visitorTop = `
       <section class="hero" aria-labelledby="h">
         <div>
           <h1 id="h">Hire or get hired. <mark>Seriously.</mark></h1>
@@ -71,27 +72,31 @@ const views = {
         ${HERO_ART}
       </section>
       <section class="band" aria-labelledby="how"><h2 id="how">How it works</h2>
-        <ol class="steps"><li><strong>Pick your side</strong></li><li><strong>Post a job or your skills</strong></li><li><strong>Connect and track</strong></li></ol></section>
+        <ol class="steps"><li><strong>Sign up</strong></li><li><strong>Post a job or your skills</strong></li><li><strong>Get replies</strong></li></ol></section>
       <section class="band soft" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
-        <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>
-      <h2 id="open-jobs" tabindex="-1">Open jobs</h2>`;
-    return { title: filtered ? 'Open jobs' : 'Hire or get hired. Seriously.', html: `
-      ${heroHtml}
+        <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>`;
+    const top = filtered ? '<h1 id="h">Open jobs</h1>' : u ? welcomeHtml(u, esc) : visitorTop;
+    const listHead = filtered ? '<h2 class="sr-only" id="open-jobs">Results</h2>' : '<h2 id="open-jobs" tabindex="-1">Open jobs</h2>';
+    return { title: filtered ? 'Open jobs' : u ? 'Home' : 'Hire or get hired. Seriously.', html: `
+      ${top}
+      <section aria-labelledby="open-jobs">
+      ${listHead}
       <form class="card row" role="search" aria-label="Filter jobs" id="filter">
         <div class="grow"><label for="q">Keyword</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
         <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
-        <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
+        <button class="btn" id="go" type="submit">Search</button>
       </form>
-      <p class="muted" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
-      <div class="cards">${jobs.map(j => `<article class="card item"><h2 class="ct">${esc(j.title)}</h2>
+      <p class="muted" id="count" tabindex="-1" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
+      <div class="cards">${jobs.map(j => `<article class="card item"><h3 class="ct">${esc(j.title)}</h3>
         <dl class="info">${fact('pin', 'Location', esc(j.location))}${fact('coin', 'Expected package', esc(pkg(j)))}${fact('calendar', 'Posted', when(j.created))}</dl>
         <p>${esc(j.description)}</p>
         <div class="actions">${fileLink(j.jd, 'Download job description')}${u ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}
         ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a>`
-          : `<a href="#/signin">Sign in to apply</a>`}</div></article>`).join('') || '<p>No jobs match yet.</p>'}</div>`,
+          : `<a href="#/signin" aria-label="Sign in to apply for ${esc(j.title)}">Sign in</a>`}</div></article>`).join('') || emptyJobsHtml({ filtered, signedIn: !!u })}</div>
+      </section>`,
       after() { document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
         $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
-        document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; }); } };
+        document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); focusCount = true; const h = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; if (location.hash === h) render(); else location.hash = h; }); } };
   },
 
   '/looking': async () => {
@@ -132,7 +137,7 @@ const views = {
       <form class="card row" role="search" aria-label="Filter people" id="filter">
         <div class="grow"><label for="q">Skill or role</label><input id="q" name="q" value="${esc(q.get('q') || '')}"></div>
         <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
-        <div><label class="sr-only" for="go">Search</label><button class="btn" id="go" type="submit" style="margin-top:1.9rem">Search</button></div>
+        <button class="btn" id="go" type="submit">Search</button>
       </form>
       <p class="muted" aria-live="polite">${people.length} ${people.length === 1 ? 'person' : 'people'} found</p>
       <div class="cards">${people.map(t => `<article class="card item"><h2 class="ct">${esc(t.headline)} ${t.laidOff ? '<span class="badge">Recently lost job</span>' : ''}</h2>
@@ -312,7 +317,7 @@ function showError() {
   document.getElementById('retry').addEventListener('click', () => render());
   const h = document.getElementById('h'); h.tabIndex = -1; h.focus();
 }
-let renderToken = 0, linkMsg = '', walletPay = '';
+let renderToken = 0, linkMsg = '', walletPay = '', focusCount = false;
 async function render(moveFocus = true) {
   const token = ++renderToken;
   const raw = (location.hash || '#/').slice(1); const path = raw.split('?')[0];
@@ -325,7 +330,8 @@ async function render(moveFocus = true) {
   $main.classList.remove('enter'); void $main.offsetWidth; $main.classList.add('enter');
   $main.innerHTML = v.html; document.title = `${v.title} · SerioHire`;
   renderNav(); v.after?.();
-  if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
+  const cnt = focusCount && document.getElementById('count'); focusCount = false;
+  if (cnt && moveFocus) { cnt.focus(); window.scrollTo(0, 0); } else if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
 }
 addEventListener('hashchange', () => render());
 try { await store.init(); } catch (e) { console.error(e); } // a bad or expired sign-in link must not stop the app

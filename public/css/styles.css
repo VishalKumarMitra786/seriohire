@@ -170,3 +170,21 @@ nav .avatar{display:inline-grid;place-items:center;width:1.9rem;height:1.9rem;ma
 .signin #codebox{margin-top:.6rem}
 .signin .or{display:flex;align-items:center;gap:.75rem;margin:1rem 0;color:var(--muted)}
 .signin .or::before,.signin .or::after{content:"";flex:1;border-top:1px solid var(--rule)}
+
+/* R20 signed-in home */
+.welcome{display:grid;gap:1.5rem;margin:1rem 0 0}
+@media(min-width:48rem){.welcome{grid-template-columns:1fr 1.4fr;align-items:start}}
+.welcome h1{font-size:clamp(1.9rem,5vw,2.5rem);margin-bottom:.25rem;overflow-wrap:anywhere}
+.welcome h2{margin-top:0}
+.balance{margin:0}
+.balance .big{font-family:var(--serif);font-size:2.5rem;font-weight:800;line-height:1.1;margin:.1rem 0}
+.stack{display:flex;flex-direction:column;gap:.75rem}
+@media(min-width:48rem){.stack{flex-direction:row;flex-wrap:wrap}}
+.quick ul{display:flex;flex-wrap:wrap;gap:.2rem 1rem;list-style:none;margin:.75rem 0 0;padding:0}
+.quick a{display:inline-flex;align-items:center;min-height:44px}
+/* Filter forms: submit button sits on the bottom edge of the fields at any zoom; no inline margin hacks. */
+#filter{align-items:flex-end}
+@media(max-width:39.99rem){#filter .btn{width:100%}}
+/* Hero art is decorative: on phones it only pushes the job list down. */
+@media(max-width:47.99rem){.hero-art{display:none}}
+/* A lone card fills the row. */
