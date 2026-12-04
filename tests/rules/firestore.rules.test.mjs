@@ -86,8 +86,8 @@ test('L1 display names must be a non-empty string of at most 60 characters', asy
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { name: 'x'.repeat(61) }));
 });
 
-test('R4 orders, payments, ledger, searchUsage and queryCache are server-only', async () => {
-  for (const path of ['orders/o1', 'payments/p1', 'ledger/l1', 'searchUsage/u_d', 'queryCache/k']) {
+test('R4 orders, payments, ledger, searchUsage, queryCache and the welcome registries are server-only', async () => {
+  for (const path of ['orders/o1', 'payments/p1', 'ledger/l1', 'searchUsage/u_d', 'queryCache/k', 'welcomeClaims/c1', 'welcomeDaily/2026-01-01']) {
     await assertFails(getDoc(doc(as('alice'), path))); await assertFails(setDoc(doc(as('alice'), path), { a: 1 }));
   }
 });

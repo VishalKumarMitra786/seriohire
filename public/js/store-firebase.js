@@ -36,16 +36,18 @@ export function createStore(cfg) {
     const path = `${folder}/${uid()}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
     await uploadBytes(ref(storage, path), file, { contentType: file.type }); return path;
   };
-  const needCredit = () => { if (cur.credits < 1) throw new Error('NO_CREDITS'); }; // server re-checks; this avoids orphan uploads
+  // Server re-checks; this avoids orphan uploads. An owner posts free, so with no credits ask the server before refusing.
+  const needCredit = async () => { if (cur.credits >= 1) return; let owner = false; try { owner = (await call('ownerCheck', {})).owner === true; } catch { /* treat as not owner */ } if (!owner) throw new Error('NO_CREDITS'); };
 
   // Create the profile on first sign-in (any method), then give the welcome credits once (server-side).
   async function ensureUser(u, name) {
-    const r = doc(db, 'users', u.uid);
-    if (!(await getDoc(r)).exists()) {
+    const r = doc(db, 'users', u.uid); const snap = await getDoc(r);
+    if (!snap.exists()) {
       const nm = (name || '').trim() || u.displayName || (u.email ? u.email.split('@')[0] : 'Member');
       await setDoc(r, { name: nm.slice(0, 60), role: 'member', credits: 0, currency: 'INR' });
-      try { await call('claimWelcomeCredits', {}); } catch { /* retried next sign-in; never block sign-in */ }
     }
+    // The server is idempotent, so ask on every sign-in until it has been done (a failed first try is retried here).
+    if (!snap.exists() || snap.data().welcomed !== true) { try { await call('claimWelcomeCredits', {}); } catch { /* never block sign-in */ } }
   }
   const authMsg = (e) => ({
     'auth/popup-closed-by-user': 'Sign-in was cancelled.', 'auth/cancelled-popup-request': 'Sign-in was cancelled.',
@@ -99,7 +101,7 @@ export function createStore(cfg) {
     async phoneStart(number) {
       const n = String(number || '').replace(/[\s()-]/g, '');
       const e164 = /^\d{10}$/.test(n) ? `+91${n}` : n;
-      if (!/^\+\d{8,15}$/.test(e164)) throw new Error('Enter a valid phone number.');
+      if (!/^\+91[6-9]\d{9}$/.test(e164)) throw new Error('Enter a 10-digit Indian mobile number. Other countries: use Google or email.'); // India only: SMS to other regions costs more and attracts fraud
       try {
         if (recaptcha) { try { recaptcha.clear(); } catch { /* already gone */ } }
         recaptcha = new RecaptchaVerifier(auth, 'recaptcha-box', { size: 'invisible' });
@@ -146,7 +148,7 @@ export function createStore(cfg) {
     },
     async getJob(id) { try { const d = await getDoc(doc(db, 'jobs', id)); return d.exists() ? jobOf(d) : undefined; } catch { return undefined; } }, // hidden/closed jobs are not readable: treat as not found
     async createJob(data, file) {
-      uid(); needCredit(); checkFile(file, false);
+      uid(); await needCredit(); checkFile(file, false);
       const jdPath = file ? await upload('jd', file) : null;
       const r = await call('createJob', { ...data, jdPath }); await loadProfile(); return r;
     },
@@ -156,7 +158,7 @@ export function createStore(cfg) {
     async reportJob(jobId) { await call('reportJob', { jobId }); },
 
     // Seeker posts ("I am looking for work") and poster invitations.
-    async createTalent(data) { uid(); needCredit(); const r = await call('createTalent', data); await loadProfile(); return r; },
+    async createTalent(data) { uid(); await needCredit(); const r = await call('createTalent', data); await loadProfile(); return r; },
     async listTalent(f = {}) { const r = await call('listTalent', { q: f.q || '', location: f.location || '' }); return r.talent; },
     async myTalent() { const s = await getDocs(query(collection(db, 'talent'), where('owner', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
     async closeTalent(id) { await updateDoc(doc(db, 'talent', id), { open: false }); },
@@ -164,7 +166,7 @@ export function createStore(cfg) {
     async myInvites() { const s = await getDocs(query(collection(db, 'invites'), where('talentOwner', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
 
     async apply(jobId, file, note = '') {
-      uid(); needCredit(); checkFile(file, true);
+      uid(); await needCredit(); checkFile(file, true);
       const resumePath = await upload('resumes', file);
       await call('applyToJob', { jobId, resumePath, note }); await loadProfile(); return { ok: true };
     },

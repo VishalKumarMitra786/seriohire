@@ -62,7 +62,7 @@ export const store = {
   },
   phoneStart(number) {
     const n = String(number || '').replace(/[\s()-]/g, ''); const e164 = /^\d{10}$/.test(n) ? `+91${n}` : n;
-    if (!/^\+\d{8,15}$/.test(e164)) throw new Error('Enter a valid phone number.');
+    if (!/^\+91[6-9]\d{9}$/.test(e164)) throw new Error('Enter a 10-digit Indian mobile number. Other countries: use Google or email.');
     this._phone = e164; return { phone: e164 };
   },
   phoneVerify({ code, name }) {

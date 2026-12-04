@@ -125,13 +125,36 @@ test('R2 applyToJob: no credits, expired job, duplicate, success', env(async (e)
   assert.equal(e.state.data.get('users/s').credits, 2); // duplicate costs nothing
 }));
 
+const tok = (email, extra = {}) => ({ email, email_verified: true, ...extra });
+const claim = (e, uid, token) => e.fns.claimWelcomeCredits({ auth: { uid, token }, data: {} });
 test('R16 welcome credits: 2 once, with one ledger row; a repeat call adds nothing', env(async (e) => {
   e.state.data.set('users/w', { role: 'member', credits: 0, name: 'W' });
-  const r1 = await call(e, 'claimWelcomeCredits', 'w', {}); assert.deepEqual(r1, { granted: true, credits: 2 });
+  const r1 = await claim(e, 'w', tok('w@x.com')); assert.deepEqual(r1, { granted: true, credits: 2 });
   assert.equal(e.state.data.get('users/w').credits, 2);
-  const r2 = await call(e, 'claimWelcomeCredits', 'w', {}); assert.equal(r2.granted, false);
+  const r2 = await claim(e, 'w', tok('w@x.com')); assert.equal(r2.granted, false);
   assert.equal(e.state.data.get('users/w').credits, 2); assert.equal(ledgerRows(e).length, 1);
   await assert.rejects(() => call(e, 'claimWelcomeCredits', null, {}), code('unauthenticated'));
+}));
+test('R16 one gift per PERSON: aliases, dotted Gmail, a new uid after deletion, and the same phone get nothing more', env(async (e) => {
+  for (const u of ['a', 'b', 'c', 'd', 'f']) e.state.data.set(`users/${u}`, { role: 'member', credits: 0, name: u });
+  assert.equal((await claim(e, 'a', tok('Jo.Hn@gmail.com'))).granted, true);
+  assert.equal((await claim(e, 'b', tok('john+x@googlemail.com'))).granted, false, 'alias of the same Gmail');
+  assert.equal(e.state.data.get('users/b').credits, 0);
+  assert.equal((await claim(e, 'b', tok('john+x@googlemail.com'))).granted, false);
+  assert.equal((await claim(e, 'c', { phone_number: '+919876543210' })).granted, true);
+  assert.equal((await claim(e, 'd', { phone_number: '+91 98765 43210' })).granted, false, 'same phone, new account');
+  assert.equal((await claim(e, 'f', tok('other@x.com', { phone_number: '+919876543210' }))).granted, false, 'one used identity blocks the gift');
+}));
+test('R16 an unverified or missing identity cannot claim', env(async (e) => {
+  e.state.data.set('users/u', { role: 'member', credits: 0, name: 'U' });
+  await assert.rejects(() => claim(e, 'u', { email: 'u@x.com', email_verified: false }), code('failed-precondition'));
+  await assert.rejects(() => claim(e, 'u', {}), code('failed-precondition'));
+  assert.equal(e.state.data.get('users/u').credits, 0);
+}));
+test('R16 daily circuit breaker stops grants once the day cap is reached', env(async (e) => {
+  e.state.data.set(`welcomeDaily/${new Date().toISOString().slice(0, 10)}`, { n: 200 });
+  e.state.data.set('users/u', { role: 'member', credits: 0, name: 'U' });
+  assert.equal((await claim(e, 'u', tok('u@x.com'))).granted, false); assert.equal(e.state.data.get('users/u').credits, 0);
 }));
 
 const asOwner = (e, uid, data, name) => e.fns[name]({ auth: { uid, token: { email: 'boss@x.com', email_verified: true } }, data });
@@ -147,4 +170,11 @@ test('R17 owner posts cost nothing, are marked, and get a higher daily cap; othe
   await assert.rejects(() => e.fns.createJob({ auth: { uid: 'n', token: { email: 'n@x.com', email_verified: true } }, data: JOB }), code('failed-precondition'));
   // an unverified token with the owner address gets no free post
   await assert.rejects(() => e.fns.createJob({ auth: { uid: 'n', token: { email: 'boss@x.com', email_verified: false } }, data: JOB }), code('failed-precondition'));
+}));
+
+test('R17 ownerCheck tells the browser if it is an owner (verified email on the list only)', env(async (e) => {
+  e.state.secrets.OWNER_EMAILS = 'boss@x.com';
+  assert.deepEqual(await e.fns.ownerCheck({ auth: { uid: 'o', token: { email: 'Boss@x.com', email_verified: true } } }), { owner: true });
+  assert.deepEqual(await e.fns.ownerCheck({ auth: { uid: 'o', token: { email: 'boss@x.com', email_verified: false } } }), { owner: false });
+  await assert.rejects(() => e.fns.ownerCheck({ auth: null }), code('unauthenticated'));
 }));
