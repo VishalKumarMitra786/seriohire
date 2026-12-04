@@ -34,18 +34,18 @@ test('open and close with click, Enter and Space; label never changes; links pus
   expect(await mainTop()).toBeGreaterThan(closedTop + 200);
   for (const name of SIGNED_IN) await expect(page.locator('#site-nav').getByText(name, { exact: true })).toBeVisible();
   await expect(page.locator('#out')).toBeVisible(); await expect(page.locator('#out')).toContainText('Sign out');
-  await expect(page.locator('#site-nav select#vc')).toBeVisible();
+  await expect(page.locator('#site-nav select')).toHaveCount(0); // R24: no Display currency
   await menu(page).click(); expect(await expanded(page)).toBe('false');
   await menu(page).focus(); await page.keyboard.press('Enter'); expect(await expanded(page)).toBe('true');
   await page.keyboard.press('Enter'); expect(await expanded(page)).toBe('false');
   await page.keyboard.press('Space'); expect(await expanded(page)).toBe('true');
 });
 
-test('signed out menu holds Jobs, Sign in and currency', async ({ page }) => {
+test('signed out menu holds Jobs and Sign in only (R24: no currency)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 }); await page.goto('/#/'); await menu(page).click();
-  await expect(page.locator('#site-nav li')).toHaveCount(3);
+  await expect(page.locator('#site-nav li')).toHaveCount(2);
   await expect(page.locator('#site-nav a')).toHaveText(['Jobs', 'Sign in']);
-  await expect(page.locator('#site-nav select#vc')).toBeVisible();
+  await expect(page.locator('#site-nav select')).toHaveCount(0); await expect(page.getByText('Display currency')).toHaveCount(0);
 });
 
 test('Escape returns focus to Menu only when focus was inside; no-op when closed', async ({ page }) => {
@@ -73,10 +73,37 @@ test('choosing a link closes the panel and puts focus on Menu (also for the curr
   await expect(page.locator('h1')).toContainText('Seriously');
 });
 
-test('changing currency keeps the panel open and focus on the select', async ({ page }) => {
+const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true;' }));
+test('R5 under INTERNATIONAL_PAYMENTS=true: changing currency keeps the panel open and focus on the select', async ({ page, context }) => {
+  await intlOn(context);
   await page.setViewportSize({ width: 390, height: 800 }); await page.goto('/#/'); await menu(page).click();
   await page.selectOption('#vc', 'USD');
   expect(await expanded(page)).toBe('true'); await expect(page.locator('#vc')).toBeFocused(); await expect(page.locator('#vc')).toHaveValue('USD');
+});
+
+test('R24 no currency select or "Display currency" at 390px or desktop, signed in or out', async ({ page }) => {
+  for (const w of [390, 1280]) {
+    await page.setViewportSize({ width: w, height: 800 }); await page.goto('/#/');
+    if (w < 1248) await menu(page).click();
+    await expect(page.locator('select#vc, select.vc')).toHaveCount(0); await expect(page.getByText('Display currency')).toHaveCount(0);
+  }
+  await signIn(page);
+  for (const w of [390, 1280]) {
+    await page.setViewportSize({ width: w, height: 800 }); await page.goto('/#/');
+    if (w < 1248) await menu(page).click();
+    await expect(page.locator('select#vc, select.vc')).toHaveCount(0); await expect(page.getByText('Display currency')).toHaveCount(0);
+    await expect(page.locator('#site-nav li')).toHaveCount(8);
+  }
+});
+
+test('R24 keyboard order has no gap where the dropdown was (desktop, signed in)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 }); await signIn(page); await page.goto('/#/post');
+  await page.locator('#site-nav a').first().focus();
+  const seen = [];
+  for (let i = 0; i < 9; i++) { seen.push(await page.evaluate(() => document.activeElement.textContent.trim().replace(/\s+/g, ' '))); await page.keyboard.press('Tab'); }
+  const out = seen.findIndex(t => /Sign out/.test(t)); expect(out).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.activeElement.tagName), 'next stop after Sign out is page content, not a select').not.toBe('SELECT');
+  expect(seen.slice(0, out + 1).every(t => t.length > 0), 'no empty stop').toBe(true);
 });
 
 test('hashchange closes; resize up resets and back shows it closed', async ({ page }) => {
