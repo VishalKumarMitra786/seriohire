@@ -28,12 +28,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, status}' | jq -s . > changed.json
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, status, previous_filename}' | jq -s . > changed.json
           n=$(jq length changed.json)
           if [ "$n" -eq 0 ] || [ "$n" -ge 3000 ]; then echo "Unusable file list ($n files): failing closed." >&2; exit 1; fi
           mkdir reviews
           jq -r '.[] | select(.status == "added") | .filename' changed.json | grep -E '^docs/sdlc/reviews/[A-Za-z0-9._-]+-(qa|security)\.md$' | while read -r f; do
-            gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$f?ref=$HEAD_SHA" > "reviews/$(basename "$f")"
+            gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$f?ref=$HEAD_SHA" < /dev/null > "reviews/$(basename "$f")"
           done || true
       - run: node scripts/pr-gate.mjs
         env:

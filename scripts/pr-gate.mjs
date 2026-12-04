@@ -5,8 +5,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SENSITIVE = [/^firebase\//, /^firebase\.json$/, /^\.firebaserc$/, /^\.github\//, /^\.githooks\//, /^scripts\//, /^public\/js\//, /^package(-lock)?\.json$/, /^CLAUDE\.md$/, /^docs\/sdlc\/PROCESS\.md$/];
-export const CODE = [...SENSITIVE, /^public\//, /^tests\//, /^playwright\.config\./];
+// Default-deny: everything is code that needs a QA record, and sensitive (needs a security record too), EXCEPT the allow-lists below.
+// New top-level folders, root dotfiles, .claude/ and the process docs therefore land on the strict side automatically.
+export const DOCS = [/^docs\/(?!sdlc\/PROCESS\.md$)/, /^README\.md$/, /^LICENSE(\.md)?$/];                                   // no code, no security record
+export const PLAIN_CODE = [/^public\/(?!js\/)/, /^tests\//, /^playwright\.config\.[cm]?[jt]s$/];                              // QA record only
+export const isDoc = (f) => DOCS.some((r) => r.test(f));
+export const isCode = (f) => !isDoc(f);
+export const isSensitive = (f) => !isDoc(f) && !PLAIN_CODE.some((r) => r.test(f));
 const REVIEW = (kind) => new RegExp(`^docs/sdlc/reviews/[A-Za-z0-9._-]+-${kind}\\.md$`);
 const MIN_TICKED = 8; // the PR template has 8 boxes
 
@@ -18,7 +23,7 @@ export function recordPasses(text) {
   return lines.length === 1 && /^Verdict:[ \t]*PASS[ \t]*$/.test(lines[0]);
 }
 
-// files: [{ filename, status }] from the GitHub "list pull request files" API.
+// files: [{ filename, status, previous_filename? }] from the GitHub "list pull request files" API.
 export function evaluateGate({ body = '', files = [], read = () => '', ids = null }) {
   const problems = [];
   if (!files.length) return { ok: false, problems: ['No changed files were listed. The file list failed to load, so the gate refuses to pass.'] };
@@ -30,9 +35,10 @@ export function evaluateGate({ body = '', files = [], read = () => '', ids = nul
   const ticked = (text.match(/^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]/gm) || []).length;
   if (unticked) problems.push(`${unticked} checklist item(s) are not ticked. Tick them only when true.`);
   if (ticked < MIN_TICKED) problems.push(`Keep the PR template checklist: at least ${MIN_TICKED} ticked boxes are required (found ${ticked}).`);
-  const names = files.map((f) => f.filename);
-  const needsQa = names.some((f) => CODE.some((r) => r.test(f)));
-  const needsSec = names.some((f) => SENSITIVE.some((r) => r.test(f)));
+  // A rename counts under BOTH its old and new path, so moving a file out of a sensitive folder does not hide it.
+  const names = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
+  const needsQa = names.some(isCode);
+  const needsSec = names.some(isSensitive);
   const ok = (kind) => files.filter((f) => f.status === 'added' && REVIEW(kind).test(f.filename)).some((f) => recordPasses(read(f.filename)));
   if (needsQa && !ok('qa')) problems.push('Code changed: add a NEW docs/sdlc/reviews/<name>-qa.md from the qa-engineer with exactly one line "Verdict: PASS".');
   if (needsSec && !ok('security')) problems.push('Sensitive area changed (functions, rules, firebase.json, workflows, scripts, public/js, package files, process docs): add a NEW docs/sdlc/reviews/<name>-security.md from the security-reviewer with exactly one line "Verdict: PASS".');

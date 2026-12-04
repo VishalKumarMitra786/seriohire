@@ -35,6 +35,18 @@ test('gate: sensitive change needs a NEW security record too, and QA cannot stan
     assert.equal(evaluateGate({ body, files: [F(f), F('docs/sdlc/reviews/a-qa.md', 'added')], read: rec('PASS'), ids }).ok, false, f);
   }
 });
+test('gate: renaming a file OUT of a sensitive path still needs both records', () => {
+  const moved = [{ filename: 'docs/x.md', previous_filename: 'firebase/firestore.rules', status: 'renamed' }, F('docs/sdlc/reviews/a-qa.md', 'added')];
+  assert.equal(evaluateGate({ body, files: moved, read: rec('PASS'), ids }).ok, false);
+  assert.equal(evaluateGate({ body, files: [...moved, F('docs/sdlc/reviews/a-security.md', 'added')], read: rec('PASS'), ids }).ok, true);
+});
+test('gate: default-deny covers .claude, root dotfiles and new top-level folders', () => {
+  for (const f of ['.claude/agents/qa-engineer.md', '.npmrc', '.gitignore', 'newdir/thing.js', 'Dockerfile']) {
+    assert.equal(evaluateGate({ body, files: [F(f), F('docs/sdlc/reviews/a-qa.md', 'added')], read: rec('PASS'), ids }).ok, false, f);
+  }
+  for (const f of ['public/css/styles.css', 'tests/unit/a.test.mjs']) assert.equal(evaluateGate({ body, files: [F(f), F('docs/sdlc/reviews/a-qa.md', 'added')], read: rec('PASS'), ids }).ok, true, f);
+  assert.equal(evaluateGate({ body, files: [F('docs/sdlc/ROADMAP.md'), F('README.md')], ids }).ok, true);
+});
 test('gate: a verdict must be one clean PASS line', () => {
   assert.equal(recordPasses('Verdict: PASS'), true); assert.equal(recordPasses('x\r\nVerdict: PASS\r\n'), true);
   assert.equal(recordPasses('Verdict: BLOCK\nVerdict: PASS'), false); assert.equal(recordPasses('```\nVerdict: PASS\n```\nVerdict: BLOCK'), false);
