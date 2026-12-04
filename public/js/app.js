@@ -212,11 +212,12 @@ const views = {
         catch (x) { fail($('err'), x); } busy(b, false); });
       $('verify')?.addEventListener('click', async (ev) => { $('err').textContent = ''; busy(ev.currentTarget, true);
         try { await store.phoneVerify({ code: $('code').value, name: $('pname').value }); done(); } catch (x) { fail($('err'), x); busy($('verify'), false); } });
-      document.getElementById('f')?.addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = '';
+      document.getElementById('f')?.addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = ''; $('msg').textContent = '';
+        const sb = e.target.querySelector('button[type=submit]'); if (sb?.disabled) return; if (sb) sb.disabled = true;
         try { const r = await store.signIn({ email: $('email').value, name: $('name').value, role: 'member' });
-          if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Open it on this device to continue.`; return; }
+          if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Open it on this device to continue.`; if (sb) sb.disabled = false; return; }
           done(); }
-        catch (x) { fail(document.getElementById('err'), x); } }); } }; },
+        catch (x) { fail(document.getElementById('err'), x); if (sb) sb.disabled = false; } }); } }; },
 
   '/confirm': () => ({ title: 'Confirm your email', html: `
     <h1 id="h">Confirm your email</h1>
