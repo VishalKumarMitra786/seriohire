@@ -185,3 +185,10 @@ test('R17 ownerCheck tells the browser if it is an owner (verified email on the 
   assert.deepEqual(await e.fns.ownerCheck({ auth: { uid: 'o', token: { email: 'boss@x.com', email_verified: false } } }), { owner: false });
   await assert.rejects(() => e.fns.ownerCheck({ auth: null }), code('unauthenticated'));
 }));
+
+test('R19 createJob and createTalent refuse scam wording and charge nothing', env(async (e) => {
+  e.state.data.set('users/s', { role: 'member', credits: 3, name: 'S' });
+  await assert.rejects(() => call(e, 'createJob', 's', { ...JOB, description: 'Pay a registration fee to start' }), code('invalid-argument'));
+  await assert.rejects(() => call(e, 'createTalent', 's', { headline: 'Dev', location: 'Pune', skills: 'azure', about: 'Contact me on WhatsApp' }), code('invalid-argument'));
+  assert.equal(e.state.data.get('users/s').credits, 3);
+}));

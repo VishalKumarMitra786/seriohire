@@ -63,3 +63,11 @@ test('R18 demo Google and phone sign-in give a member with welcome credits; wron
   assert.equal(u.name, 'Ravi'); assert.equal(u.credits, 2); assert.equal(store.session().email, '+919876543210');
   store.signOut();
 });
+
+test('R19 scam wording is blocked; ordinary job text is not', () => {
+  for (const bad of ['Pay a registration fee of 500 to start', 'refundable security deposit needed', 'pay Rs 1000 to apply', 'Pay ₹500 first', 'Message us on WhatsApp', 'join our telegram group',
+    'Earn Rs 5000 per day from home', 'earn $200/day', '100% placement guaranteed', 'guaranteed job after training', 'No interview, start today', 'buy gift cards for the company', 'send us money for the kit', 'crypto trading team'])
+    assert.ok(screenText(bad), bad);
+  for (const ok of ['We pay market salary, paid monthly', 'ASP.NET and Angular developer, 3 years, Pune', 'Application development with Azure', 'Training provided on the job, salary 6 LPA', 'Signal processing engineer', 'Pay band L5, hybrid role', 'Interview in two rounds'])
+    assert.equal(screenText(ok), '', ok);
+});

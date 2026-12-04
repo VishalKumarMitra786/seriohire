@@ -25,10 +25,14 @@ const { packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = re
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
 // Same rules as public/js/store.js. Keep conversations on the platform: no links, emails or phone numbers.
+const SCAM_MSG = 'This looks like a fee, a get-rich promise or a request to move to a chat app. Real jobs on SerioHire never ask applicants to pay or to leave the site.';
 function screenText(t) {
   if (/https?:\/\/|www\.|\b[\w-]+\.(com|in|io|org|app|dev|xyz)\b/i.test(t)) return 'Links are not allowed. Describe the role in plain text or attach a JD file.';
   if (/[\w.+-]+@[\w-]+\.\w+/.test(t)) return 'Email addresses are not allowed.';
   if (/(\+?\d[\s-]?){10,}/.test(t)) return 'Phone numbers are not allowed.';
+  if (/\b(registration|security|training|joining|processing|application|kit|uniform|laptop|refundable)\s+(fee|fees|deposit|charges?|amount)\b|\bpay\s+(to\s+(apply|join|start)|(\u20b9|rs\.?|inr|usd|\$)\s*\d)|\b(send|transfer)\s+(us\s+)?money\b|\bgift\s*cards?\b|\b(crypto|bitcoin)\s+(invest|trading)/i.test(t)) return SCAM_MSG;
+  if (/\b(whatsapp|telegram)\b|\bsignal\s+(app|group|chat)\b/i.test(t)) return SCAM_MSG;
+  if (/\bearn\s+(up\s+to\s+)?(\u20b9|rs\.?|inr|usd|\$)?\s*\d[\d,]*\s*(\/|per|a)\s*(day|week|hour)\b|\b(guaranteed|100%)\s+(job|placement|income)\b|\bno\s+interview\b/i.test(t)) return SCAM_MSG;
   return '';
 }
 const countSince = async (col, field, uid) => (await db.collection(col).where(field, '==', uid).where('created', '>', Date.now() - DAY).count().get()).data().count;

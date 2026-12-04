@@ -6,10 +6,14 @@ export const LIMITS = { descMax: 280, fileMaxBytes: 700 * 1024 }; // demo cap; p
 export const RULES = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3, freeInvitedApps: 2, talentPerDay: 2, talentDays: 30, invitesPerDay: 20, skillsMax: 10 };
 const DAY = 864e5;
 // Keeps conversations and payments on the platform: no links, emails or phone numbers in free text.
+const SCAM_MSG = 'This looks like a fee, a get-rich promise or a request to move to a chat app. Real jobs on SerioHire never ask applicants to pay or to leave the site.';
 export function screenText(t) {
   if (/https?:\/\/|www\.|\b[\w-]+\.(com|in|io|org|app|dev|xyz)\b/i.test(t)) return 'Links are not allowed. Describe the role in plain text or attach a JD file.';
   if (/[\w.+-]+@[\w-]+\.\w+/.test(t)) return 'Email addresses are not allowed. Applicants contact you through SerioHire.';
   if (/(\+?\d[\s-]?){10,}/.test(t)) return 'Phone numbers are not allowed. Applicants contact you through SerioHire.';
+  if (/\b(registration|security|training|joining|processing|application|kit|uniform|laptop|refundable)\s+(fee|fees|deposit|charges?|amount)\b|\bpay\s+(to\s+(apply|join|start)|(\u20b9|rs\.?|inr|usd|\$)\s*\d)|\b(send|transfer)\s+(us\s+)?money\b|\bgift\s*cards?\b|\b(crypto|bitcoin)\s+(invest|trading)/i.test(t)) return SCAM_MSG;
+  if (/\b(whatsapp|telegram)\b|\bsignal\s+(app|group|chat)\b/i.test(t)) return SCAM_MSG;
+  if (/\bearn\s+(up\s+to\s+)?(\u20b9|rs\.?|inr|usd|\$)?\s*\d[\d,]*\s*(\/|per|a)\s*(day|week|hour)\b|\b(guaranteed|100%)\s+(job|placement|income)\b|\bno\s+interview\b/i.test(t)) return SCAM_MSG;
   return '';
 }
 const ALLOWED = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
