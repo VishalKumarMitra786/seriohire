@@ -8,7 +8,7 @@ import path from 'node:path';
 // Default-deny: everything is code that needs a QA record, and sensitive (needs a security record too), EXCEPT the allow-lists below.
 // New top-level folders, root dotfiles, .claude/ and the process docs therefore land on the strict side automatically.
 export const DOCS = [/^docs\/(?!sdlc\/PROCESS\.md$)/, /^README\.md$/, /^LICENSE(\.md)?$/];                                   // no code, no security record
-export const PLAIN_CODE = [/^public\/(?!js\/)/, /^tests\//, /^playwright\.config\.[cm]?[jt]s$/];                              // QA record only
+export const PLAIN_CODE = [/^public\/(?!js\/).*\.(css|html|png|jpe?g|svg|ico|webp|woff2?|txt|xml|webmanifest)$/, /^tests\/(unit|e2e)\//]; // inert files and ordinary tests: QA record only. Any other script under public/ (e.g. a service worker), tests/rules, tests/stubs and the Playwright config are sensitive.
 export const isDoc = (f) => DOCS.some((r) => r.test(f));
 export const isCode = (f) => !isDoc(f);
 export const isSensitive = (f) => !isDoc(f) && !PLAIN_CODE.some((r) => r.test(f));

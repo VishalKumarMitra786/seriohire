@@ -41,7 +41,7 @@ test('gate: renaming a file OUT of a sensitive path still needs both records', (
   assert.equal(evaluateGate({ body, files: [...moved, F('docs/sdlc/reviews/a-security.md', 'added')], read: rec('PASS'), ids }).ok, true);
 });
 test('gate: default-deny covers .claude, root dotfiles and new top-level folders', () => {
-  for (const f of ['.claude/agents/qa-engineer.md', '.npmrc', '.gitignore', 'newdir/thing.js', 'Dockerfile']) {
+  for (const f of ['.claude/agents/qa-engineer.md', '.npmrc', '.gitignore', 'newdir/thing.js', 'Dockerfile', 'public/sw.js', 'public/vendor/x.js', 'tests/rules/firestore.rules.test.mjs', 'tests/stubs/load-functions.cjs', 'playwright.config.js']) {
     assert.equal(evaluateGate({ body, files: [F(f), F('docs/sdlc/reviews/a-qa.md', 'added')], read: rec('PASS'), ids }).ok, false, f);
   }
   for (const f of ['public/css/styles.css', 'tests/unit/a.test.mjs']) assert.equal(evaluateGate({ body, files: [F(f), F('docs/sdlc/reviews/a-qa.md', 'added')], read: rec('PASS'), ids }).ok, true, f);

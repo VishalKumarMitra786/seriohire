@@ -8,5 +8,5 @@ Requirement ID(s): R__
 - [ ] No secrets; credits and payments only server-side
 - [ ] Cost impact noted (new reads, storage, paid APIs)
 - [ ] Docs updated
-- [ ] QA review record added: docs/sdlc/reviews/<name>-qa.md with `Verdict: PASS` (any code change)
-- [ ] Security review record added: docs/sdlc/reviews/<name>-security.md with `Verdict: PASS` (functions, rules, firebase.json, workflows, store-firebase, scripts)
+- [ ] QA review record added: docs/sdlc/reviews/<name>-qa.md with `Verdict: PASS` (any code change; tick only for a docs-only PR as: N/A, docs only)
+- [ ] Security review record added: docs/sdlc/reviews/<name>-security.md with `Verdict: PASS` (functions, rules, firebase.json, workflows, public/js, scripts, package files; for a docs-only PR tick as: N/A, docs only)
