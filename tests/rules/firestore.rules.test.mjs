@@ -2,7 +2,7 @@
 import test, { before, after, beforeEach } from 'node:test';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, increment, collection, query, where, orderBy } from 'firebase/firestore';
 
 let env;
 before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-seriohire', firestore: { rules: fs.readFileSync('firebase/firestore.rules', 'utf8') } }); });
@@ -48,16 +48,58 @@ test('R6 jobs: owner can only toggle open', async () => {
   await assertFails(updateDoc(doc(as('alice'), 'jobs/j1'), { open: false }));
 });
 
-test('R2 R3 applications: visible to applicant and job owner only; owner may change status only', async () => {
+test('R2 R3 R23 applications: visible to applicant and job owner only; nobody can write one from the browser', async () => {
   await seed((db) => setDoc(doc(db, 'applications/j1_alice'), app()));
   await assertSucceeds(getDoc(doc(as('alice'), 'applications/j1_alice')));
   await assertSucceeds(getDoc(doc(as('bob'), 'applications/j1_alice')));
   await assertFails(getDoc(doc(as('carol'), 'applications/j1_alice')));
   await assertFails(setDoc(doc(as('alice'), 'applications/j2_alice'), app({ jobId: 'j2' })));
   await assertFails(updateDoc(doc(as('alice'), 'applications/j1_alice'), { status: 'offered', updated: now }));
-  await assertSucceeds(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'interview', updated: now + 1 }));
-  await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'hired', updated: now + 2 }));
+  // R23: the job owner can no longer change the status directly (setApplicationStatus does it and counts offers once).
+  await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'interview', updated: now + 1 }));
+  await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'offered', updated: now + 1 }));
   await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { note: 'edited', updated: now + 3 }));
+  await assertFails(deleteDoc(doc(as('bob'), 'applications/j1_alice')));
+  await assertFails(deleteDoc(doc(as('alice'), 'applications/j1_alice')));
+  await assertSucceeds(getDoc(doc(as('bob'), 'applications/j1_alice')));
+  await assertSucceeds(getDoc(doc(as('alice'), 'applications/j1_alice')));
+});
+
+test('R23 the job owner can never write offerCounted or offeredAt (or anything else) on an application', async () => {
+  await seed((db) => setDoc(doc(db, 'applications/j1_alice'), app({ offerCounted: true, offeredAt: now })));
+  for (const patch of [{ offerCounted: false }, { offeredAt: 1 }, { offerCounted: true, offeredAt: 2 }, { status: 'offered', offerCounted: true }])
+    await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), patch));
+  await assertFails(updateDoc(doc(as('alice'), 'applications/j1_alice'), { offerCounted: false }));
+  await assertFails(setDoc(doc(as('bob'), 'applications/j9_alice'), app({ offerCounted: true })));
+});
+
+test('R23 stats/public is readable by anyone (one document), and nothing else in stats or statsMeta is', async () => {
+  await seed(async (db) => { await setDoc(doc(db, 'stats/public'), { jobsPosted: 3, offersMade: 1, updated: now }); await setDoc(doc(db, 'stats/other'), { jobsPosted: 1 }); await setDoc(doc(db, 'statsMeta/backfill'), { done: true }); });
+  await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'stats/public')));
+  await assertSucceeds(getDoc(doc(as('alice'), 'stats/public')));
+  await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'stats')));
+  await assertFails(getDocs(collection(as('alice'), 'stats')));
+  await assertFails(getDoc(doc(as('alice'), 'stats/other')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'stats/other')));
+  await assertFails(getDoc(doc(as('alice'), 'statsMeta/backfill')));
+  await assertFails(getDocs(collection(as('alice'), 'statsMeta')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'statsMeta/backfill')));
+});
+
+test('R23 no browser can create, change or delete the counters (anonymous, member, job owner)', async () => {
+  await seed(async (db) => { await setDoc(doc(db, 'stats/public'), { jobsPosted: 3, offersMade: 1, updated: now }); await setDoc(doc(db, 'jobs/j1'), job()); });
+  for (const ctx of [env.unauthenticatedContext().firestore(), as('alice'), as('bob')]) {
+    await assertFails(setDoc(doc(ctx, 'stats/public'), { jobsPosted: 999999, offersMade: 999999 }));
+    await assertFails(setDoc(doc(ctx, 'stats/public'), { jobsPosted: 999999 }, { merge: true }));
+    await assertFails(updateDoc(doc(ctx, 'stats/public'), { jobsPosted: 999999 }));
+    await assertFails(updateDoc(doc(ctx, 'stats/public'), { offersMade: increment(1) }));
+    await assertFails(deleteDoc(doc(ctx, 'stats/public')));
+    await assertFails(setDoc(doc(ctx, 'stats/other'), { jobsPosted: 1 }));
+    await assertFails(setDoc(doc(ctx, 'statsMeta/backfill'), { done: false }));
+    await assertFails(deleteDoc(doc(ctx, 'statsMeta/backfill')));
+  }
+  const s = await assertSucceeds(getDoc(doc(as('alice'), 'stats/public')));
+  if (s.data().jobsPosted !== 3 || s.data().offersMade !== 1) throw new Error('counters changed');
 });
 
 test('R4 payments collection is closed to every client', async () => {
@@ -116,7 +158,7 @@ test('S4 the job owner can never change refunded (or refundedAt) on an applicati
   await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'rejected', updated: now + 1, refunded: false }));
   await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { refundedAt: 1 }));
   await assertFails(updateDoc(doc(as('alice'), 'applications/j1_alice'), { refunded: false }));
-  await assertSucceeds(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'rejected', updated: now + 2 }));
+  await assertFails(updateDoc(doc(as('bob'), 'applications/j1_alice'), { status: 'rejected', updated: now + 2 })); // R23: status is Functions-only
 });
 
 test('S4 owners cannot set closedAt when closing a job', async () => {

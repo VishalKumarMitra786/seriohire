@@ -19,6 +19,9 @@ const ownerOf = (req) => { try { return owner.isOwner(req.auth && req.auth.token
 const search = require('./search');
 const life = require('./lifecycle');
 const tal = require('./talent');
+const stats = require('./stats');
+const statsRef = () => db.doc('stats/public');
+const statInc = (n) => admin.firestore.FieldValue.increment(n);
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { currencyAllowed, packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
@@ -79,6 +82,7 @@ exports.createJob = onCall({ secrets: [GEMINI_KEY, OWNER_EMAILS], maxInstances: 
     const u = await spendCredit(tx, uid, { owner: isOwner });
     tx.set(ref, { owner: uid, ownerName: safeName(u.name), ...(isOwner ? { ownerFree: true } : {}), title, location, currency: str(d.currency, 3), current: Number(d.current) || 0,
       expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now(), expires: Date.now() + LIMITS.jobDays * DAY, reporters: [] });
+    stats.countJob(tx, statsRef(), statInc); // R23: same transaction as the post, so both or neither
   });
   // Embed once at write time. Best effort: a failure never blocks or refunds a paid post; search falls back to keywords.
   try {
@@ -105,6 +109,45 @@ exports.applyToJob = onCall(async (req) => {
       resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
   });
   return { ok: true };
+});
+
+// R23: the only way an application status changes (the browser can no longer write it). Poster of the job only.
+exports.setApplicationStatus = onCall({ maxInstances: 10 }, async (req) => {
+  const uid = need(req); const d = req.data || {};
+  if (!stats.validAppId(d.applicationId)) throw new HttpsError('invalid-argument', 'Unknown application.');
+  if (!stats.validStatus(d.status)) throw new HttpsError('invalid-argument', 'Unknown status.');
+  const appRef = db.doc(`applications/${d.applicationId}`);
+  const fail = (code, msg) => new HttpsError(code, msg);
+  const r = await db.runTransaction((tx) => stats.changeStatus(tx, { appRef, statsRef: statsRef(), inc: statInc, fail }, { uid, status: d.status }));
+  return { ok: true, counted: r.counted };
+});
+
+// R23 owner-only, run once per environment after deploy (docs/sdlc/RUNBOOK.md). dryRun defaults to true and writes nothing.
+exports.backfillPublicStats = onCall({ secrets: [OWNER_EMAILS], maxInstances: 1, timeoutSeconds: 540 }, async (req) => {
+  need(req); if (!ownerOf(req)) throw new HttpsError('permission-denied', 'Owner only.');
+  const d = req.data || {}; const cutoff = d.cutoffMs; const dryRun = d.dryRun !== false;
+  if (!stats.validCutoff(cutoff)) throw new HttpsError('invalid-argument', 'cutoffMs must be a past time in milliseconds.');
+  const markerRef = db.doc('statsMeta/backfill');
+  const jobs = (await db.collection('jobs').where('created', '<', cutoff).count().get()).data().count;
+  const markerExists = (await markerRef.get()).exists;
+  let offers = 0, last = null;
+  for (;;) { // page through offered applications; the flag makes each one exactly-once
+    let q = db.collection('applications').where('status', '==', 'offered').orderBy('__name__').limit(stats.PAGE); if (last) q = q.startAfter(last);
+    const page = await q.get();
+    for (const doc of page.docs) {
+      if (doc.data().offerCounted === true) continue;
+      if (dryRun) { offers++; continue; }
+      if (await db.runTransaction((tx) => stats.backfillOffer(tx, { appRef: doc.ref, statsRef: statsRef(), inc: statInc }))) offers++;
+    }
+    if (page.docs.length < stats.PAGE) break; last = page.docs[page.docs.length - 1];
+  }
+  let jobsApplied = false;
+  if (!dryRun) {
+    jobsApplied = await db.runTransaction((tx) => stats.backfillJobs(tx, { markerRef, statsRef: statsRef(), inc: statInc }, { jobs, cutoff }));
+    await markerRef.set({ offers: admin.firestore.FieldValue.increment(offers) }, { merge: true });
+  }
+  console.log('backfillPublicStats', { dryRun, jobs, offers, markerExists, jobsApplied });
+  return { dryRun, jobs, offers, markerExists, jobsApplied };
 });
 
 // ---- Seeker posts: "I am looking for work" (costs 1 credit) and poster invites (free, capped). Contact stays on the platform. ----
