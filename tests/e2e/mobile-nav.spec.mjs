@@ -84,7 +84,7 @@ test('hashchange closes; resize up resets and back shows it closed', async ({ pa
   await page.evaluate(() => { location.hash = '#/terms'; }); await expect(page.locator('h1')).toBeVisible(); expect(await expanded(page)).toBe('false');
   await menu(page).click(); expect(await expanded(page)).toBe('true');
   await page.setViewportSize({ width: 1400, height: 800 });
-  await expect(menu(page)).toBeHidden(); await expect(page.locator('#site-nav')).toBeVisible(); expect(await expanded(page)).toBe('false');
+  await expect(menu(page)).toBeHidden(); await expect(page.locator('#site-nav')).toBeVisible(); await expect(menu(page)).toHaveAttribute('aria-expanded', 'false'); // matchMedia change fires async
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(menu(page)).toBeVisible(); await expect(page.locator('#site-nav')).toBeHidden();
 });
