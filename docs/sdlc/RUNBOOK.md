@@ -4,6 +4,16 @@
 - Cost alert fired: check Firestore reads and Hosting transfer first; check for abuse of search.
 - Budget alerts: ₹2,000 and ₹5,000 per month.
 
+## Public counters: deploy order and one-time backfill (R23)
+The strip shows `stats/public` (`jobsPosted`, `offersMade`). Deploy in this order, in each environment (staging first):
+1. Functions only: `firebase deploy --only functions` (adds `setApplicationStatus`, `backfillPublicStats`, and the counter increment in `createJob`). Write down the time this finished (the cutoff, in ms: `date +%s%3N`).
+2. Then rules and the web client TOGETHER: `firebase deploy --only firestore:rules,hosting`. Before this step the old client still writes statuses directly (those offers are picked up by the backfill); after it the browser cannot write applications. Do not deploy the rules without the new client or status changes stop working.
+3. Run the backfill ONCE, signed in as an owner (an email in `OWNER_EMAILS`, verified). In the live site's browser console after signing in, with the cutoff from step 1:
+   `const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js'); const f = httpsCallable(getFunctions(undefined, 'asia-south1'), 'backfillPublicStats'); (await f({ cutoffMs: <cutoff>, dryRun: true })).data`
+   Check the numbers (`jobs` = jobs created before the cutoff, `offers` = offered applications not yet counted), then run it again with `dryRun: false`. Running it twice is safe: the jobs step is guarded by the `statsMeta/backfill` marker and each offer by its `offerCounted` flag. Offers that were set away from Offered before the deploy cannot be recovered, so the starting Offers number is a lower bound.
+4. Reload the site: the strip shows the numbers (or the "We have just opened" line when both are 0).
+Counters never decrease. If the document is deleted by mistake: delete `statsMeta/backfill`, then run the backfill again with a new cutoff (offers return as a lower bound; jobs are recounted from the job documents). Rollback of the client or rules does not lose counts.
+
 ## Unmatched payments (paid but no credits)
 Webhook logs `UNMATCHED PAYMENT <id>` and writes `payments/{id}` with `status: 'unmatched'` and a reason. Check the payment in the Razorpay dashboard. If it is genuine, add credits in one Admin-SDK transaction: set `payments/{id}` (uid, credits, amount, currency, at; remove `status`), add a `ledger` row `{uid, delta, reason:'purchase', paymentId}` and increment `users/{uid}.credits`. If not, refund it in Razorpay (the refund webhook is a no-op for unmatched payments).
 
