@@ -13,7 +13,7 @@
 | R3 | Status tracking | When a poster sets Shortlisted/Interview/Offered/Rejected, then the applicant sees it on My applications | done (demo) |
 | R4 | Buy credits | Given I choose a pack in my currency, when Razorpay confirms payment, then credits are added exactly once even if the webhook retries | todo |
 | R5 | Local currency | Given my browser region is India, prices show INR; otherwise my region currency, with an override menu | done |
-| R6 | Serious-only controls | Daily caps, no links/emails/phones in text, 30-day expiry, report-to-hide at 3 reports | done (demo) |
+| R6 | Serious-only controls | Daily caps, no links/emails/phones in text (and scam wording, see R19), 30-day expiry, report-to-hide at 3 reports | done (demo) |
 | R7 | Verified sign-in | Email-link sign-in; paid actions require a verified email | todo |
 | R8 | Crawlable jobs | Each open job has a server-rendered URL with JobPosting data; closed or expired jobs return 410; sitemap lists open jobs | done (functions, untested live) |
 | R9 | Semantic search | Given a query by meaning, when searching, then relevant jobs rank above keyword-only matches; falls back to keyword search if the embedding service fails | built (needs GEMINI_API_KEY secret and staging check) |
@@ -42,3 +42,4 @@
 - R16 Welcome gift: every new member gets 2 free credits once. Granted only by the claimWelcomeCredits function (account flag plus one ledger row, so repeats add nothing); shown in history as "Welcome credits". Trade-off: more free use and some risk of many accounts; watch the daily caps and consider a limit if abused.
 - R17 Owner switch: emails in the OWNER_EMAILS Firebase secret (set via the secrets workflow, never in git) post jobs and skills for free, up to 50 job posts a day. Only a verified sign-in email matches. Owner posts are marked ownerFree and show as Free in history. Content screening still applies.
 - R18 Three ways to sign in, one account: Google (one tap), phone with a 6-digit SMS code (invisible reCAPTCHA), or an email link. First sign-in by any method creates the member and grants the welcome credits. Phone costs money per SMS: restrict the SMS region to India and set a low daily quota in the Firebase console.
+- R19 Scam screen: job and skills posts (not names or application notes) are rejected, with no charge, when they ask applicants to pay a fee or deposit, promise guaranteed income or no-interview jobs, or ask people to contact via WhatsApp/Telegram/Signal. Text is normalised first (hidden characters, fullwidth letters). Honest wording ("fee waived", "we never ask you to pay", salary amounts, "Telegram bots") passes. Input is length-capped and the email check is bounded. Same rule in the demo store and Cloud Functions (parity test).
