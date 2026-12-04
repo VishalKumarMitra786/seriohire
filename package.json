@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 4173 -d public",
-    "check": "node --check firebase/functions/index.js && node --check firebase/functions/seo.js && node --check firebase/functions/payments.js && node --check firebase/functions/search.js && node --check firebase/functions/lifecycle.js",
+    "check": "for f in firebase/functions/*.js; do node --check \"$f\" || exit 1; done",
     "test": "node --import ./tests/stubs/register.mjs --test tests/unit/*.test.mjs",
     "test:e2e": "playwright test",
     "test:rules": "firebase emulators:exec --only firestore --project demo-seriohire \"node --test tests/rules/*.test.mjs\"",

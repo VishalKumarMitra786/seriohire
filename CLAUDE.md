@@ -14,6 +14,7 @@ For a feature: product-owner writes acceptance criteria; architect confirms desi
 - No secrets in git. Use Firebase secrets; `.env`, service-account files and `public/js/config.local.js` are ignored. `npm run scan` (pre-commit hook and CI) fails on any key, token or forbidden file. Never paste real values into code, docs, tests or PR text.
 - Accessibility is a release gate (build to WCAG 2.2 AAA where practical): axe-core must report zero violations, including the AAA contrast rule, on every screen; everything keyboard-operable.
 - Cost guardrail: infrastructure plus AI cost per paid action stays under about ₹0.5. Any new paid service needs an ADR.
+- No merge without the gates in `docs/sdlc/PROCESS.md`: QA record, and for functions/rules/auth/payments a security record, each `Verdict: PASS`, plus green CI (`test`, `pr-gate`). Owner permission to merge never skips a review. Review records come from the qa-engineer and security-reviewer, never from the builder.
 - Small PRs from short-lived branches; CI must pass; never push straight to `main` (bootstrap commits excepted).
 
 ## Commands
