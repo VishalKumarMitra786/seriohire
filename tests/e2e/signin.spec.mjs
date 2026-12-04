@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openMenu, navTo, signOut, menuVisible } from './nav.mjs';
 // QA for R16-R18: /signin on mobile (390px) and desktop; runs in both projects.
 const demoOnly = (context) => context.route('**/js/config.local.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export default {};' }));
 test.beforeEach(async ({ context }) => { await demoOnly(context); });
@@ -36,7 +37,7 @@ test('R18 /signin: keyboard order is Google, phone, code box, email form; Enter 
 
 test('R16 demo: a new member sees 2 credits; signing out and in again does not add more', async ({ page }) => {
   await page.goto('/#/signin'); await page.fill('#email', 'new@x.com'); await page.fill('#name', 'New'); await page.click('button:has-text("Send link")');
-  await expect(page.locator('nav .credit')).toHaveText('2');
-  await page.click('text=Sign out'); await page.goto('/#/signin'); await page.fill('#email', 'new@x.com'); await page.click('button:has-text("Send link")');
-  await expect(page.locator('nav .credit')).toHaveText('2');
+  await expect(page.locator('header.site .credit:visible')).toHaveText('2');
+  await signOut(page); await page.goto('/#/signin'); await page.fill('#email', 'new@x.com'); await page.click('button:has-text("Send link")');
+  await expect(page.locator('header.site .credit:visible')).toHaveText('2');
 });

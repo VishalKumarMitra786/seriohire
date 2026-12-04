@@ -42,6 +42,14 @@ function openFile(url, name) {
 }
 function fileLink(f, text) { return f ? `<a href="${f.data}" download="${esc(f.name)}">${esc(text)} (${esc(f.name)})</a>` : ''; }
 
+// R21: the credit count in the header row (shown under 48rem; the nav copy is hidden there so it is read once).
+function renderHdrCredits(u, route) {
+  const el = $('hdr-credits'); el.hidden = !u;
+  if (!u) return;
+  el.innerHTML = `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`;
+  if (route.split('?')[0] === '#/wallet') el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+}
+
 function renderNav() {
   const u = store.session(); const route = location.hash || '#/';
   const link = (href, text) => `<li><a href="${href}" ${route.split('?')[0] === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
@@ -50,10 +58,21 @@ function renderNav() {
       link('#/wallet', `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`) +
       `<li><button id="out" type="button" title="${esc(u.name)}"><span class="avatar" aria-hidden="true">${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>Sign out</button></li>`
       : link('#/signin', 'Sign in'));
-  $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" style="width:auto;min-height:44px">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
-  document.getElementById('vc').addEventListener('change', e => { setViewerCurrency(e.target.value); render(false); });
+  $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" class="vc">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
+  renderHdrCredits(u, route);
+  document.getElementById('vc').addEventListener('change', e => { setViewerCurrency(e.target.value); render(false).then(() => document.getElementById('vc')?.focus()); });
   document.getElementById('out')?.addEventListener('click', async () => { await store.signOut(); location.hash = '#/'; render(); });
 }
+
+// R21: Menu disclosure. State is aria-expanded on the button; CSS reads it.
+const menuBtn = $('menu-btn'), siteNav = $('site-nav');
+const setMenu = open => menuBtn.setAttribute('aria-expanded', String(open));
+const menuOpen = () => menuBtn.getAttribute('aria-expanded') === 'true';
+menuBtn.addEventListener('click', () => setMenu(!menuOpen()));
+siteNav.addEventListener('click', e => { if (menuOpen() && e.target.closest('a,#out')) { setMenu(false); menuBtn.focus(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen()) { const inside = siteNav.contains(document.activeElement); setMenu(false); if (inside) menuBtn.focus(); } });
+addEventListener('hashchange', () => setMenu(false));
+matchMedia('(min-width:78rem)').addEventListener('change', e => { if (e.matches) setMenu(false); });
 
 const views = {
   '/': async () => {

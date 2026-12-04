@@ -7,6 +7,7 @@
 - axe-core must report zero violations including the AAA colour rule on every screen (see tests/e2e).
 - Keyboard: every action reachable and visible with the focus ring; no keyboard traps; skip link first.
 - Works at 320px wide, at 200% zoom, with reduced motion, in forced-colors mode, light and dark.
+- Sticky chrome must never cover a focused item (2.4.11): keep `scroll-padding-top` at least the sticky header height.
 
 ## Tokens (public/css/styles.css, `:root`)
 | Token | Light | Dark | Use |
@@ -20,11 +21,12 @@
 | --ok / --warn / --bad | #0d5c2e / #6b4500 / #8f1d1d | lighter | status text |
 | --border | #475569 | #94a3b8 | form controls (3:1 or more) |
 
-Type: one system sans stack for everything (no web fonts: speed, CSP). Headlines weight 800, tight tracking. h1 clamp(2.4rem, 8vw, 4.25rem), h2 clamp(1.5rem, 3.4vw, 2rem), body 1.0625rem. Radius 10-14px controls, 18px cards. Header is sticky; the active nav link has a soft surface fill and a 3px primary underline. Footer sits on --surface.
+Type: one system sans stack for everything (no web fonts: speed, CSP). Headlines weight 800, tight tracking. h1 clamp(2.4rem, 8vw, 4.25rem), h2 clamp(1.5rem, 3.4vw, 2rem), body 1.0625rem. Radius 10-14px controls, 18px cards. Header is sticky from 78rem; under 78rem it is one slim row (brand, credits, Menu) and not sticky. The active nav link has a soft surface fill and a 3px primary underline. Footer sits on --surface.
 
 ## Patterns
 - **Hero** (home): one headline for both audiences, one short lead, two buttons (Sign up, Browse jobs), one fine-print line, and one inline SVG illustration (`.hero-art`: two people linked to two job cards, one amber check node). It is decorative (aria-hidden), uses only tokens (no photos, fonts or requests), and never shows a sample post that could be mistaken for a real one.
 - **Signed-in home** (`#/`, R20, see `docs/design/signed-in-home.md`): greeting h1 ("Hi, first name"), one balance block (`.card.balance`: credits as real text, "1 credit = 1 post or application.", Buy credits), h2 "What do you want to do?" with Post job, Post skills, Find people, a `nav.quick` (My jobs, My applications, Credits), a `.facts` status note at 0 credits, then "Open jobs" search and list. The hero, How it works and Why a credit appear to signed-out visitors only. The hero art is hidden under 48rem.
+- **Mobile header** (R21, `docs/design/mobile-nav.md`): under 78rem, a Menu disclosure button with `aria-expanded` and `aria-controls` opens a panel of links in the page flow. Escape closes it and returns focus to Menu when focus was inside; choosing a link closes it. No focus trap, no overlay, no `role=menu`. The credit count stays in the header row.
 - **Cards** are for items a person acts on (a job, a person, a wallet pack). Sections that explain use plain headings or one soft surface block.
 - **Card anatomy** (`.card.item`): title (`.ct`, h3 under the list heading; h2 only where the list has no heading of its own, such as Find people) -> facts (`dl.info`, one icon + value per row; the name is in a sr-only `dt`) -> chips for skills (`ul.chips`) -> short text -> action bar (`.actions`, ruled above; secondary left, primary right). Radius 18px, soft `--shadow`; hover lifts 3px with `--shadow-up` in 180ms (off with reduced motion; never animate opacity on text).
 - **Icons**: inline SVG, 20px, 24 viewBox, stroke 1.8 currentColor, round caps, `aria-hidden`, coloured `--primary`. Set: pin (location), coin (expected package), calendar (posted), user (name, applicants). Icons never carry meaning alone: the value text is always beside them. No icon fonts or external files.
@@ -36,12 +38,14 @@ Type: one system sans stack for everything (no web fonts: speed, CSP). Headlines
 - Context lives in aria-label or the nearby heading, never in a longer visible label.
 - One primary per view, except one repeated per-card action (Apply, Invite) inside a card list. At zero credits on the signed-in home, Buy credits is the primary and Post job is secondary. Secondary is outlined; at most two buttons side by side in a hero.
 - Disabled while a request runs, with aria-busy and a spoken status.
+- "Menu" is the one allowed noun label (it names a control; same word wherever it appears, never changes to "Close menu").
 - Same action, same word everywhere: Sign up (never "Get started", "Join now", "Create account").
 
 ## Voice
 One short line per idea; no paragraphs on the page. Headings 6 words or fewer; leads 12 words or fewer; no sentence stacks. Plain, warm, specific. Sentence case. Verbs for actions; see Buttons and links. Say what a credit buys and when it comes back. Errors state the problem and the fix; they do not apologise. No jargon, no hype.
 
 ## Do not
+- Use a hamburger icon without the word "Menu", or a drawer or modal for site navigation.
 - Add photos or further illustrations, long button labels, or a second audience message on the hero; put amber text on light backgrounds, use colour alone to carry meaning, or add motion on load.
 - Use all-caps labels, decorative eyebrows, or gradient washes.
 - Add a new colour, font or radius without updating this file.
