@@ -150,3 +150,30 @@ test('R4 wallet: every pay button is disabled while a payment is in progress', a
   await expect(page.locator('main')).not.toHaveAttribute('aria-busy', 'true');
   for (let i = 0; i < n; i++) await expect(page.locator('[data-pack]').nth(i)).toBeEnabled();
 });
+
+// Lone-card layout: a single job card spans the whole grid on desktop; two cards stay in two columns; the empty message spans too.
+test('layout: one open job spans the full grid on desktop, 2 jobs share a row, mobile is one column', async ({ page }, testInfo) => {
+  const job = (i) => `{ id: 'j${i}', title: 'Job ${i}', location: 'Pune', description: 'Desc', created: Date.now(), currency: 'INR', min: 1, max: 2 }`;
+  const widths = async () => page.evaluate(() => {
+    const g = document.querySelector('.cards').getBoundingClientRect();
+    return { grid: g.width, cards: [...document.querySelectorAll('.cards > .card')].map((c) => c.getBoundingClientRect().width) };
+  });
+  const desktop = testInfo.project.name === 'desktop';
+  await stubData(page, `listJobs: async () => [${job(1)}]`);
+  await page.goto('/');
+  await expect(page.locator('.cards > .card')).toHaveCount(1);
+  let w = await widths();
+  expect(Math.abs(w.cards[0] - w.grid)).toBeLessThan(1); // full width at both sizes
+  await axe(page, 'one job');
+  await page.unroute('**/js/data.js');
+  await stubData(page, `listJobs: async () => [${job(1)}, ${job(2)}]`);
+  await page.goto('/?x=2');
+  await expect(page.locator('.cards > .card')).toHaveCount(2);
+  w = await widths();
+  if (desktop) w.cards.forEach((c) => expect(c).toBeLessThan(w.grid * 0.6)); else w.cards.forEach((c) => expect(Math.abs(c - w.grid)).toBeLessThan(1));
+  await page.unroute('**/js/data.js');
+  await stubData(page, `listJobs: async () => []`);
+  await page.goto('/?x=0');
+  const col = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.cards > p')); return [c.gridColumnStart, c.gridColumnEnd]; });
+  expect(col).toEqual(['1', '-1']); // the empty message still spans the grid (its text keeps its own max-width)
+});

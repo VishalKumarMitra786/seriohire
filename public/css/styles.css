@@ -161,6 +161,7 @@ nav .avatar{display:inline-grid;place-items:center;width:1.9rem;height:1.9rem;ma
 @media(min-width:48rem){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .cards>.card{margin:0;display:flex;flex-direction:column}
 .cards>.card .actions{margin-top:auto}
+.cards>.card:only-child{grid-column:1/-1}
 .cards>p{grid-column:1/-1}
 
 /* Sign-in: three ways in, stacked, same width */
