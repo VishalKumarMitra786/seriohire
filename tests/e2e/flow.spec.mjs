@@ -97,3 +97,17 @@ test('R18 sign in with Google, and with a phone code, in demo mode', async ({ pa
   await page.fill('#code', '123456'); await page.fill('#pname', 'Ravi'); await page.click('button:has-text("Verify")');
   await expect(page.locator('nav >> text=Sign out')).toBeVisible();
 });
+
+test('R19: scam wording is rejected with a visible message on the job and skills forms, nothing is charged; honest wording posts', async ({ page }) => {
+  await signIn(page, 'scam@x.com', 'poster'); await page.click('nav >> text=Credits'); await page.click('text=Pay ₹45');
+  const credits = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('jb_demo_v1')))).users;
+  const before = JSON.stringify(await credits());
+  await page.click('nav >> text=Post job');
+  await page.fill('#t', 'Data entry'); await page.fill('#l', 'Pune'); await page.fill('#d', 'Pay a registration fee to start.'); await page.click('button:has-text("Post job")');
+  await expect(page.locator('#err')).toContainText('fee, a get-rich promise'); await expect(page.locator('h1')).not.toHaveText('My jobs');
+  await page.click('nav >> text=Post skills');
+  await page.fill('#hd', 'Dev'); await page.fill('#l', 'Pune'); await page.fill('#sk', 'Azure'); await page.fill('#a', 'Message me on WhatsApp'); await page.click('button:has-text("Post")');
+  await expect(page.locator('#err')).toContainText('fee, a get-rich promise');
+  expect(JSON.stringify(await credits())).toBe(before);
+  await page.fill('#a', 'Built WhatsApp Business integrations'); await page.click('button:has-text("Post")'); await expect(page.locator('#live')).toContainText('Posted');
+});

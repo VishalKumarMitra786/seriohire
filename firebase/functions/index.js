@@ -35,7 +35,7 @@ function screenText(t) {
 // --- scam screen (job and skills text only; keep identical in public/js/store.js and firebase/functions/index.js) ---
 const SCAM_MSG = 'This looks like a fee, a get-rich promise or a request to move to a chat app. Real jobs on SerioHire never ask applicants to pay or to leave the site.';
 const squashText = (t) => String(t).normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').slice(0, 2000);
-const unNegate = (t) => t.replace(/\b(?:no|not|never|without)\s+(?:[a-z]+\s+){0,6}?(?:fee|fees|deposit|charges?)\b|\b(?:fee|fees|deposit|charges?)\s+(?:is\s+|are\s+)?(?:waived|reimbursed|refunded|not\s+(?:charged|required))\b/gi, ' ');
+const unNegate = (t) => t.replace(/\b(?:never|not|don'?t|do\s+not)\s+(?:ask|charge|require)\s+(?:you|applicants|candidates|anyone)?\s*(?:to\s+pay\s+|for\s+)?(?:(?:an?|any)\s+)?(?:[a-z]+\s+)?(?:fee|fees|deposit|charges?)\b|\b(?:no|not|never|without)\s+(?:(?!(?:but|and|then|however|except)\b)[a-z]+\s+){0,2}?(?:fee|fees|deposit|charges?)\b|\b(?:fee|fees|deposit|charges?)\s+(?:is\s+|are\s+)?(?:waived|not\s+(?:charged|required))\b/gi, ' ');
 function screenPost(t) {
   const base = screenText(t); if (base) return base;
   const s = unNegate(squashText(t));

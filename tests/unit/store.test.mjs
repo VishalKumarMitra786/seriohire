@@ -70,14 +70,17 @@ test('R19 scam wording is blocked in posts, including simple evasions', () => {
   for (const bad of ['Pay a registration fee of 500 to start', 'refundable security deposit needed', 'pay Rs 1000 to apply', 'Pay 500 to apply', 'fee of Rs 500 required', 'deposit required',
     'Message us on WhatsApp', 'join our telegram group', 'contact us on Signal', 'Earn Rs 5000 per day from home', 'earn $200/day', 'earn Rs 5000 daily',
     '100% placement guaranteed', 'guaranteed job after training', 'No interview, start today', 'buy gift cards for the company', 'send us money for the kit',
-    'registration-fee 500', 'regis' + ZW + 'tration fee', 'registration' + SHY + ' fee', 'Message us on Whats App', 'Message ' + fullwidth('whatsapp'), 'No experience needed, registration fee Rs 500'])
+    'registration-fee 500', 'regis' + ZW + 'tration fee', 'registration' + SHY + ' fee', 'Message us on Whats App', 'Message ' + fullwidth('whatsapp'), 'No experience needed, registration fee Rs 500',
+    'No experience needed but registration fee Rs 500', 'No experience needed and registration fee Rs 500 required', 'We never ask for money but training fee Rs 2000',
+    'Not charged for laptop but laptop deposit 5000', 'no questions asked just a security deposit', 'No experience needed and a refundable security deposit',
+    'Security deposit refunded in 7 days', 'Not hiring without paying a registration fee'])
     assert.ok(screenPost(bad), bad);
   assert.ok(screenPost('chat on wa.me/9198'), 'wa.me is a link'); assert.ok(screenPost('t.me/jobs'), 't.me is a link');
 });
 test('R19 honest job text is not blocked (salary, negations, tech words)', () => {
   for (const ok of ['We pay market salary, paid monthly', 'We pay Rs 50000 per month', 'Pay $100 per hour', 'ASP.NET and Angular developer, 3 years, Pune', 'Application development with Azure',
     'Training provided on the job, salary 6 LPA', 'Signal processing engineer', 'Pay band L5, hybrid role', 'Interview in two rounds', 'Signal app developer', 'Build Telegram bots',
-    'Telegram operator', 'gift card platform developer', 'crypto trading platforms', 'money transfer platform', 'application fee waived', 'training fee reimbursed', 'laptop fee not charged',
+    'Telegram operator', 'gift card platform developer', 'crypto trading platforms', 'money transfer platform', 'application fee waived', 'laptop fee not charged',
     'We never ask you to pay a registration fee', 'no interview fatigue', 'Guaranteed job security', 'Earn 500 per hour as consultant', 'earn your degree', 'earn 20 LPA', 'Signal Corps veteran'])
     assert.equal(screenPost(ok), '', ok);
 });
