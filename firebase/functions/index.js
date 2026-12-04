@@ -26,11 +26,28 @@ const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
 // Same rules as public/js/store.js. Keep conversations on the platform: no links, emails or phone numbers.
 function screenText(t) {
-  if (/https?:\/\/|www\.|\b[\w-]+\.(com|in|io|org|app|dev|xyz)\b/i.test(t)) return 'Links are not allowed. Describe the role in plain text or attach a JD file.';
-  if (/[\w.+-]+@[\w-]+\.\w+/.test(t)) return 'Email addresses are not allowed.';
+  t = String(t).slice(0, 2000);
+  if (/https?:\/\/|www\.|\b[\w-]+\.(com|in|io|org|app|dev|xyz|me)\b/i.test(t)) return 'Links are not allowed. Describe the role in plain text or attach a JD file.';
+  if (/[\w.+-]{1,64}@[\w-]{1,63}\.\w{2,24}/.test(t)) return 'Email addresses are not allowed.';
   if (/(\+?\d[\s-]?){10,}/.test(t)) return 'Phone numbers are not allowed.';
   return '';
 }
+// --- scam screen (job and skills text only; keep identical in public/js/store.js and firebase/functions/index.js) ---
+const SCAM_MSG = 'This looks like a fee, a get-rich promise or a request to move to a chat app. Real jobs on SerioHire never ask applicants to pay or to leave the site.';
+const squashText = (t) => String(t).normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').slice(0, 2000);
+const unNegate = (t) => t.replace(/\b(?:never|not|don'?t|do\s+not)\s+(?:ask|charge|require)\s+(?:you|applicants|candidates|anyone)?\s*(?:to\s+pay\s+|for\s+)?(?:(?:an?|any)\s+)?(?:[a-z]+\s+)?(?:fee|fees|deposit|charges?)\b|\b(?:no|not|never|without)\s+(?:(?!(?:but|and|then|however|except)\b)[a-z]+\s+){0,2}?(?:fee|fees|deposit|charges?)\b|\b(?:fee|fees|deposit|charges?)\s+(?:is\s+|are\s+)?(?:waived|not\s+(?:charged|required))\b/gi, ' ');
+function screenPost(t) {
+  const base = screenText(t); if (base) return base;
+  const s = unNegate(squashText(t));
+  if (/\b(?:registration|security|training|joining|processing|application|kit|uniform|laptop|refundable)[\s_-]+(?:fee|fees|deposit|charges?|amount)\b/i.test(s)) return SCAM_MSG;
+  if (/\b(?:fee|fees|deposit)\s+(?:of\s+(?:\S+\s+){1,2})?(?:is\s+)?(?:required|needed|mandatory|payable)\b|\bpay\s+(?:an?\s+|the\s+)?(?:fee|deposit)\b|\bpay\s+(?:to\s+(?:apply|join|start)|(?:₹|rs\.?|inr|usd|\$)?\s*\d[\d,]*\s*(?:rs|rupees|inr)?\s+(?:to|for)\s+(?:apply|join|start|register|registration|kit|training))\b/i.test(s)) return SCAM_MSG;
+  if (/\b(?:send|transfer|wire)\s+(?:us|me)\s+(?:money|(?:₹|rs\.?|inr|usd|\$)\s*\d+)/i.test(s) || /\b(?:buy|purchase|send)\s+(?:\w+\s+){0,2}gift\s*cards?\b/i.test(s)) return SCAM_MSG;
+  if (/\b(?:contact|message|text|chat|reach|add|join|dm|apply|call|ping)\b[^.!?\n]{0,30}\b(?:whats\s*app|telegram|signal)\b|\b(?:whats\s*app|telegram)\s*(?:number|group|channel|id|only|link)\b/i.test(s)) return SCAM_MSG;
+  if (/\bearn\s+(?:up\s+to\s+)?(?:₹|rs\.?|inr|usd|\$)?\s*\d[\d,]{2,}\s*(?:\/|per|a)\s*(?:day|week)\b|\bearn\s+(?:₹|rs\.?|inr|usd|\$)?\s*\d[\d,]*\s*daily\b/i.test(s)) return SCAM_MSG;
+  if (/\bguaranteed\s+(?:placement|income|job\s+(?:after|offer))\b|\b100%\s+(?:placement|job\s+guarantee)\b|\bno\s+interview\s*(?:needed|required|process|,|\.|$)/i.test(s)) return SCAM_MSG;
+  return '';
+}
+// --- end scam screen ---
 const countSince = async (col, field, uid) => (await db.collection(col).where(field, '==', uid).where('created', '>', Date.now() - DAY).count().get()).data().count;
 // Display names are copied onto public pages, so they get the same screening as other text.
 const safeName = (n) => (screenText(String(n || '')) ? 'Member' : str(n, 60));
@@ -53,7 +70,7 @@ exports.createJob = onCall({ secrets: [GEMINI_KEY, OWNER_EMAILS], maxInstances: 
   const uid = need(req); const d = req.data || {}; const isOwner = ownerOf(req);
   const title = str(d.title, 80), location = str(d.location, 80), description = str(d.description, 280);
   if (!title || !location) throw new HttpsError('invalid-argument', 'Title and location are required.');
-  const bad = screenText(`${title} ${location} ${description}`); if (bad) throw new HttpsError('invalid-argument', bad);
+  const bad = screenPost(`${title} ${location} ${description}`); if (bad) throw new HttpsError('invalid-argument', bad);
   const jobCap = isOwner ? owner.OWNER_POSTS_PER_DAY : LIMITS.postsPerDay;
   if (await countSince('jobs', 'owner', uid) >= jobCap) throw new HttpsError('resource-exhausted', `Daily limit reached: ${jobCap} job posts per 24 hours.`);
   const jdPath = d.jdPath && String(d.jdPath).startsWith(`jd/${uid}/`) ? String(d.jdPath) : null;
@@ -74,7 +91,7 @@ exports.createJob = onCall({ secrets: [GEMINI_KEY, OWNER_EMAILS], maxInstances: 
 exports.applyToJob = onCall(async (req) => {
   const uid = need(req); const { jobId, resumePath, note } = req.data || {};
   if (!String(resumePath || '').startsWith(`resumes/${uid}/`)) throw new HttpsError('invalid-argument', 'Attach your resume.');
-  const badNote = screenText(String(note || '')); if (badNote) throw new HttpsError('invalid-argument', badNote);
+  const badNote = screenText(str(note, 200)); if (badNote) throw new HttpsError('invalid-argument', badNote);
   if (await countSince('applications', 'applicant', uid) >= LIMITS.appsPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${LIMITS.appsPerDay} applications per 24 hours.`);
   const jobRef = db.doc(`jobs/${jobId}`); const appRef = db.doc(`applications/${jobId}_${uid}`); // one application per job per user
   await db.runTransaction(async (tx) => {
@@ -96,7 +113,7 @@ exports.createTalent = onCall({ secrets: [OWNER_EMAILS], maxInstances: 5 }, asyn
   const headline = str(d.headline, 80), location = str(d.location, 80), about = str(d.about, 280); const skills = tal.cleanSkills(d.skills);
   if (!headline || !location) throw new HttpsError('invalid-argument', 'Role wanted and location are required.');
   if (!skills.length) throw new HttpsError('invalid-argument', 'Add at least one skill.');
-  const bad = screenText(`${headline} ${location} ${about} ${skills.join(' ')}`); if (bad) throw new HttpsError('invalid-argument', bad);
+  const bad = screenPost(`${headline} ${location} ${about} ${skills.join(' ')}`); if (bad) throw new HttpsError('invalid-argument', bad);
   if (await countSince('talent', 'owner', uid) >= tal.LIMITS.perDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.perDay} posts per 24 hours.`);
   const ref = db.collection('talent').doc();
   await db.runTransaction(async (tx) => {
