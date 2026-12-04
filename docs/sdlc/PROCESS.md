@@ -20,12 +20,12 @@ Acceptance criteria pass; unit and e2e tests added; zero axe violations; mobile 
 Trunk-based. Branch `feat/<id>-<slug>`, small PRs, squash merge, CI required. PR template lists the requirement ID and checklist.
 
 ## Gates the pipeline enforces (not optional, not skippable)
-1. Branch protection on `main`: pull request only, status checks `test` and `pr-gate` must pass, no force push, no deletion, applies to admins too.
-2. `pr-gate` (scripts/pr-gate.mjs): the PR names a requirement ID and every checklist box is ticked.
-3. Any code change carries a QA record (`docs/sdlc/reviews/<name>-qa.md`) with `Verdict: PASS`.
-4. A change to functions, rules, firebase.json, workflows, store-firebase.js or scripts also carries a security record (`<name>-security.md`) with `Verdict: PASS`.
+1. Branch protection on `main`: pull request only, required status checks `test` and `pr-gate`, branch up to date, no force push, no deletion, administrators included. Turn on "Require review from Code Owners" (CODEOWNERS) when a second reviewer exists.
+2. `pr-gate` (workflow pr-gate.yml, script scripts/pr-gate.mjs) runs from the BASE branch, so a PR cannot edit the gate that judges it. It checks: a requirement ID that exists in REQUIREMENTS.md; the template checklist is present and every box ticked; it fails closed if the file list cannot be loaded.
+3. Any code change carries a NEW QA record (`docs/sdlc/reviews/<name>-qa.md`) with exactly one line `Verdict: PASS`.
+4. A change to firebase/, firebase.json, workflows, scripts, public/js, package files or the process docs also carries a NEW security record (`<name>-security.md`) with exactly one line `Verdict: PASS`.
 5. `test` runs scan, syntax check of every function file, unit, rules and e2e (axe AAA) tests.
-A review that finds problems ends as `PASS WITH FIXES` or `BLOCK`: fix, re-run the review, and record the final `PASS`. Whoever builds (human or agent) never writes the review records for their own work: they come from the qa-engineer and security-reviewer roles.
+A review that finds problems ends as `PASS WITH FIXES` or `BLOCK`: fix, re-run the review, and record the final `PASS` in a new record. The builder (human or agent) never writes the records for their own work: they come from the qa-engineer and security-reviewer roles. Limit: a record is a file, so only a human approval (Code Owners review) proves it was real.
 
 ## Environments
 - local: Firebase emulators + demo app

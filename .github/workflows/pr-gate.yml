@@ -1,0 +1,41 @@
+# Refuses a PR that skipped the SDLC steps. Runs from the BASE branch (pull_request_target), so a PR cannot change the gate that judges it.
+# The PR's files are only read as data through the API; no PR code is ever checked out or run here.
+name: PR gate
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: pr-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  pr-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4   # default ref for pull_request_target = the base branch
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Load the PR's file list and review records as data
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, status}' | jq -s . > changed.json
+          n=$(jq length changed.json)
+          if [ "$n" -eq 0 ] || [ "$n" -ge 3000 ]; then echo "Unusable file list ($n files): failing closed." >&2; exit 1; fi
+          mkdir reviews
+          jq -r '.[] | select(.status == "added") | .filename' changed.json | grep -E '^docs/sdlc/reviews/[A-Za-z0-9._-]+-(qa|security)\.md$' | while read -r f; do
+            gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$f?ref=$HEAD_SHA" > "reviews/$(basename "$f")"
+          done || true
+      - run: node scripts/pr-gate.mjs
+        env:
+          CHANGED_FILES_JSON: changed.json
+          REVIEWS_DIR: reviews

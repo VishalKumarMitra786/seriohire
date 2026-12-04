@@ -1,30 +1,51 @@
-// PR gate: refuses a pull request that skipped the SDLC steps. Pure logic (evaluateGate) so it is unit-tested; the CLI reads the GitHub event.
-// Rules: (1) a requirement ID (R<number>) in the PR text; (2) every checklist box ticked;
-// (3) any code change needs a QA review record and a PASS verdict; (4) a change to a sensitive area also needs a security review record with PASS.
-// Review records are files added in the same PR: docs/sdlc/reviews/<name>-qa.md and docs/sdlc/reviews/<name>-security.md, each containing a line "Verdict: PASS".
+// PR gate: refuses a pull request that skipped the SDLC steps. Pure logic (evaluateGate) so it is unit-tested.
+// It runs from the BASE branch (workflow pr-gate.yml, pull_request_target), so a PR cannot edit the gate that judges it.
+// Rules: (1) a real requirement ID; (2) the template checklist present and fully ticked; (3) any code change needs a NEWLY ADDED QA record
+// with a single "Verdict: PASS"; (4) a change to a sensitive area also needs a newly added security record with "Verdict: PASS"; (5) an empty file list fails.
 import fs from 'node:fs';
+import path from 'node:path';
 
-export const SENSITIVE = [/^firebase\/functions\//, /^firebase\/.*\.rules$/, /^firebase\.json$/, /^\.github\/workflows\//, /^public\/js\/store-firebase\.js$/, /^scripts\//, /^\.githooks\//];
-export const CODE = [/^public\//, /^firebase\//, /^tests\//, /^scripts\//, /^\.github\/workflows\//, /^package(-lock)?\.json$/];
-const isReview = (f, kind) => new RegExp(`^docs/sdlc/reviews/[^/]+-${kind}\\.md$`).test(f);
+export const SENSITIVE = [/^firebase\//, /^firebase\.json$/, /^\.firebaserc$/, /^\.github\//, /^\.githooks\//, /^scripts\//, /^public\/js\//, /^package(-lock)?\.json$/, /^CLAUDE\.md$/, /^docs\/sdlc\/PROCESS\.md$/];
+export const CODE = [...SENSITIVE, /^public\//, /^tests\//, /^playwright\.config\./];
+const REVIEW = (kind) => new RegExp(`^docs/sdlc/reviews/[A-Za-z0-9._-]+-${kind}\\.md$`);
+const MIN_TICKED = 8; // the PR template has 8 boxes
 
-export function evaluateGate({ body = '', changed = [], read = () => '' }) {
+export function requirementIds(text) { return new Set([...String(text).matchAll(/^(?:\|\s*|-\s+)(R\d+)\b/gm)].map((m) => m[1])); }
+
+// A record passes only with exactly one "Verdict:" line, and it says exactly PASS.
+export function recordPasses(text) {
+  const lines = String(text).replace(/\r/g, '').split('\n').filter((l) => /^\s*Verdict\s*:/i.test(l));
+  return lines.length === 1 && /^Verdict:[ \t]*PASS[ \t]*$/.test(lines[0]);
+}
+
+// files: [{ filename, status }] from the GitHub "list pull request files" API.
+export function evaluateGate({ body = '', files = [], read = () => '', ids = null }) {
   const problems = [];
-  if (!/\bR\d+\b/.test(body)) problems.push('Name the requirement ID (for example R16) in the PR description.');
-  const unchecked = (body.match(/^\s*- \[ \]/gm) || []).length;
-  if (unchecked) problems.push(`${unchecked} checklist item(s) are not ticked. Tick them only when true.`);
-  const needsQa = changed.some((f) => CODE.some((r) => r.test(f)));
-  const needsSec = changed.some((f) => SENSITIVE.some((r) => r.test(f)));
-  const passes = (kind) => changed.filter((f) => isReview(f, kind)).some((f) => /^Verdict:\s*PASS\s*$/m.test(read(f)));
-  if (needsQa && !passes('qa')) problems.push('Code changed: add docs/sdlc/reviews/<name>-qa.md from the qa-engineer, with a line "Verdict: PASS".');
-  if (needsSec && !passes('security')) problems.push('Sensitive area changed (functions, rules, firebase.json, workflows, store-firebase, scripts): add docs/sdlc/reviews/<name>-security.md from the security-reviewer, with a line "Verdict: PASS".');
+  if (!files.length) return { ok: false, problems: ['No changed files were listed. The file list failed to load, so the gate refuses to pass.'] };
+  const text = String(body);
+  const found = [...text.matchAll(/\bR\d+\b/g)].map((m) => m[0]);
+  if (!found.length) problems.push('Name the requirement ID (for example R16) in the PR description.');
+  else if (ids && !found.some((i) => ids.has(i))) problems.push(`None of ${[...new Set(found)].join(', ')} is a requirement in docs/sdlc/REQUIREMENTS.md.`);
+  const unticked = (text.match(/^\s*(?:[-*+]|\d+[.)])\s+\[\s*\]/gm) || []).length;
+  const ticked = (text.match(/^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]/gm) || []).length;
+  if (unticked) problems.push(`${unticked} checklist item(s) are not ticked. Tick them only when true.`);
+  if (ticked < MIN_TICKED) problems.push(`Keep the PR template checklist: at least ${MIN_TICKED} ticked boxes are required (found ${ticked}).`);
+  const names = files.map((f) => f.filename);
+  const needsQa = names.some((f) => CODE.some((r) => r.test(f)));
+  const needsSec = names.some((f) => SENSITIVE.some((r) => r.test(f)));
+  const ok = (kind) => files.filter((f) => f.status === 'added' && REVIEW(kind).test(f.filename)).some((f) => recordPasses(read(f.filename)));
+  if (needsQa && !ok('qa')) problems.push('Code changed: add a NEW docs/sdlc/reviews/<name>-qa.md from the qa-engineer with exactly one line "Verdict: PASS".');
+  if (needsSec && !ok('security')) problems.push('Sensitive area changed (functions, rules, firebase.json, workflows, scripts, public/js, package files, process docs): add a NEW docs/sdlc/reviews/<name>-security.md from the security-reviewer with exactly one line "Verdict: PASS".');
   return { ok: problems.length === 0, problems };
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === new URL(`file://${path.resolve(process.argv[1])}`).href) {
   const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  const changed = JSON.parse(fs.readFileSync(process.env.CHANGED_FILES_JSON, 'utf8'));
-  const r = evaluateGate({ body: `${event.pull_request.title}\n${event.pull_request.body || ''}`, changed, read: (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '') });
+  const files = JSON.parse(fs.readFileSync(process.env.CHANGED_FILES_JSON, 'utf8'));
+  const dir = process.env.REVIEWS_DIR || 'reviews';
+  const read = (f) => { const p = path.join(dir, path.basename(f)); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : ''; };
+  const ids = requirementIds(fs.readFileSync(process.env.REQUIREMENTS_FILE || 'docs/sdlc/REQUIREMENTS.md', 'utf8'));
+  const r = evaluateGate({ body: `${event.pull_request.title}\n${event.pull_request.body || ''}`, files, read, ids });
   if (!r.ok) { console.error('PR gate failed:\n- ' + r.problems.join('\n- ')); process.exit(1); }
   console.log('PR gate passed.');
 }

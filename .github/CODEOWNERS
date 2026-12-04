@@ -1,0 +1,12 @@
+# Changes here need the owner's review when "Require review from Code Owners" is on in branch protection.
+/.github/                 @VishalKumarMitra786
+/scripts/                 @VishalKumarMitra786
+/firebase/                @VishalKumarMitra786
+/firebase.json            @VishalKumarMitra786
+/.firebaserc              @VishalKumarMitra786
+/.githooks/               @VishalKumarMitra786
+/package.json             @VishalKumarMitra786
+/package-lock.json        @VishalKumarMitra786
+/CLAUDE.md                @VishalKumarMitra786
+/docs/sdlc/PROCESS.md     @VishalKumarMitra786
+/docs/sdlc/reviews/       @VishalKumarMitra786
