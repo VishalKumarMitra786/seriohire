@@ -27,6 +27,8 @@ Indexes: jobs(open, expires), applications(applicant, created), applications(job
 
 **ADR-006 Production environment.** Separate Firebase project, custom domain seriohire.com (apex canonical, www redirects), per-environment CSP, gated manual deploy workflows. Full text: `docs/sdlc/adr/0001-production-environment.md`; later ADRs go in that folder.
 
+**ADR-007 Public counters.** One public `stats/public` document (jobsPosted, offersMade) incremented only by Cloud Functions inside the same transaction as the action; application status changes move to a `setApplicationStatus` callable; one cached read per session. Full text: `docs/sdlc/adr/0002-public-counters.md`.
+
 ## Threat model (summary)
 Fake credits (blocked by server-only writes + signed webhook); spam and scams (fees, caps, content screening, reports); resume leakage (private bucket, signed links, retention); XSS (escape all output, JSON-LD escaped); abuse of search (rate limit, cache); account takeover (verified email link, App Check planned).
 
