@@ -85,3 +85,22 @@ test('R18 flag edge cases: unknown values ignored; google+email shows one divide
   await expect(page.locator('#g')).toBeVisible(); await expect(page.locator('#tel')).toHaveCount(0); await expect(page.locator('.or')).toHaveCount(1);
   await expect(page.locator('#si .btn:not(.secondary):visible')).toHaveCount(1); await expect(page.locator('#si .muted')).not.toContainText('Phone code');
 });
+
+test('R18 double click on Send link sends one request and the button is disabled while it runs', async ({ page }) => {
+  await stub(page, `signIn: async ({ email }) => { window.__n = (window.__n || 0) + 1; await new Promise((t) => setTimeout(t, 400)); return { pending: true, email }; }`);
+  await page.goto('/#/signin'); await page.fill('#email', 'dbl@x.com');
+  await page.dblclick('button:has-text("Send link")');
+  await expect(page.locator('button:has-text("Send link")')).toBeDisabled();
+  await expect(page.locator('#msg')).toContainText('We sent a sign-in link to dbl@x.com');
+  await expect(page.locator('button:has-text("Send link")')).toBeEnabled();
+  expect(await page.evaluate(() => window.__n)).toBe(1);
+});
+
+test('R18 after "link sent", a later invalid submit clears the old status text and re-enables the button', async ({ page }) => {
+  await stub(page, `signIn: async ({ email }) => { if (!/^\\S+@\\S+\\.\\S+$/.test(email)) throw new Error('Enter a valid email address.'); return { pending: true, email }; }`);
+  await page.goto('/#/signin'); await page.fill('#email', 'ok@x.com'); await page.click('button:has-text("Send link")');
+  await expect(page.locator('#msg')).toContainText('We sent a sign-in link');
+  await page.fill('#email', 'bad'); await page.click('button:has-text("Send link")');
+  await expect(page.locator('#err[role=alert]')).toHaveText('Enter a valid email address.');
+  await expect(page.locator('#msg')).toBeEmpty(); await expect(page.locator('button:has-text("Send link")')).toBeEnabled();
+});
