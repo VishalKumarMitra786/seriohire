@@ -5,14 +5,14 @@ export const greeting = name => { const f = firstName(name); return f ? `Hi, ${f
 
 // The signed-in start panel: greeting, balance, three actions, three quick links, and a note at zero credits.
 export function welcomeHtml(u, esc) {
-  const zero = !(u.credits > 0);
+  const n = Number(u.credits) || 0; const zero = !(n > 0);
   const btn = (href, text, primary) => `<a class="btn${primary ? '' : ' secondary'}" href="${href}">${text}</a>`;
   return `
       <section class="welcome" aria-labelledby="h">
         <div>
-          <h1 id="h" tabindex="-1">${esc(greeting(u.name))}</h1>
+          <h1 id="h" tabindex="-1" aria-describedby="bal">${esc(greeting(u.name))}</h1>
           <div class="card balance"><p class="muted">Your credits</p>
-            <p class="big"><strong class="credit">${u.credits}</strong><span class="sr-only"> ${creditWord(u.credits)}</span></p>
+            <p class="big" id="bal"><strong class="credit">${n}</strong><span class="sr-only"> ${creditWord(n)}</span></p>
             <p class="muted">1 credit = 1 post or application.</p>
             ${btn('#/wallet', 'Buy credits', zero)}</div>
         </div>

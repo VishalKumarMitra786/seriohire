@@ -52,3 +52,11 @@ test('R20 empty states', () => {
   assert.match(emptyJobsHtml({ filtered: false, signedIn: true }), /href="#\/looking">post your skills/);
   assert.doesNotMatch(emptyJobsHtml({ filtered: false, signedIn: false }), /href/);
 });
+
+test('R20 the heading is described by the balance so a screen reader hears both', async () => {
+  const { welcomeHtml } = await import('../../public/js/home.js');
+  const h = welcomeHtml({ name: 'Asha Rao', credits: 5 }, (x) => x);
+  assert.match(h, /<h1 id="h"[^>]*aria-describedby="bal"/);
+  assert.match(h, /id="bal"[^>]*>.*5.*credits/s);
+  assert.match(welcomeHtml({ name: 'A', credits: '<b>' }, (x) => x), /class="credit">0</);
+});
