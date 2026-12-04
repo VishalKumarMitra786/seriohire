@@ -6,6 +6,7 @@ test('R16 email and phone normalise to one identity', () => {
   assert.equal(normEmail(' Jo.Hn+a@GoogleMail.com '), 'john@gmail.com');
   assert.equal(normEmail('a.b+c@corp.com'), 'a.b@corp.com', 'dots only matter for Gmail');
   assert.equal(normEmail('nope'), ''); assert.equal(normPhone('+91 98765-43210'), '919876543210'); assert.equal(normPhone('12'), '');
+  assert.equal(normPhone('+14155550123'), '', 'only Indian mobiles count'); assert.equal(normPhone('+911234567890'), '');
 });
 test('R16 only verified identities produce keys', () => {
   assert.deepEqual(identityKeys({ email: 'a@x.com', email_verified: false }), []);

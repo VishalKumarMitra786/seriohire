@@ -9,7 +9,8 @@ function normEmail(email) {
   if (domain === 'gmail.com') local = local.replace(/\./g, '');
   return local ? `${local}@${domain}` : '';
 }
-const normPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 8 ? d : ''; };
+// Phone sign-in is for India only: any other number gets no identity key, so it can never claim the gift (defence in depth next to the Firebase SMS region policy).
+const normPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return /^91[6-9]\d{9}$/.test(d) ? d : ''; };
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 // Only VERIFIED identities count: a verified email, and/or a phone number (Firebase verifies phones by SMS).
 function identityKeys(token) {

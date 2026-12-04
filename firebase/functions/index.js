@@ -305,7 +305,8 @@ exports.claimWelcomeCredits = onCall({ maxInstances: 5 }, async (req) => {
     const claims = await Promise.all(keys.map((k) => tx.get(db.doc(`welcomeClaims/${k}`))));
     const used = claims.some((c) => c.exists);
     const dsnap = await tx.get(dayRef); const today = (dsnap.exists && dsnap.data().n) || 0;
-    if (used || today >= WELCOME_PER_DAY) { tx.update(ref, { welcomed: true }); return false; } // mark done so it is not retried forever
+    if (used) { tx.update(ref, { welcomed: true }); return false; } // this person already had the gift: mark done so it is not retried
+    if (today >= WELCOME_PER_DAY) return false; // circuit breaker: do NOT mark, so a real user is retried at the next sign-in (tomorrow the cap is fresh)
     tx.update(ref, { credits: admin.firestore.FieldValue.increment(WELCOME_CREDITS), welcomed: true });
     keys.forEach((k) => tx.set(db.doc(`welcomeClaims/${k}`), { uid, at: Date.now() }));
     tx.set(dayRef, { n: today + 1 });

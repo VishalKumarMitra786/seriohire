@@ -141,7 +141,7 @@ test('R16 one gift per PERSON: aliases, dotted Gmail, a new uid after deletion, 
   assert.equal((await claim(e, 'b', tok('john+x@googlemail.com'))).granted, false, 'alias of the same Gmail');
   assert.equal(e.state.data.get('users/b').credits, 0);
   assert.equal((await claim(e, 'b', tok('john+x@googlemail.com'))).granted, false);
-  assert.equal((await claim(e, 'c', { phone_number: '+919876543210' })).granted, true);
+  assert.equal((await claim(e, 'c', { phone_number: "+919876543210" })).granted, true);
   assert.equal((await claim(e, 'd', { phone_number: '+91 98765 43210' })).granted, false, 'same phone, new account');
   assert.equal((await claim(e, 'f', tok('other@x.com', { phone_number: '+919876543210' }))).granted, false, 'one used identity blocks the gift');
 }));
@@ -155,6 +155,13 @@ test('R16 daily circuit breaker stops grants once the day cap is reached', env(a
   e.state.data.set(`welcomeDaily/${new Date().toISOString().slice(0, 10)}`, { n: 200 });
   e.state.data.set('users/u', { role: 'member', credits: 0, name: 'U' });
   assert.equal((await claim(e, 'u', tok('u@x.com'))).granted, false); assert.equal(e.state.data.get('users/u').credits, 0);
+  assert.notEqual(e.state.data.get('users/u').welcomed, true, 'a refusal by the cap is retried at the next sign-in');
+  e.state.data.set(`welcomeDaily/${new Date().toISOString().slice(0, 10)}`, { n: 0 });
+  assert.equal((await claim(e, 'u', tok('u@x.com'))).granted, true, 'and succeeds once the cap has room');
+}));
+test('R16 a foreign phone number gets no gift (India only), even if Firebase let it sign in', env(async (e) => {
+  e.state.data.set('users/f', { role: 'member', credits: 0, name: 'F' });
+  await assert.rejects(() => claim(e, 'f', { phone_number: '+14155550123' }), code('failed-precondition'));
 }));
 
 const asOwner = (e, uid, data, name) => e.fns[name]({ auth: { uid, token: { email: 'boss@x.com', email_verified: true } }, data });
