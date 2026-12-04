@@ -162,3 +162,10 @@ nav .avatar{display:inline-grid;place-items:center;width:1.9rem;height:1.9rem;ma
 .cards>.card{margin:0;display:flex;flex-direction:column}
 .cards>.card .actions{margin-top:auto}
 .cards>p{grid-column:1/-1}
+
+/* Sign-in: three ways in, stacked, same width */
+.signin .btn{width:100%;justify-content:center}
+.signin input{width:100%}
+.signin #codebox{margin-top:.6rem}
+.signin .or{display:flex;align-items:center;gap:.75rem;margin:1rem 0;color:var(--muted)}
+.signin .or::before,.signin .or::after{content:"";flex:1;border-top:1px solid var(--rule)}

@@ -15,7 +15,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://www.gstatic.com; frame-src https://api.razorpay.com; connect-src 'self' https://api.razorpay.com https://*.cloudfunctions.net https://*.run.app https://*.googleapis.com https://*.firebaseio.com https://lumberjack.razorpay.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+            "value": "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://www.gstatic.com https://apis.google.com https://www.google.com/recaptcha/; frame-src https://api.razorpay.com https://*.firebaseapp.com https://*.web.app https://www.google.com https://recaptcha.google.com https://accounts.google.com; connect-src 'self' https://api.razorpay.com https://*.cloudfunctions.net https://*.run.app https://*.googleapis.com https://*.firebaseio.com https://lumberjack.razorpay.com https://www.google.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
           }
         ]
       },

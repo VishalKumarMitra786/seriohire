@@ -150,18 +150,43 @@ const views = {
 
   '/signin': () => ({ title: 'Sign in or sign up', html: `
     <h1 id="h">Sign in or sign up</h1>
-    <form class="card" id="f" novalidate>
-      <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
-      <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
+    <div class="card signin" id="si">
       <p id="err" class="error" role="alert">${esc(linkMsg)}</p><p id="msg" role="status"></p>
-      <button class="btn" type="submit">Continue</button>
-      <p class="muted">${store.mode === 'demo' ? 'Demo mode: no password.' : 'We email you a sign-in link. No password needed.'}</p>
-    </form>`,
-    after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = '';
-      try { const r = await store.signIn({ email: $('email').value, name: $('name').value, role: 'member' });
-        if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Open it on this device to continue.`; return; }
-        location.hash = '#/'; render(); }
-      catch (x) { fail(document.getElementById('err'), x); } }); } }),
+      <button class="btn" type="button" id="g">Use Google</button>
+      <p class="or" aria-hidden="true"><span>or</span></p>
+      <div id="phone">
+        <label for="tel">Phone number</label><input id="tel" type="tel" autocomplete="tel" inputmode="tel" placeholder="98765 43210">
+        <button class="btn secondary" type="button" id="sendcode">Send code</button>
+        <div id="codebox" hidden>
+          <label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+          <label for="pname">Name <span class="hint">(new accounts only)</span></label><input id="pname" autocomplete="name">
+          <button class="btn" type="button" id="verify">Verify</button>
+        </div>
+        <div id="recaptcha-box"></div>
+      </div>
+      <p class="or" aria-hidden="true"><span>or</span></p>
+      <form id="f" novalidate>
+        <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+        <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
+        <button class="btn secondary" type="submit">Send link</button>
+      </form>
+      <p class="muted">${store.mode === 'demo' ? 'Demo mode: no password. Phone code is 123456.' : 'No password needed. We never post anything.'}</p>
+    </div>`,
+    after() {
+      const busy = (b, on) => { b.disabled = on; };
+      const done = () => { location.hash = '#/'; render(); };
+      $('g').addEventListener('click', async (ev) => { $('err').textContent = ''; busy(ev.currentTarget, true);
+        try { await store.signInGoogle(); done(); } catch (x) { fail($('err'), x); busy($('g'), false); } });
+      $('sendcode').addEventListener('click', async (ev) => { $('err').textContent = ''; const b = ev.currentTarget; busy(b, true);
+        try { const r = await store.phoneStart($('tel').value); $('codebox').hidden = false; $('msg').textContent = `We sent a code to ${r.phone}.`; $('code').focus(); }
+        catch (x) { fail($('err'), x); } busy(b, false); });
+      $('verify').addEventListener('click', async (ev) => { $('err').textContent = ''; busy(ev.currentTarget, true);
+        try { await store.phoneVerify({ code: $('code').value, name: $('pname').value }); done(); } catch (x) { fail($('err'), x); busy($('verify'), false); } });
+      document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = '';
+        try { const r = await store.signIn({ email: $('email').value, name: $('name').value, role: 'member' });
+          if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Open it on this device to continue.`; return; }
+          done(); }
+        catch (x) { fail(document.getElementById('err'), x); } }); } }),
 
   '/confirm': () => ({ title: 'Confirm your email', html: `
     <h1 id="h">Confirm your email</h1>

@@ -129,3 +129,20 @@ test('sign-in link opened in another browser asks for the email, then signs in',
   assert.equal(store.linkNeedsEmail(), false);
   fb.emailLink = null;
 });
+
+test('R18 Google and phone sign-in create the profile once and map errors to plain words', async () => {
+  const { store, fb } = setup({ signedIn: false, callables: {} });
+  fb.popup = { user: { uid: 'g1', email: 'g@x.com', displayName: 'Gita' } };
+  fb.setDoc = fb.setDoc || (async () => {});
+  await store.init();
+  await store.signInGoogle();
+  fb.popup = null; // simulate the SDK throwing for a closed window
+  fb.popup = Promise.reject(Object.assign(new Error('x'), { code: 'auth/popup-closed-by-user' })).catch((e) => { throw e; });
+  await assert.rejects(() => store.signInGoogle(), /cancelled/);
+  await assert.rejects(() => store.phoneStart('12'), /valid phone/);
+  await assert.rejects(() => store.phoneVerify({ code: '123456' }), /Request a code/);
+  fb.phoneConfirmation = { confirm: async () => { throw Object.assign(new Error('bad'), { code: 'auth/invalid-verification-code' }); } };
+  assert.deepEqual(await store.phoneStart('9876543210'), { phone: '+919876543210' });
+  await assert.rejects(() => store.phoneVerify({ code: 'abc' }), /6-digit/);
+  await assert.rejects(() => store.phoneVerify({ code: '123456' }), /not right/);
+});

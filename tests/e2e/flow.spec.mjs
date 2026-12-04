@@ -9,7 +9,7 @@ async function a11y(page, label) {
 }
 const signIn = async (page, email, role) => {
   await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
-  await page.click('button:has-text("Continue")');
+  await page.click('button:has-text("Send link")');
 };
 
 test.use({ locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
@@ -84,4 +84,16 @@ test('wallet shows a transaction history with status, accessible', async ({ page
   await page.click('[data-pack] >> nth=1'); await expect(page.locator('#live')).toContainText('Credits added');
   await expect(page.locator('.history li').first()).toContainText('Bought'); await expect(page.locator('.history li').first()).toContainText('Paid');
   await a11y(page, 'wallet history');
+});
+
+test('R18 sign in with Google, and with a phone code, in demo mode', async ({ page }) => {
+  await page.goto('/#/signin'); await page.click('button:has-text("Use Google")');
+  await expect(page.locator('nav >> text=Sign out')).toBeVisible();
+  await page.click('text=Sign out');
+  await page.goto('/#/signin'); await page.fill('#tel', '9876543210'); await page.click('button:has-text("Send code")');
+  await expect(page.locator('#code')).toBeVisible();
+  await page.fill('#code', '000000'); await page.click('button:has-text("Verify")');
+  await expect(page.locator('#err')).toContainText('not right');
+  await page.fill('#code', '123456'); await page.fill('#pname', 'Ravi'); await page.click('button:has-text("Verify")');
+  await expect(page.locator('nav >> text=Sign out')).toBeVisible();
 });
