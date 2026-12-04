@@ -67,3 +67,18 @@ test('client and server packs agree for every currency the server sells', async 
   const { packsFor } = await import('../../public/js/pricing.js');
   for (const cur of Object.keys(PACKS)) assert.deepEqual(packsFor(cur).map(p => [p.credits, p.price]), PACKS[cur].map(p => [p.credits, p.price]));
 });
+
+test('R24 server: flag off allows INR only, rejects (never coerces) every other currency', async () => {
+  const { currencyAllowed, internationalPayments } = createRequire(import.meta.url)('../../firebase/functions/payments.js');
+  assert.equal(internationalPayments({}), false);
+  assert.equal(internationalPayments({ INTERNATIONAL_PAYMENTS: 'false' }), false);
+  assert.equal(internationalPayments({ INTERNATIONAL_PAYMENTS: 'true' }), true);
+  for (const c of ['USD', 'GBP', 'inr', '', undefined, null, { $ne: 1 }, 'INR ']) assert.equal(currencyAllowed(c, false), false, String(c));
+  assert.equal(currencyAllowed('INR', false), true);
+});
+test('R24 server: flag on keeps the old behaviour (INR and USD sold, others still unknown)', () => {
+  const { currencyAllowed } = createRequire(import.meta.url)('../../firebase/functions/payments.js');
+  assert.equal(currencyAllowed('USD', true), true);
+  assert.equal(currencyAllowed('INR', true), true);
+  assert.equal(currencyAllowed('XXX', true), false);
+});

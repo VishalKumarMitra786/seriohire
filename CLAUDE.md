@@ -1,6 +1,6 @@
 # SerioHire: working agreement for agents and humans
 
-Product: a simple, low-cost, ADA-compliant (WCAG 2.2 AA) job board. Two roles (Poster, Applicant). Every job post and every application costs 1 credit (₹10 in India). International users see their local currency. Only serious people take part.
+Product: a simple, low-cost, ADA-compliant (WCAG 2.2 AA) job board. Two roles (Poster, Applicant). Every job post and every application costs 1 credit (₹10). Everyone sees and pays in INR until Razorpay international payments are approved (R24); set `INTERNATIONAL_PAYMENTS` to true (public/js/config.js, and the same name in the functions environment) to restore local currency for international users. Only serious people take part.
 
 ## How we build (SDLC)
 Requirements -> Design -> Build -> Test -> Release -> Operate. Read `docs/sdlc/PROCESS.md` before starting any task. Work comes from `docs/sdlc/ROADMAP.md`; every change traces to a requirement ID in `docs/sdlc/REQUIREMENTS.md`.

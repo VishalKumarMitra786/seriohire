@@ -3,7 +3,7 @@ import { packsFor, money } from './pricing.js';
 import { LEGAL, UPDATED } from './legal.js';
 import { welcomeHtml, emptyJobsHtml } from './home.js';
 import { SIGNIN_METHODS } from './config.js';
-import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert } from './currency.js';
+import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert, multiCurrency } from './currency.js';
 
 const $main = document.getElementById('main');
 const $nav = document.getElementById('nav-list');
@@ -14,6 +14,10 @@ const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 const when = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const label = s => s[0].toUpperCase() + s.slice(1);
 // Show packages in the visitor's currency (INR in India); if the job was listed in another currency, show the original too.
+// R24: with the switch off there is no Currency field; the code always stores INR. With it on, the select returns.
+const currencyField = () => multiCurrency() ? `<label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>` : '';
+const pkgHint = optional => multiCurrency() ? `(per year${optional ? ', optional' : ''})` : `(\u20B9 per year${optional ? ', optional' : ''})`;
+const formCurrency = () => multiCurrency() ? $('cur').value : 'INR';
 const pkg = j => { const v = viewerCurrency(); const orig = money(j.expected, j.currency);
   if (v === j.currency) return orig;
   return `≈ ${money(convert(j.expected, j.currency, v), v, { approx: true })} (listed as ${orig})`; };
@@ -62,9 +66,9 @@ function renderNav() {
       link('#/wallet', `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`) +
       `<li><button id="out" type="button" title="${esc(u.name)}"><span class="avatar" aria-hidden="true">${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>Sign out</button></li>`
       : link('#/signin', 'Sign in'));
-  $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" class="vc">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
+  if (multiCurrency()) $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" class="vc">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
   renderHdrCredits(u, route);
-  document.getElementById('vc').addEventListener('change', e => { setViewerCurrency(e.target.value); render(false).then(() => document.getElementById('vc')?.focus()); });
+  document.getElementById('vc')?.addEventListener('change', e => { setViewerCurrency(e.target.value); render(false).then(() => document.getElementById('vc')?.focus()); });
   document.getElementById('out')?.addEventListener('click', async () => { await store.signOut(); location.hash = '#/'; render(); });
 }
 
@@ -90,7 +94,7 @@ const views = {
           <h1 id="h">Hire or get hired. <mark>Seriously.</mark></h1>
           <p class="lead">Find a job or find people.</p>
           <div class="actions">${actions}</div>
-          <p class="fine">1 credit per post or application.</p>
+          <p class="fine">1 credit per post or application.${multiCurrency() ? '' : ' A credit costs \u20B910.'}</p>
         </div>
         ${HERO_ART}
       </section>
@@ -132,8 +136,8 @@ const views = {
         <label for="hd">Role you want</label><input id="hd" required maxlength="80">
         <label for="l">Location <span class="hint">(city, country, or Remote)</span></label><input id="l" required maxlength="80" autocomplete="off">
         <label for="sk">Skills <span class="hint">(separate with commas, up to ${RULES.skillsMax})</span></label><input id="sk" required autocomplete="off">
-        <label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>
-        <label for="e">Expected package <span class="hint">(per year, optional)</span></label><input id="e" type="number" inputmode="numeric" min="0">
+        ${currencyField()}
+        <label for="e">Expected package <span class="hint">${pkgHint(true)}</span></label><input id="e" type="number" inputmode="numeric" min="0">
         <label for="a">About you <span class="hint">(up to ${LIMITS.descMax} characters; no links, emails or phone numbers)</span></label><textarea id="a" maxlength="${LIMITS.descMax}"></textarea>
         <label style="font-weight:400"><input type="checkbox" id="lo" style="width:auto;min-height:0"> I recently lost my job. <span class="hint">Employers see this and you are shown first.</span></label>
         <p id="err" class="error" role="alert"></p>
@@ -145,7 +149,7 @@ const views = {
         <p class="muted">${esc(t.location)} · ${esc((t.skills || []).join(', '))}</p>${t.open && t.expires > Date.now() ? `<button class="btn secondary" type="button" data-closet="${t.id}">Close this post</button>` : ''}</article>`).join('') || '<p>No posts yet.</p>'}`,
       after() {
         document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
-          try { await store.createTalent({ headline: $('hd').value, location: $('l').value, skills: $('sk').value, currency: $('cur').value, expected: $('e').value, about: $('a').value, laidOff: $('lo').checked });
+          try { await store.createTalent({ headline: $('hd').value, location: $('l').value, skills: $('sk').value, currency: formCurrency(), expected: $('e').value, about: $('a').value, laidOff: $('lo').checked });
             say('Posted. Employers can now find you.'); render(false); } catch (x) { if (sb) sb.disabled = false; fail($('err'), x); } });
         $main.querySelectorAll('[data-closet]').forEach(b => b.addEventListener('click', async () => { await store.closeTalent(b.dataset.closet); say('Post closed.'); render(false); })); } };
   },
@@ -240,8 +244,8 @@ const views = {
       <form class="card" id="f" novalidate>
         <label for="t">Job title</label><input id="t" required maxlength="80">
         <label for="l">Location <span class="hint">(city, country, or Remote)</span></label><input id="l" required maxlength="80" autocomplete="off">
-        <label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>
-        <label for="e">Expected package <span class="hint">(per year)</span></label><input id="e" type="number" inputmode="numeric" min="0">
+        ${currencyField()}
+        <label for="e">Expected package <span class="hint">${pkgHint(false)}</span></label><input id="e" type="number" inputmode="numeric" min="0">
         <label for="d">Short description <span class="hint">(2 or 3 lines, up to ${LIMITS.descMax} characters)</span></label>
         <textarea id="d" maxlength="${LIMITS.descMax}" aria-describedby="count"></textarea><p id="count" class="hint">0 / ${LIMITS.descMax}</p>
         <p class="hint">For quality, descriptions cannot contain links, emails or phone numbers. Jobs stay open for ${RULES.jobDays} days.</p>
@@ -253,7 +257,7 @@ const views = {
       after() {
         const d = document.getElementById('d'); d.addEventListener('input', () => document.getElementById('count').textContent = `${d.value.length} / ${LIMITS.descMax}`);
         document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const err = document.getElementById('err'); const sb = e.target.querySelector('button[type=submit], .btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
-          try { await store.createJob({ title: $('t').value, location: $('l').value, currency: $('cur').value, expected: $('e').value, description: d.value }, $('jd').files[0]);
+          try { await store.createJob({ title: $('t').value, location: $('l').value, currency: formCurrency(), expected: $('e').value, description: d.value }, $('jd').files[0]);
             say('Job posted.'); location.hash = '#/myjobs'; render(); } catch (x) { fail(err, x); if (sb) sb.disabled = false; } }); } };
   },
 
@@ -305,23 +309,28 @@ const views = {
   '/wallet': async () => {
     const u = store.session(); if (!u) return redirect('#/signin');
     let rows = []; try { rows = await store.history(); } catch { rows = null; }
-    const cur = viewerCurrency(); const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
-    const payCur = walletPay || ((cur === 'INR' || /^Asia\/(Calcutta|Kolkata)$/.test(tz)) ? 'INR' : 'USD'); const packs = packsFor(payCur);
-    return { title: 'Credits', html: `
-      <h1 id="h">Credits</h1><p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post, application or "looking for work" post uses 1 credit.</p>
+    const intl = multiCurrency(); const cur = viewerCurrency(); const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
+    const payCur = !intl ? 'INR' : walletPay || ((cur === 'INR' || /^Asia\/(Calcutta|Kolkata)$/.test(tz)) ? 'INR' : 'USD'); const packs = packsFor(payCur);
+    const top = intl ? `<p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post, application or "looking for work" post uses 1 credit.</p>
       <label for="pay">Pay in</label>
       <select id="pay" style="width:auto"><option value="INR" ${payCur === 'INR' ? 'selected' : ''}>INR: UPI, cards, netbanking</option><option value="USD" ${payCur === 'USD' ? 'selected' : ''}>USD: international cards</option></select>
-      <p class="muted">${cur === payCur ? '' : `About ${money(packs[0].price, cur)} for ${packs[0].credits} credits in ${cur}; your bank converts it. `}UPI works with INR only.</p>
+      <p class="muted">${cur === payCur ? '' : `About ${money(packs[0].price, cur)} for ${packs[0].credits} credits in ${cur}; your bank converts it. `}UPI works with INR only.</p>`
+      : `<p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}.</p>
+      <p>1 credit costs ${money(packs[0].price / packs[0].credits, 'INR')}. Prices are in Indian rupees (INR).</p>
+      <p class="muted">Each post or application uses 1 credit.</p>`;
+    return { title: 'Credits', html: `
+      <h1 id="h">Credits</h1>${top}
       <h2>Buy credits</h2>
-      <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} <span class="muted">(${money(k.price / k.credits, payCur)} each)</span></p>
+      <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} ${k.credits > 1 ? `<span class="muted">(${money(k.price / k.credits, payCur)} each)</span>` : ''}</p>
         <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}</button></div>`).join('')}</div>
+      ${intl ? '' : '<p class="muted">Pay with UPI, cards or netbanking.</p>'}
       <h2 id="hh">History</h2>
       ${rows === null ? '<p role="alert">Could not load your history. Try again later.</p>' : !rows.length ? '<p class="muted">Nothing yet. Buy credits or post to get started.</p>' : `<ul class="history" aria-labelledby="hh">${rows.map(r => `<li>
         <div class="h-main"><strong>${esc(r.title)}</strong>${r.detail ? `<span class="muted">${esc(r.detail)}</span>` : ''}<span class="muted">${esc(new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))}</span></div>
         <div class="h-side"><span class="h-amt">${r.credits > 0 ? '+' + r.credits : r.credits < 0 ? '\u2212' + Math.abs(r.credits) : '0'} credit${Math.abs(r.credits) === 1 ? '' : 's'}</span><span class="chip st-${esc(r.status.toLowerCase().replace(/ /g, '-'))}">${esc(r.status)}</span></div></li>`).join('')}</ul>`}
       <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay.</p>`,
       after() {
-        $('pay').addEventListener('change', e => { walletPay = e.target.value; render(false); });
+        $('pay')?.addEventListener('change', e => { walletPay = e.target.value; render(false); });
         $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => {
           const all = [...$main.querySelectorAll('[data-pack]')]; if (all.some(x => x.disabled)) return;
           all.forEach(x => (x.disabled = true)); $main.setAttribute('aria-busy', 'true');

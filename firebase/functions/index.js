@@ -21,7 +21,7 @@ const life = require('./lifecycle');
 const tal = require('./talent');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
-const { packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
+const { currencyAllowed, packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
 // Same rules as public/js/store.js. Keep conversations on the platform: no links, emails or phone numbers.
@@ -162,6 +162,7 @@ exports.getFileUrl = onCall(async (req) => {
 
 exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET], maxInstances: 5 }, async (req) => {
   const uid = need(req); const { currency, packIndex } = req.data || {};
+  if (!currencyAllowed(currency)) throw new HttpsError('invalid-argument', 'Payments are in Indian rupees (INR) only.');
   const pack = packFor(currency, packIndex); if (!pack) throw new HttpsError('invalid-argument', 'Unknown pack.');
   if (!(await db.doc(`users/${uid}`).get()).exists) throw new HttpsError('failed-precondition', 'Finish sign-up first.');
   const Razorpay = require('razorpay'); const rz = new Razorpay({ key_id: RZP_KEY_ID.value(), key_secret: RZP_KEY_SECRET.value() });

@@ -50,13 +50,14 @@ test('R6: links in a job description are rejected', async ({ page }) => {
   await expect(page.locator('#err')).toContainText('Links are not allowed');
 });
 
-test('R5: a UK visitor sees GBP with the original currency noted', async ({ browser }) => {
-  const seed = await browser.newContext({ locale: 'en-IN' }); await demoOnly(seed); const p = await seed.newPage();
+const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true; export const SIGNIN_METHODS = [\'email\'];' }));
+test('R5 (under INTERNATIONAL_PAYMENTS=true): a UK visitor sees GBP with the original currency noted', async ({ browser }) => {
+  const seed = await browser.newContext({ locale: 'en-IN' }); await demoOnly(seed); await intlOn(seed); const p = await seed.newPage();
   await signIn(p, 'boss3@x.com', 'poster'); await navTo(p, 'Credits'); await p.click('text=Pay ₹45'); await navTo(p, 'Post job');
   await p.fill('#t', 'Dev'); await p.fill('#l', 'Pune'); await p.fill('#e', '1200000'); await p.fill('#d', 'APIs'); await p.click('button:has-text("Post job")');
   await expect(p.locator('h1')).toHaveText('My jobs');
   const state = await p.evaluate(() => localStorage.getItem('jb_demo_v1'));
-  const uk = await browser.newContext({ locale: 'en-GB' }); await demoOnly(uk); const q = await uk.newPage();
+  const uk = await browser.newContext({ locale: 'en-GB' }); await demoOnly(uk); await intlOn(uk); const q = await uk.newPage();
   await q.goto('/'); await q.evaluate(s => localStorage.setItem('jb_demo_v1', s), state); await q.reload();
   await expect(q.locator('article dl dd').nth(1)).toContainText('£'); await expect(q.locator('article dl dd').nth(1)).toContainText('listed as');
 });

@@ -7,7 +7,7 @@ Demo mode keeps data in the browser (localStorage); payments are simulated. Use 
 ## What is built
 - Poster: post job (title, location, currency, current package, expected package, 280-char description, optional JD file), see applicants, download resumes, set status, close job.
 - Applicant: browse/search jobs, apply with a resume (PDF/Word), track status (Applied, Shortlisted, Interview, Offered, Rejected).
-- Credits: every post and application costs 1 credit. India sees INR (₹10 per credit); every other region sees its own local currency (detected from browser language), with packs converted from USD. A currency menu in the header lets anyone override it.
+- Credits: every post and application costs 1 credit. Everyone sees and pays in INR (₹10 per credit) while `INTERNATIONAL_PAYMENTS` is false (R24, default). Set it true (public/js/config.js and the functions environment) to get local currency by region, USD packs and the header currency menu back.
 - Currency: job packages are shown in the visitor currency with "≈" plus the original listing currency. Rates in `public/js/currency.js` are approximate placeholders; replace with a daily rates feed before launch.
 - Accessibility: skip link, landmarks, labelled fields, focus moves to the page heading on navigation, live-region announcements, 44px targets, light/dark, reduced motion. axe-core (WCAG 2.2 AA) reports no violations on every screen.
 
