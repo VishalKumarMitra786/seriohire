@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { openMenu, navTo, signOut, menuVisible } from './nav.mjs';
+import { openMenu, navTo, signOut, menuVisible, withSigninMethods } from './nav.mjs';
 import fs from 'node:fs';
 
 const pdf = (name) => { const p = `/tmp/${name}.pdf`; fs.writeFileSync(p, '%PDF-1.4 test'); return p; };
@@ -50,7 +50,7 @@ test('R6: links in a job description are rejected', async ({ page }) => {
   await expect(page.locator('#err')).toContainText('Links are not allowed');
 });
 
-const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true;' }));
+const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true; export const SIGNIN_METHODS = [\'email\'];' }));
 test('R5 (under INTERNATIONAL_PAYMENTS=true): a UK visitor sees GBP with the original currency noted', async ({ browser }) => {
   const seed = await browser.newContext({ locale: 'en-IN' }); await demoOnly(seed); await intlOn(seed); const p = await seed.newPage();
   await signIn(p, 'boss3@x.com', 'poster'); await navTo(p, 'Credits'); await p.click('text=Pay ₹45'); await navTo(p, 'Post job');
@@ -88,7 +88,8 @@ test('wallet shows a transaction history with status, accessible', async ({ page
   await a11y(page, 'wallet history');
 });
 
-test('R18 sign in with Google, and with a phone code, in demo mode', async ({ page }) => {
+test('R18 sign in with Google, and with a phone code, in demo mode (all methods enabled by flag)', async ({ page, context }) => {
+  await withSigninMethods(context, ['email', 'google', 'phone']);
   await page.goto('/#/signin'); await page.click('button:has-text("Use Google")');
   await openMenu(page); await expect(page.locator('nav >> text=Sign out')).toBeVisible();
   await signOut(page);

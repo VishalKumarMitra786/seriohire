@@ -9,3 +9,6 @@ export async function navTo(page, text) {
   await openMenu(page); await page.click(`nav >> text=${text}`);
 }
 export async function signOut(page) { await openMenu(page); await page.click('#out'); }
+// R18: override the sign-in flag (public/js/config.js) for a test, like the currency flag overrides do. Demo mode, no real config.
+export const withSigninMethods = (context, methods) => context.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript',
+  body: `export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = false; export const SIGNIN_METHODS = ${JSON.stringify(methods)};` }));

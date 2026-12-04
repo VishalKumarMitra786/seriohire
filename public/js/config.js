@@ -7,3 +7,9 @@ export const FIREBASE_CONFIG = await import('./config.local.js').then((m) => m.F
 // Set true once Razorpay international payments are approved: R5 local currency and the R21 menu item return, with no other code change.
 // The design doc (public-counter-and-inr.md) calls this MULTI_CURRENCY; currency.js re-exports it under that name. Holds no secret.
 export const INTERNATIONAL_PAYMENTS = false;
+
+// R18 sign-in methods shown on /signin. Allowed: 'email' (link), 'google', 'phone'. Launch default: email link only.
+// Google and phone code stay in the app; to bring them back edit this list, e.g. ['email', 'google', 'phone'], after the
+// Firebase console prerequisites in docs/sdlc/RUNBOOK.md. The phone reCAPTCHA is only created when a code is requested,
+// so with phone off nothing from reCAPTCHA is loaded. Security rules and Firebase providers are enforced server-side, not here.
+export const SIGNIN_METHODS = ['email'];

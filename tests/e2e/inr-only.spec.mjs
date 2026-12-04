@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { navTo } from './nav.mjs';
 // R24 INR-only switch. Default flag is false; the "true" cases route a config.js that turns it on.
 const demoOnly = (ctx) => ctx.route('**/js/config.local.js', (r) => r.abort());
-const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true;' }));
+const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true; export const SIGNIN_METHODS = [\'email\'];' }));
 test.beforeEach(async ({ context }) => { await demoOnly(context); });
 const axeAll = async (page, label) => {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'wcag2aaa', 'best-practice']).analyze();

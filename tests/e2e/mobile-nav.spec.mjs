@@ -73,7 +73,7 @@ test('choosing a link closes the panel and puts focus on Menu (also for the curr
   await expect(page.locator('h1')).toContainText('Seriously');
 });
 
-const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true;' }));
+const intlOn = (ctx) => ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = true; export const SIGNIN_METHODS = [\'email\'];' }));
 test('R5 under INTERNATIONAL_PAYMENTS=true: changing currency keeps the panel open and focus on the select', async ({ page, context }) => {
   await intlOn(context);
   await page.setViewportSize({ width: 390, height: 800 }); await page.goto('/#/'); await menu(page).click();
