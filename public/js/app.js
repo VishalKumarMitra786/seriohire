@@ -3,6 +3,7 @@ import { packsFor, money } from './pricing.js';
 import { LEGAL, UPDATED } from './legal.js';
 import { welcomeHtml, emptyJobsHtml } from './home.js';
 import { SIGNIN_METHODS } from './config.js';
+import { statsView, applyStats } from './stats-strip.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert, multiCurrency } from './currency.js';
 
 const $main = document.getElementById('main');
@@ -369,5 +370,11 @@ async function render(moveFocus = true) {
   if (cnt && moveFocus) { cnt.focus(); window.scrollTo(0, 0); } else if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
 }
 addEventListener('hashchange', () => render());
+// R23: read the public totals once per page load (the store caches them for the session). Silent on any failure.
+async function renderStats() {
+  let v; try { v = statsView(await store.siteStats()); } catch { v = { state: 'off' }; }
+  applyStats($('stats'), v);
+}
+renderStats();
 try { await store.init(); } catch (e) { console.error(e); } // a bad or expired sign-in link must not stop the app
 render();
