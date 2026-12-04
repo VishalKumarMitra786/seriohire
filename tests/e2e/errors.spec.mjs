@@ -100,7 +100,7 @@ async function kbSignIn(page, email, role) {
 
 test('a11y: sign in, buy credits, post and apply using the keyboard only', async ({ page }) => {
   await kbSignIn(page, 'kb-boss@x.com', 'poster');
-  await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.');
+  await expect(page.locator('h1')).toHaveText('Hi, kb-boss@x.com');
   await tabTo(page, 'nav a[href="#/wallet"]'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('Credits');
   await tabTo(page, '[data-pack="1"]'); await page.keyboard.press('Enter');

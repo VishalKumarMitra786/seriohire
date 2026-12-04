@@ -24,16 +24,17 @@ Type: one system sans stack for everything (no web fonts: speed, CSP). Headlines
 
 ## Patterns
 - **Hero** (home): one headline for both audiences, one short lead, two buttons (Sign up, Browse jobs), one fine-print line, and one inline SVG illustration (`.hero-art`: two people linked to two job cards, one amber check node). It is decorative (aria-hidden), uses only tokens (no photos, fonts or requests), and never shows a sample post that could be mistaken for a real one.
+- **Signed-in home** (`#/`, R20, see `docs/design/signed-in-home.md`): greeting h1 ("Hi, first name"), one balance block (`.card.balance`: credits as real text, "1 credit = 1 post or application.", Buy credits), h2 "What do you want to do?" with Post job, Post skills, Find people, a `nav.quick` (My jobs, My applications, Credits), a `.facts` status note at 0 credits, then "Open jobs" search and list. The hero, How it works and Why a credit appear to signed-out visitors only. The hero art is hidden under 48rem.
 - **Cards** are for items a person acts on (a job, a person, a wallet pack). Sections that explain use plain headings or one soft surface block.
-- **Card anatomy** (`.card.item`): title (`.ct`, h2) -> facts (`dl.info`, one icon + value per row; the name is in a sr-only `dt`) -> chips for skills (`ul.chips`) -> short text -> action bar (`.actions`, ruled above; secondary left, primary right). Radius 18px, soft `--shadow`; hover lifts 3px with `--shadow-up` in 180ms (off with reduced motion; never animate opacity on text).
+- **Card anatomy** (`.card.item`): title (`.ct`, h3 under the list heading; h2 only where the list has no heading of its own, such as Find people) -> facts (`dl.info`, one icon + value per row; the name is in a sr-only `dt`) -> chips for skills (`ul.chips`) -> short text -> action bar (`.actions`, ruled above; secondary left, primary right). Radius 18px, soft `--shadow`; hover lifts 3px with `--shadow-up` in 180ms (off with reduced motion; never animate opacity on text).
 - **Icons**: inline SVG, 20px, 24 viewBox, stroke 1.8 currentColor, round caps, `aria-hidden`, coloured `--primary`. Set: pin (location), coin (expected package), calendar (posted), user (name, applicants). Icons never carry meaning alone: the value text is always beside them. No icon fonts or external files.
 - **Numbered steps** only for a real sequence; always side by side (3 columns), also on phones.
-- **Forms**: visible labels above fields, hints in the label, errors in a role=alert line above the button, the credit cost stated before the button. Choices of two or more options use a select ("I am: Looking for a job / Hiring"), not long radio text.
+- **Forms**: visible labels above fields (never a label on a button), hints in the label, errors in a role=alert line above the button, the credit cost stated before the button. Filter forms align the submit button to the bottom of the fields (`align-items:flex-end`, full width under 40rem); no inline margin hacks. Choices of two or more options use a select ("I am: Looking for a job / Hiring"), not long radio text.
 
 ## Buttons and links (strict)
-- Labels are 1 or 2 words, 3 at most, and only when context needs it. Verb first. Sentence case. No articles, no explanations: "Sign up", "Sign in", "Browse jobs", "Post job", "Apply", "Invite", "Search".
+- Labels are 1 or 2 words, 3 at most, and only when context needs it. Verb first. Sentence case. No articles, no explanations: "Sign up", "Sign in", "Browse jobs", "Post job", "Post skills", "Find people", "Buy credits", "My applications", "Apply", "Invite", "Search". "Add credits" is retired: always "Buy credits".
 - Context lives in aria-label or the nearby heading, never in a longer visible label.
-- One primary per view; secondary is outlined; at most two buttons side by side in a hero.
+- One primary per view, except one repeated per-card action (Apply, Invite) inside a card list. At zero credits on the signed-in home, Buy credits is the primary and Post job is secondary. Secondary is outlined; at most two buttons side by side in a hero.
 - Disabled while a request runs, with aria-busy and a spoken status.
 - Same action, same word everywhere: Sign up (never "Get started", "Join now", "Create account").
 
