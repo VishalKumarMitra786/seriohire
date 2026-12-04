@@ -10,7 +10,7 @@ Memorable element for this change: the **Menu button**. One calm, outlined butto
 
 ## 2. Plan in one paragraph
 
-Under 48rem the header is one slim row: brand, credit count (signed in only), Menu button. The links live in a panel under the row that opens in the page flow (no overlay, no modal, no focus trap). On phones the header is **not sticky**, so it can never cover a focused item and a tall panel cannot fill a landscape screen. From 48rem the header is exactly as today (sticky, full nav, no Menu button) with a safer `scroll-padding-top`.
+Under 78rem (raised from 48rem after measuring, see section 8) the header is one slim row: brand, credit count (signed in only), Menu button. The links live in a panel under the row that opens in the page flow (no overlay, no modal, no focus trap). On phones the header is **not sticky**, so it can never cover a focused item and a tall panel cannot fill a landscape screen. From 48rem the header is exactly as today (sticky, full nav, no Menu button) with a safer `scroll-padding-top`.
 
 Tokens used: `--text`, `--card`, `--surface`, `--border`, `--rule`, `--focus`, `--primary` (avatar only, existing). No new colour, font or radius.
 

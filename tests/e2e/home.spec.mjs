@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openMenu, navTo, signOut, menuVisible } from './nav.mjs';
 // R20 signed-in home. Runs in the mobile (390px) and desktop projects, light and dark.
 const demoOnly = (ctx) => ctx.route('**/js/config.local.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export default {};' }));
 test.beforeEach(async ({ context }) => { await demoOnly(context); });
@@ -9,7 +10,7 @@ const axeAll = async (page, label) => {
 };
 const signIn = async (page, email = 'asha@x.com', name = 'Asha Rao') => {
   await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', name); await page.click('button:has-text("Send link")');
-  await expect(page.locator('nav .credit')).toBeVisible(); await page.goto('/#/'); await expect(page.locator('h1')).toContainText('Hi,');
+  await expect(page.locator('header.site .credit:visible')).toBeVisible(); await page.goto('/#/'); await expect(page.locator('h1')).toContainText('Hi,');
 };
 const setCredits = (page, n) => page.evaluate((n) => { const db = JSON.parse(localStorage.getItem('jb_demo_v1')); db.users[db.session].credits = n; localStorage.setItem('jb_demo_v1', JSON.stringify(db)); }, n)
   .then(() => page.reload()).then(() => expect(page.locator('h1')).toContainText('Hi,'));
@@ -34,7 +35,7 @@ test('signed in: start panel replaces marketing; one h1; links and balance match
   await expect(page.locator('h1')).toHaveText('Hi, Asha'); await expect(page.locator('h1')).toHaveCount(1);
   for (const t of ['Seriously', 'How it works', 'Why a credit']) await expect(page.locator('main')).not.toContainText(t);
   await expect(page.locator('.hero-art')).toHaveCount(0);
-  await expect(page.locator('.balance .credit')).toHaveText(await page.locator('nav .credit').innerText());
+  await expect(page.locator('.balance .credit')).toHaveText(await page.locator('header.site .credit:visible').innerText());
   await expect(page.locator('.balance')).toContainText('Your credits');
   await expect(page.locator('main .facts')).toHaveCount(0);
   const links = { 'Buy credits': '#/wallet', 'Post job': '#/post', 'Post skills': '#/looking', 'Find people': '#/talent', 'My jobs': '#/myjobs', 'My applications': '#/my', 'Credits': '#/wallet' };
@@ -47,7 +48,7 @@ test('signed in: start panel replaces marketing; one h1; links and balance match
 
 test('signed in: signing out and in switches home without a reload', async ({ page }) => {
   await signIn(page);
-  await page.click('text=Sign out'); await expect(page.locator('h1')).toContainText('Seriously');
+  await signOut(page); await expect(page.locator('h1')).toContainText('Seriously');
 });
 
 test('zero credits: note shown and Buy credits is the only filled button besides card Apply', async ({ page }) => {

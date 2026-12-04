@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openMenu, navTo, signOut, menuVisible } from './nav.mjs';
 import fs from 'node:fs';
 
 const pdf = (name) => { const p = `/tmp/${name}.pdf`; fs.writeFileSync(p, '%PDF-1.4 test'); return p; };
@@ -12,7 +13,7 @@ const signIn = async (page, email, role) => {
   await page.click('button:has-text("Send link")');
 };
 const demoState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('jb_demo_v1')));
-const buy = async (page, text) => { await page.click('nav >> text=Credits'); await page.click(`text=${text}`); };
+const buy = async (page, text) => { await navTo(page, 'Credits'); await page.click(`text=${text}`); };
 
 test.use({ locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
 test.beforeEach(async ({ context }) => { await context.route('**/js/config.local.js', (r) => r.abort()); });
@@ -55,12 +56,12 @@ test('errors: the app still renders when store.init() throws', async ({ page }) 
   await stubData(page, `init: async () => { throw new Error('bad sign-in link'); }`);
   await page.goto('/');
   await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.');
-  await expect(page.locator('nav >> text=Sign in')).toBeVisible();
+  await openMenu(page); await expect(page.locator('nav >> text=Sign in')).toBeVisible();
 });
 
 test('R1 double-clicking Post job creates exactly one job and spends one credit', async ({ page }) => {
   await slowDemo(page);
-  await signIn(page, 'dbl-poster@x.com', 'poster'); await buy(page, 'Pay ₹45'); await page.click('nav >> text=Post job');
+  await signIn(page, 'dbl-poster@x.com', 'poster'); await buy(page, 'Pay ₹45'); await navTo(page, 'Post job');
   await page.fill('#t', 'Dbl'); await page.fill('#l', 'Pune'); await page.fill('#d', 'APIs');
   await page.dblclick('button:has-text("Post job")');
   await expect(page.locator('h1')).toHaveText('My jobs');
@@ -71,9 +72,9 @@ test('R1 double-clicking Post job creates exactly one job and spends one credit'
 
 test('R2 double-clicking Submit application creates exactly one application and spends one credit', async ({ page }) => {
   await slowDemo(page);
-  await signIn(page, 'dbl-boss@x.com', 'poster'); await buy(page, 'Pay ₹45'); await page.click('nav >> text=Post job');
+  await signIn(page, 'dbl-boss@x.com', 'poster'); await buy(page, 'Pay ₹45'); await navTo(page, 'Post job');
   await page.fill('#t', 'Target'); await page.fill('#l', 'Pune'); await page.fill('#d', 'APIs'); await page.click('button:has-text("Post job")');
-  await expect(page.locator('h1')).toHaveText('My jobs'); await page.click('text=Sign out');
+  await expect(page.locator('h1')).toHaveText('My jobs'); await signOut(page);
   await signIn(page, 'dbl-seeker@x.com', 'seeker'); await buy(page, 'Pay ₹45'); await page.goto('/#/');
   await page.click('.btn:has-text("Apply") >> nth=0'); await page.setInputFiles('#r', pdf('dbl-resume'));
   await page.dblclick('button:has-text("Submit application")');
@@ -91,6 +92,14 @@ async function tabTo(page, selector, max = 80) {
   }
   throw new Error(`not reachable by keyboard: ${selector}`);
 }
+// Reach a header link by keyboard: open Menu first when the nav is collapsed.
+async function kbNav(page, href) {
+  if (await menuVisible(page)) {
+    if (href === '#/wallet') return tabTo(page, '#hdr-credits');
+    if ((await page.locator('#menu-btn').getAttribute('aria-expanded')) === 'false') { await tabTo(page, '#menu-btn'); await page.keyboard.press('Enter'); }
+  }
+  await tabTo(page, `nav a[href="${href}"]`);
+}
 async function kbSignIn(page, email, role) {
   await page.goto('/#/signin');
   await tabTo(page, '#email'); await page.keyboard.type(email);
@@ -101,23 +110,24 @@ async function kbSignIn(page, email, role) {
 test('a11y: sign in, buy credits, post and apply using the keyboard only', async ({ page }) => {
   await kbSignIn(page, 'kb-boss@x.com', 'poster');
   await expect(page.locator('h1')).toHaveText('Hi, kb-boss@x.com');
-  await tabTo(page, 'nav a[href="#/wallet"]'); await page.keyboard.press('Enter');
+  await kbNav(page, '#/wallet'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('Credits');
   await tabTo(page, '[data-pack="1"]'); await page.keyboard.press('Enter');
   await expect(page.locator('.credit').first()).toHaveText(/7/);
-  await tabTo(page, 'nav a[href="#/post"]'); await page.keyboard.press('Enter');
+  await kbNav(page, '#/post'); await page.keyboard.press('Enter');
   await tabTo(page, '#t'); await page.keyboard.type('Keyboard Role');
   await tabTo(page, '#l'); await page.keyboard.type('Remote');
   await tabTo(page, '#d'); await page.keyboard.type('Built without a mouse.');
   await tabTo(page, 'button[type=submit]'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('My jobs');
+  if (await menuVisible(page) && (await page.locator('#menu-btn').getAttribute('aria-expanded')) === 'false') { await tabTo(page, '#menu-btn'); await page.keyboard.press('Enter'); }
   await tabTo(page, '#out'); await page.keyboard.press('Enter');
 
   await kbSignIn(page, 'kb-seeker@x.com', 'seeker');
-  await tabTo(page, 'nav a[href="#/wallet"]'); await page.keyboard.press('Enter');
+  await kbNav(page, '#/wallet'); await page.keyboard.press('Enter');
   await tabTo(page, '[data-pack="1"]'); await page.keyboard.press('Enter');
   await expect(page.locator('.credit').first()).toHaveText(/7/);
-  await tabTo(page, 'nav a[href="#/"]'); await page.keyboard.press('Enter');
+  await kbNav(page, '#/'); await page.keyboard.press('Enter');
   await tabTo(page, 'a[href^="#/apply/"]'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toContainText('Apply: Keyboard Role');
   // A native file chooser cannot be driven by keystrokes in automation: confirm it is focusable, then attach directly.
@@ -131,7 +141,7 @@ test.describe('dark mode', () => {
   test('axe: home and wallet have zero violations in dark mode', async ({ page }) => {
     expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
     await page.goto('/'); await expect(page.locator('h1')).toHaveText('Hire or get hired. Seriously.'); await axe(page, 'home (dark)');
-    await signIn(page, 'dark@x.com', 'seeker'); await page.click('nav >> text=Credits');
+    await signIn(page, 'dark@x.com', 'seeker'); await navTo(page, 'Credits');
     await expect(page.locator('h1')).toHaveText('Credits'); await axe(page, 'wallet (dark)');
   });
 });
