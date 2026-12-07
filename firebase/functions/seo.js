@@ -1,5 +1,7 @@
 // Server-rendered, crawlable pages. The app itself is a client-side SPA, which search engines cannot index job by job.
-const SITE = 'https://seriohire.com';
+const DEFAULT_SITE = 'https://seriohire.com';
+// Host for canonical URLs and the sitemap. Production default; staging sets SITE_URL (firebase/functions/env/staging.env). Invalid values fall back to production.
+const siteOf = (v) => { const s = String(v || '').trim().replace(/\/+$/, ''); return /^https:\/\/[a-z0-9.-]+$/i.test(s) ? s : DEFAULT_SITE; };
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 const jobPath = (j) => `/jobs/${j.id}-${slug(j.title)}`;
@@ -18,26 +20,27 @@ function jobPostingLd(j) {
 }
 const ldScript = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 
-const page = ({ title, desc, path, body, ld = '' }) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${SITE}${path}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="SerioHire"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${SITE}${path}">
+const page = ({ title, desc, path, body, ld = '', site = DEFAULT_SITE }) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${site}${path}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="SerioHire"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${site}${path}">
 <meta name="twitter:card" content="summary"><link rel="stylesheet" href="/css/styles.css">${ld}</head><body>
 <a class="skip" href="#main">Skip to main content</a><header class="site"><a class="brand" href="/">SerioHire</a><nav aria-label="Main"><ul><li><a href="/jobs">All jobs</a></li><li><a href="/#/signin">Sign in</a></li></ul></nav></header>
 <main id="main">${body}</main></body></html>`;
 
-function renderJob(j) {
+function renderJob(j, site) {
   const t = `${j.title} in ${j.location} | SerioHire`;
-  return page({ title: t, desc: `${j.title} in ${j.location}. ${j.description}`.slice(0, 155), path: jobPath(j), ld: ldScript(jobPostingLd(j)), body: `
+  return page({ title: t, desc: `${j.title} in ${j.location}. ${j.description}`.slice(0, 155), path: jobPath(j), site: siteOf(site), ld: ldScript(jobPostingLd(j)), body: `
 <article><h1>${esc(j.title)}</h1>
 <dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd><dt>Posted by</dt><dd>${esc(j.ownerName)}</dd><dt>Posted</dt><dd>${new Date(j.created).toDateString()}</dd></dl>
 <p>${esc(j.description)}</p><p><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="/#/apply/${esc(j.id)}">Apply on SerioHire</a></p></article>` });
 }
-function renderIndex(jobs) {
-  return page({ title: 'Open jobs | SerioHire', desc: 'Browse open jobs from serious employers. Every post and application on SerioHire is paid, so there is no spam.', path: '/jobs',
+function renderIndex(jobs, site) {
+  return page({ title: 'Open jobs | SerioHire', desc: 'Browse open jobs from serious employers. Every post and application on SerioHire is paid, so there is no spam.', path: '/jobs', site: siteOf(site),
     body: `<h1>Open jobs</h1>${jobs.map(j => `<article class="card"><h2 style="margin:0"><a href="${jobPath(j)}">${esc(j.title)}</a></h2><p class="muted">${esc(j.location)}</p><p>${esc(j.description)}</p></article>`).join('') || '<p>No open jobs right now.</p>'}` });
 }
-function renderSitemap(jobs) {
-  const u = (loc, last) => `<url><loc>${SITE}${loc}</loc>${last ? `<lastmod>${iso(last).slice(0, 10)}</lastmod>` : ''}</url>`;
+function renderSitemap(jobs, site) {
+  const host = siteOf(site);
+  const u = (loc, last) => `<url><loc>${host}${loc}</loc>${last ? `<lastmod>${iso(last).slice(0, 10)}</lastmod>` : ''}</url>`;
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u('/')}${u('/jobs')}${jobs.map(j => u(jobPath(j), j.created)).join('')}</urlset>`;
 }
-module.exports = { jobPath, jobPostingLd, renderJob, renderIndex, renderSitemap, slug };
+module.exports = { siteOf, DEFAULT_SITE, jobPath, jobPostingLd, renderJob, renderIndex, renderSitemap, slug };

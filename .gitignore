@@ -14,3 +14,5 @@ public/js/config.local.js
 *.key
 firebase-adminsdk*.json
 .runtimeconfig.json
+firebase.staging.json
+firebase.production.json

@@ -289,21 +289,22 @@ exports.reportJob = onCall(async (req) => {
 
 // ---- SEO: crawlable pages, served through Firebase Hosting rewrites and cached at the CDN ----
 const seo = require('./seo');
+const SITE_URL = defineString('SITE_URL', { default: seo.DEFAULT_SITE }); // staging.env sets the staging host (R22)
 const live = () => db.collection('jobs').where('open', '==', true).where('expires', '>', Date.now());
 const cache = (res) => res.set('Cache-Control', 'public, max-age=300, s-maxage=3600');
 exports.jobPage = onRequest(async (req, res) => {
   const m = req.path.match(/^\/jobs\/([A-Za-z0-9]+)/); const snap = m && await db.doc(`jobs/${m[1]}`).get();
   const j = snap?.exists && { id: snap.id, ...snap.data() };
   if (!j || !j.open || j.expires < Date.now()) return res.status(410).send('This job is no longer available.'); // 410 tells Google to drop it
-  cache(res); res.type('html').send(seo.renderJob(j));
+  cache(res); res.type('html').send(seo.renderJob(j, SITE_URL.value()));
 });
 exports.jobsIndex = onRequest(async (req, res) => {
   const s = await live().orderBy('expires').limit(100).get(); const jobs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.created - a.created);
-  cache(res); res.type('html').send(seo.renderIndex(jobs));
+  cache(res); res.type('html').send(seo.renderIndex(jobs, SITE_URL.value()));
 });
 exports.sitemap = onRequest(async (req, res) => {
   const s = await live().orderBy('expires').limit(5000).get();
-  cache(res); res.type('xml').send(seo.renderSitemap(s.docs.map(d => ({ id: d.id, ...d.data() }))));
+  cache(res); res.type('xml').send(seo.renderSitemap(s.docs.map(d => ({ id: d.id, ...d.data() })), SITE_URL.value()));
 });
 
 // ---- R10, R12 and cleanup: scheduled jobs (no paid services; Cloud Scheduler free tier covers 3 jobs, then about 10 paise each per month) ----
