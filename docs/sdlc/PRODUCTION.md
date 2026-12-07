@@ -6,7 +6,7 @@ Never paste real keys, secrets or the service-account file into chat, git, docs 
 ## What changes in the repo (summary)
 | Change | Files | Why |
 |---|---|---|
-| Per-environment Hosting config (CSP auth hosts, staging noindex) | new `scripts/render-firebase-config.mjs`, unit test in `tests/unit/`, `firebase.json` stays the template | CSP `frame-src` is pinned to staging hosts; production needs the `seriohire-prod.firebaseapp.com` and `seriohire-prod.web.app` hosts and must not trust staging (see ADR 0001 decision 5) |
+| Per-environment Hosting config (CSP auth hosts, staging noindex) | new `scripts/render-firebase-config.mjs`, unit test in `tests/unit/`, `firebase.json` stays the template | Production deploys must use the rendered `firebase.production.json` (`--config`), never the template `firebase.json`, whose `frame-src` lists staging hosts; production needs the `seriohire-prod.firebaseapp.com` and `seriohire-prod.web.app` hosts and must not trust staging (see ADR 0001 decision 5) |
 | Site URL parameter | `firebase/functions/seo.js` (`SITE` becomes a param, default `https://seriohire.com`), `firebase/functions/index.js` if the param is declared there; unit test | staging pages and sitemap currently claim `seriohire.com` as canonical |
 | `.firebaserc` with aliases `staging`, `production` | new `.firebaserc` (project ids are not secret; check `scripts/secret-scan.mjs` does not forbid it) | local convenience only; workflows keep `--project` |
 | Production deploy workflow | new `.github/workflows/deploy-production.yml` | manual dispatch, `environment: production`, runs scan + test, writes `config.local.js` from `FIREBASE_WEB_CONFIG`, renders production config, deploys `firestore,storage,hosting` |

@@ -11,14 +11,14 @@ export const ENVIRONMENTS = {
   production: { project: 'seriohire-prod', site: 'https://seriohire.com', authHosts: ['seriohire-prod.firebaseapp.com', 'seriohire-prod.web.app'], noindex: false },
 };
 const ALL_AUTH_HOSTS = Object.values(ENVIRONMENTS).flatMap((e) => e.authHosts);
-// Production also serves from its custom domain, which must be allowed in frame-src for sign-in iframes.
-const EXTRA_HOSTS = { production: ['seriohire.com'] };
+// Production's custom domain is deliberately NOT in frame-src: authDomain stays <project>.firebaseapp.com (ADR 0001 decision 4).
+// Add it, with a test, in the change that moves authDomain to seriohire.com.
 
-const env = (name) => { const e = ENVIRONMENTS[name]; if (!e) throw new Error(`Unknown environment "${name}". Use one of: ${Object.keys(ENVIRONMENTS).join(', ')}`); return e; };
+const env = (name) => { const e = Object.hasOwn(ENVIRONMENTS, name) ? ENVIRONMENTS[name] : undefined; if (!e) throw new Error(`Unknown environment "${name}". Use one of: ${Object.keys(ENVIRONMENTS).join(', ')}`); return e; };
 
 export function frameSrc(csp, name) {
   const e = env(name);
-  const hosts = [...e.authHosts, ...(EXTRA_HOSTS[name] || [])].map((h) => `https://${h}`);
+  const hosts = e.authHosts.map((h) => `https://${h}`);
   return csp.replace(/frame-src ([^;]*)/, (_, list) => {
     const kept = list.split(/\s+/).filter((t) => t && !ALL_AUTH_HOSTS.some((h) => t === `https://${h}`) && t !== 'https://seriohire.com');
     return `frame-src ${[...kept, ...hosts].join(' ')}`;

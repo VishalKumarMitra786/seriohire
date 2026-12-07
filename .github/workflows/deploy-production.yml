@@ -22,11 +22,18 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Validate inputs
+      - name: Validate inputs and required secrets (values are never printed)
         env:
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
           ONLY: ${{ inputs.only }}
         run: |
-          printf '%s' "$ONLY" | grep -Eq '^[a-z]+(,[a-z]+)*$' || { echo 'only must be a comma-separated list such as firestore,storage,hosting'; exit 1; }
+          re='^[a-z]+(,[a-z]+)*$'   # bash matches the whole value, so any newline fails
+          [[ $ONLY =~ $re ]] || { echo 'only must be a comma-separated list such as firestore,storage,hosting'; exit 1; }
+          for n in RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET; do
+            [ -n "$(printenv "$n")" ] || { echo "$n is empty in the production environment"; exit 1; }
+          done
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
@@ -40,9 +47,11 @@ jobs:
         env:
           WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
         run: printf 'export const FIREBASE_CONFIG = %s;\n' "$WEB_CONFIG" > public/js/config.local.js
+      - name: Render production hosting config (CSP auth hosts, robots; R22)
+        run: node scripts/render-firebase-config.mjs production
       - name: Passkey server settings (non-secret, passkeys off)
         run: cp firebase/functions/env/production.env firebase/functions/.env.seriohire-prod
       - name: Deploy
         env:
           ONLY: ${{ inputs.only }}
-        run: npx firebase-tools deploy --project seriohire-prod --only "$ONLY" --non-interactive
+        run: npx firebase-tools deploy --project seriohire-prod --config firebase.production.json --only "$ONLY" --non-interactive
