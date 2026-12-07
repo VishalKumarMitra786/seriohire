@@ -47,3 +47,27 @@ Steps are in `docs/sdlc/RUNBOOK.md`.
 - Use GitHub REST for PRs (`gh api`), squash merge. Force-push is blocked by the permission layer; merge main into the branch instead.
 - Workflows: deploy-staging id 437841297 (hosting, rules), set-secrets-staging id 438063906 (secrets and functions).
 - Reopen a PR to re-trigger `pr-gate`. A new requirement ID must land on main by a docs-only PR first.
+
+## Update 2026-12-08 (knowledge transfer to Claude CLI)
+
+### Who did what since the first note
+- CLI session merged #50 (legal page business details, R22) and #51 (code review reference, R22). The cloud session had not reviewed them.
+- Cloud session (claude.ai/code) started PR-1 and PR-2 of production (below).
+
+### Production launch (R22) status: about 25%
+- Done: plan and ADR 0001, `docs/sdlc/PRODUCTION.md`, legal details (#50).
+- In flight (cloud session, branches pushed but no PR yet unless listed in open PRs): `feat/r22-env-config-v2` (PR-1: per-environment render script and CSP, SITE param in seo.js, `.firebaserc`, staging noindex) and `feat/r22-prod-workflows-v2` (PR-2: deploy-production.yml and set-secrets-production.yml, manual, typed PRODUCTION confirmation, `environment: production`). Each still needs a QA record and a security record (`Verdict: PASS`) before merge. Check `gh pr list` and the branches before starting the same work.
+- Not started: PR-4 (RUNBOOK, COST-MODEL, PROCESS, ARCHITECTURE pointer, webhook URL notes).
+- Owner steps (Vishal, console): create `seriohire-prod` with billing; budget alerts Rs 1,000 / 3,000 / 5,000; domain seriohire.com; business email; Razorpay live keys and webhook; production GitHub secrets and environment approval; first deploy; go-live smoke test (real Rs 10 payment, refund, sign-in, scam screen, accessibility).
+
+### Decisions and trade-offs to remember
+- INR only until Razorpay International payments shows Activated. Flag `INTERNATIONAL_PAYMENTS=false`.
+- Email-link sign-in only at launch. Google and phone providers stay disabled in the Firebase console (SMS cost and abuse).
+- Passkeys are built but off. A no-email passkey account (recovery codes, silent signup) was discussed and NOT built; it would need rules against free-credit farming (for example no welcome gift until a first payment). Treat as a new requirement through the full SDLC.
+- Cost guardrail: under about Rs 0.5 per paid action. Spend cap Rs 5,000 until earning.
+- Every change goes through the SDLC with QA and security records. Never push to `main`. Force-push is blocked by the permission layer; merge main into the branch instead.
+- Local `origin/main` can be stale; check `gh api repos/VishalKumarMitra786/seriohire/commits/main`.
+
+### How the two sessions stay in sync
+- The repo is the shared memory. `git pull` first; each side uses its own branch and a separate worktree; merge only through PRs with green `test` and `pr-gate`.
+- Read this file, `CLAUDE.md`, `docs/sdlc/ROADMAP.md` and `REQUIREMENTS.md` at the start. Update this file at the end of each work session.
