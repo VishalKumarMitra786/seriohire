@@ -79,7 +79,7 @@ for (const f of FILES) {
   });
 }
 test('production secret names match the staging workflow', () => {
-  const names = (f) => [...load(f).text.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]).sort().join();
+  const names = (f) => [...new Set([...load(f).text.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]))].sort().join();
   assert.equal(names('set-secrets-production.yml'), names('set-secrets-staging.yml'));
   const extra = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']; // production deploy also guards these
   assert.equal(names('deploy-production.yml'), [...names('deploy-staging.yml').split(','), ...extra].sort().join());
