@@ -1,0 +1,32 @@
+# R25 passkey sign-in: security review
+
+Branch feat/r25-passkeys, `git diff main...HEAD` (main 7ad8a7c). Design: docs/sdlc/adr/0003-passkey-sign-in.md.
+Scope: firebase/functions/passkey.js, index.js (six callables, deleteMyData), firebase/firestore.rules, firebase/functions/env/*.env, .github/workflows/ci.yml and deploy-staging.yml, public/js/passkey.js, app.js, store-firebase.js, RUNBOOK.
+Checks run: `npm run scan` (141 files clean); `npm test` (207 pass, 0 fail); `npm audit` in firebase/functions.
+
+## Verified
+- Challenge: consumed in one transaction (read, delete) BEFORE the signature is checked, so a failed attempt still burns it; type, expiry (5 min, both `expiresAt` and `created`), stored rpId and origin are compared with the server config; a registration challenge must carry the caller's uid.
+- Origin, rpId, user verification: library called with a single `expectedOrigin`, single `expectedRPID`, `requireUserVerification: true`; options use `userVerification: 'required'`, `attestationType: 'none'`, ES256/RS256 only. Config is unusable (feature off) unless enabled, rpId set, and origin is https or localhost.
+- Counter: library is given counter 0, ours is the only check; stored > 0 and new <= stored disables the credential, sets `suspectAt` and logs `PASSKEY CLONE SUSPECTED` with a 12-char hash prefix and uid. userHandle is checked against the stored handle when present.
+- Uid binding: the token uid comes from the stored credential doc only. `mintFor` requires an existing Auth user, not disabled, with an email and `emailVerified === true`, plus a `users/{uid}` doc not marked deleted, so `createCustomToken` cannot create a user. The only claim added is `passkey: true`. The code never touches credits, `welcomed`, welcomeClaims or the ledger, and the browser calls neither `ensureUser` nor `claimWelcomeCredits` on this path.
+- Enumeration and errors: every authVerify failure (flag off, bad input, rate limit, unknown or disabled credential, bad signature, counter rollback, unverified or deleted account, mint failure) returns the same `unauthenticated` message. authOptions takes no input. Logs carry error names and hash prefixes, never tokens or full credential ids.
+- Rate limits: transactional per-IP, per-uid, per-credential and global counters; failed verifies stop before any crypto after 10 per hour per IP; credential disabled after 20 failures a day; `maxInstances: 5`. Input size is capped (16 KB, id regexes).
+- Registration, list, remove: signed in, verified email, 15 minute `auth_time` window (registration options and remove), max 10 passkeys (checked again at verify), duplicate credential ids refused, remove checks `uid` ownership with a not-found shape for others, `signOutEverywhere` revokes refresh tokens. List never returns public key, credential id or counter. `deleteMyData` deletes the passkeys and handle.
+- Rules: `passkeys`, `passkeyUsers`, `passkeyChallenges`, `passkeyUsage` are `allow read, write: if false`; rules tests added. The diff also removes the client write on `applications` (R23, covered by its own record).
+- Flags fail closed: `PASSKEY_ENABLED` default false, rpId and origin default empty. Committed templates: staging and production are disabled, hosts not mixed (staging `seriohire-staging.web.app`, production `seriohire.com`), localhost only in `local.env`. No secrets in any env file or workflow.
+- Client: credential names are rendered through `esc` (escapes quotes too) in the list and the aria-label; the remove dialog reads the name from `textContent` and re-escapes it; server-side `cleanName` also strips control characters and angle brackets. `public/js/passkey.js` is network-free and has no secrets. The passkey UI also needs `location.origin` to equal the server origin.
+- Dependency: `@simplewebauthn/server` pinned exactly at 13.3.3 (past GHSA-6hxq-p678-4hr2, which was low and concerned attestation chains we do not use). `npm audit` reports no advisory against it or its sub-dependencies; `npm ls --omit=dev` shows it at the top level. The 8 moderate findings are all existing (uuid via firebase-admin and firebase-functions, google-gax, storage) and unrelated to this change.
+
+## Blocking findings
+None.
+
+## Non-blocking notes
+- N1 (low, availability) passkey.js `clientIp`: the per-IP caps rely on the LAST `x-forwarded-for` entry being the address Google's front end saw. If staging shows otherwise (for example a shared Google address), all members share one limit and sign-in could be locked out for an hour by 10 failures. The RUNBOOK already makes this a staging check; record the result in the QA record before enabling. Fallback: key the failure cap on the credential hash too (already done) and loosen the per-IP numbers.
+- N2 (low) deploy-staging.yml: `printf '%s' "$SIGNIN_METHODS" | grep -Eq '^\[...\]$'` matches per line, so a multi-line variable with one valid line passes and the rest is appended to `config.local.js`. Only a repo admin can set the variable, so it is not exploitable by outsiders. Fix: `[[ "$SIGNIN_METHODS" =~ ^\[("[a-z]+"(,\ ?)?)*\]$ ]]` or `grep -Ezq`, and reject any value containing a newline.
+- N3 (info) Production workflow: no production deploy writes SIGNIN_METHODS or PASSKEY_ORIGIN yet; the RUNBOOK says it must use its own origin when created. Add the same hosts-not-mixed test when that workflow exists.
+- N4 (info) GO/NO-GO gate stays open: the ID token from `signInWithCustomToken` must be shown on staging to carry `email` and `email_verified: true`; until then keep `PASSKEY_ENABLED=false` in production. Failure mode today is closed (no gift, no owner match, registration refused). Also confirm the IAM Credentials API and the token-creator binding, and add the log alerts from RUNBOOK step 6.
+- N5 (info) A distributed attacker who knows a credential id can add up to 20 failures a day and disable that credential (member re-adds after an email link). Credential ids are not exposed by any API, so this is theoretical.
+- N6 (info) "Sign out everywhere" has no UI control (server supports it), and sessions from a revoked device live up to about an hour; the ADR states this.
+- N7 (info) The Firestore TTL policies are manual (RUNBOOK step 3). Expiry is enforced in code, so a missed policy only leaves stale documents; the hashed-IP usage docs would then outlive the two days promised in the privacy text. Confirm the policies exist on each project, and update the privacy text (R22).
+
+Verdict: PASS

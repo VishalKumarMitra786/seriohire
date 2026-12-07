@@ -64,6 +64,21 @@ function spend(u) {
   u.credits -= 1;
 }
 
+// R25 demo helpers. Challenges live in the demo db for 5 minutes and are removed when read, pass or fail.
+const PK = { max: 10, ms: 5 * 60e3, timeout: 300000, generic: 'That did not work. Try again, or send yourself a sign-in link.' };
+const b64 = (a) => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rnd = (n) => b64(crypto.getRandomValues(new Uint8Array(n)));
+const by = (v) => { try { v ? sessionStorage.setItem('jb_by', v) : sessionStorage.removeItem('jb_by'); } catch { /* storage may be blocked */ } };
+function putChallenge(db, ceremonyId, o) { db.pkc = db.pkc || {}; db.pkc[ceremonyId] = { ...o, created: Date.now() }; Object.keys(db.pkc).forEach((k) => { if (Date.now() - db.pkc[k].created > PK.ms) delete db.pkc[k]; }); save(db); }
+function takeChallenge(db, ceremonyId, type, response, cdType) {
+  const ch = (db.pkc || {})[ceremonyId]; if (db.pkc) delete db.pkc[ceremonyId];
+  try {
+    const cd = JSON.parse(atob(response.response.clientDataJSON.replace(/-/g, '+').replace(/_/g, '/')));
+    const ok = ch && ch.type === type && Date.now() - ch.created < PK.ms && cd.type === cdType && cd.origin === location.origin && cd.challenge === ch.challenge;
+    return ok ? ch : null;
+  } catch { return null; }
+}
+
 export const store = {
   session() { const db = load(); return db.session ? db.users[db.session] : null; },
   signIn({ email, name, role }) {
@@ -74,7 +89,7 @@ export const store = {
     if (!u) {
       u = db.users[email] = { email, name: name.trim() || email.split('@')[0], role: 'member', credits: 2, currency: 'INR' };
     }
-    db.session = email; save(db); return u;
+    db.session = email; save(db); by('email'); return u;
   },
   // Demo versions of Google and phone sign-in. The demo code is always 123456.
   signInGoogle() {
@@ -94,7 +109,37 @@ export const store = {
     db.users[k] = db.users[k] || { email: k, name: (name || '').trim() || 'Member', role: 'member', credits: 2, currency: 'INR' };
     db.session = k; save(db); this._phone = null; return db.users[k];
   },
-  signOut() { const db = load(); db.session = null; save(db); },
+  signOut() { const db = load(); db.session = null; save(db); by(''); },
+
+  // R25 demo passkeys: same method names and the same ceremony rules as the Firebase version (one-time challenge, 5 minutes, origin, user handle),
+  // but no signature check (the demo has no server). The browser side is real: tests drive it with a CDP virtual authenticator.
+  passkeyAuthOptions() { const db = load(); const ceremonyId = rnd(16); const challenge = rnd(32); putChallenge(db, ceremonyId, { type: 'auth', challenge });
+    return { ceremonyId, options: { challenge, rpId: location.hostname, allowCredentials: [], userVerification: 'required', timeout: PK.timeout } }; },
+  passkeySignIn({ ceremonyId, response }) {
+    const db = load(); const ch = takeChallenge(db, ceremonyId, 'auth', response, 'webauthn.get'); const c = (db.passkeys || []).find((p) => p.id === response.id);
+    const uh = response.response && response.response.userHandle;
+    if (!ch || !c || (uh && uh !== (db.pkUsers || {})[c.uid]) || !db.users[c.uid]) { save(db); throw new Error(PK.generic); }
+    c.lastUsedAt = Date.now(); db.session = c.uid; save(db); by('passkey'); return db.users[c.uid];
+  },
+  passkeyRegisterOptions() {
+    const db = load(); const u = me(db); const mine = (db.passkeys || []).filter((p) => p.uid === u.email);
+    if (mine.length >= PK.max) throw new Error('You have the most passkeys allowed (10). Remove one first.');
+    db.pkUsers = db.pkUsers || {}; db.pkUsers[u.email] = db.pkUsers[u.email] || rnd(32); const ceremonyId = rnd(16); const challenge = rnd(32); putChallenge(db, ceremonyId, { type: 'reg', uid: u.email, challenge });
+    return { ceremonyId, options: { rp: { name: 'SerioHire', id: location.hostname }, user: { id: db.pkUsers[u.email], name: u.email, displayName: u.name }, challenge,
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: PK.timeout, attestation: 'none',
+      excludeCredentials: mine.map((p) => ({ type: 'public-key', id: p.id })), authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' } } };
+  },
+  passkeyRegisterVerify({ ceremonyId, response, name }) {
+    const db = load(); const u = me(db); const ch = takeChallenge(db, ceremonyId, 'reg', response, 'webauthn.create');
+    const mine = (db.passkeys || []).filter((p) => p.uid === u.email);
+    if (!ch || ch.uid !== u.email || mine.length >= PK.max || mine.some((p) => p.id === response.id)) { save(db); throw new Error(PK.generic); }
+    let nm = String(name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40); if (!nm) { let n = 1; while (mine.some((p) => p.name === `Passkey ${n}`)) n++; nm = `Passkey ${n}`; }
+    const row = { id: response.id, uid: u.email, name: nm, createdAt: Date.now(), lastUsedAt: null }; (db.passkeys = db.passkeys || []).push(row); save(db);
+    return { id: row.id, name: nm, createdAt: row.createdAt };
+  },
+  listPasskeys() { const db = load(); const u = me(db); return (db.passkeys || []).filter((p) => p.uid === u.email).map((p) => ({ id: p.id, name: p.name, createdAt: p.createdAt, lastUsedAt: p.lastUsedAt, synced: false })); },
+  removePasskey({ id }) { const db = load(); const u = me(db); const n = (db.passkeys || []).length; db.passkeys = (db.passkeys || []).filter((p) => !(p.id === id && p.uid === u.email));
+    if (db.passkeys.length === n) throw new Error('Passkey not found.'); save(db); return { ok: true }; },
   setCurrency(c) { const db = load(); me(db).currency = c; save(db); },
 
   // Wallet. In production the credit is added by the payment webhook, never by the browser.

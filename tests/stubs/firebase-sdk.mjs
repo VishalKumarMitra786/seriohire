@@ -24,3 +24,4 @@ export const query = (c) => c;
 export const where = () => ({}); export const orderBy = () => ({}); export const limit = () => ({});
 export const ref = (_s, path) => ({ path });
 export const uploadBytes = async () => {};
+export const signInWithCustomToken = async (_a, token) => { h().customTokens?.push(token); if (h().customUser) h().auth.currentUser = h().customUser; };

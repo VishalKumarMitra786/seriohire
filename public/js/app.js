@@ -2,7 +2,8 @@ import { store, STATUSES, LIMITS, RULES } from './data.js';
 import { packsFor, money } from './pricing.js';
 import { LEGAL, UPDATED } from './legal.js';
 import { welcomeHtml, emptyJobsHtml } from './home.js';
-import { SIGNIN_METHODS } from './config.js';
+import * as CFG from './config.js';
+import { passkeyEnabled, webauthnSupported, conditionalAvailable, createPasskey, getPasskey, kindOf } from './passkey.js';
 import { statsView, applyStats } from './stats-strip.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert, multiCurrency } from './currency.js';
 
@@ -24,7 +25,22 @@ const pkg = j => { const v = viewerCurrency(); const orig = money(j.expected, j.
   return `≈ ${money(convert(j.expected, j.currency, v), v, { approx: true })} (listed as ${orig})`; };
 
 // R18: only the methods listed in SIGNIN_METHODS (config.js) are shown; unknown values are ignored, empty falls back to email.
+const SIGNIN_METHODS = CFG.SIGNIN_METHODS;
 const signinMethods = () => { const on = ['email', 'google', 'phone'].filter((m) => SIGNIN_METHODS.includes(m)); return on.length ? on : ['email']; };
+
+// R25: passkey UI is on when listed (and, on Firebase, on the server's origin); using it also needs WebAuthn in the browser.
+const pkListed = () => passkeyEnabled({ methods: SIGNIN_METHODS, mode: store.mode, origin: CFG.PASSKEY_ORIGIN });
+const pkOn = () => pkListed() && webauthnSupported();
+const PK_WAIT = 'Waiting for your device. Use your fingerprint, face or screen lock.';
+const PK_GENERIC = 'That did not work. Try again, or send yourself a sign-in link.';
+const PK_DONE_KEY = 'jb_pk_nudge';
+const flagGet = k => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
+const flagSet = k => { try { localStorage.setItem(k, '1'); } catch { /* storage may be blocked */ } };
+const byGet = () => { try { return sessionStorage.getItem('jb_by'); } catch { return null; } };
+// aria-disabled (not disabled) keeps keyboard focus on the button while the device prompt is open.
+const pkBusy = (b, on) => { b.setAttribute('aria-disabled', String(on)); on ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'); };
+let condAbort = null;
+const dayLong = t => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const ICONS = {
   pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
@@ -83,6 +99,35 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen()) { const
 addEventListener('hashchange', () => setMenu(false));
 matchMedia('(min-width:78rem)').addEventListener('change', e => { if (e.matches) setMenu(false); });
 
+// R25 sign-in: the Use passkey button (modal prompt) and, when the browser offers it, the autofill suggestion on the email field.
+function pkSignInMessage(x) {
+  const k = kindOf(x);
+  if (k === 'cancelled' || k === 'aborted' || k === 'unsupported') return 'Passkey sign-in did not finish. Try again, or use the email link below.';
+  if (x && x.message === PK_GENERIC) return 'We could not find a passkey for this device. Use the email link below. After you sign in, you can add a passkey.';
+  return 'Something went wrong on our side. Try again, or use the email link below.';
+}
+async function pkAttempt(done, { mediation, signal } = {}) {
+  const { ceremonyId, options } = await store.passkeyAuthOptions();
+  const response = await getPasskey(options, { mediation, signal });
+  await store.passkeySignIn({ ceremonyId, response });
+  say('Signed in.'); done();
+}
+function passkeySignInUi(done) {
+  const b = $('pk');
+  b.addEventListener('click', async () => {
+    if (b.getAttribute('aria-disabled') === 'true') return;
+    condAbort?.abort(); $('err').textContent = ''; $('msg').textContent = PK_WAIT; pkBusy(b, true);
+    try { await pkAttempt(done); } catch (x) { $('msg').textContent = ''; $('err').textContent = pkSignInMessage(x); } finally { pkBusy(b, false); }
+  });
+  document.getElementById('f')?.addEventListener('submit', () => condAbort?.abort(), true);
+  conditionalAvailable().then(ok => {
+    const email = $('email'); if (!ok || !email) return;
+    email.setAttribute('autocomplete', 'username webauthn');
+    condAbort = new AbortController();
+    pkAttempt(done, { mediation: 'conditional', signal: condAbort.signal }).catch(() => { /* a background request never shows a message */ });
+  });
+}
+
 const views = {
   '/': async () => {
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -103,7 +148,7 @@ const views = {
         <ol class="steps"><li><strong>Sign up</strong></li><li><strong>Post a job or your skills</strong></li><li><strong>Get replies</strong></li></ol></section>
       <section class="band soft" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
         <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>`;
-    const top = filtered ? '<h1 id="h">Open jobs</h1>' : u ? welcomeHtml(u, esc) : visitorTop;
+    const top = filtered ? '<h1 id="h">Open jobs</h1>' : u ? welcomeHtml(u, esc, { security: pkListed(), nudge: pkOn() && byGet() === 'email' && !flagGet(PK_DONE_KEY) }) : visitorTop;
     const listHead = filtered ? '<h2 class="sr-only" id="open-jobs">Results</h2>' : '<h2 id="open-jobs" tabindex="-1">Open jobs</h2>';
     return { title: filtered ? 'Open jobs' : u ? 'Home' : 'Hire or get hired. Seriously.', html: `
       ${top}
@@ -122,9 +167,75 @@ const views = {
         ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a>`
           : `<a href="#/signin" aria-label="Sign in to apply for ${esc(j.title)}">Sign in</a>`}</div></article>`).join('') || emptyJobsHtml({ filtered, signedIn: !!u })}</div>
       </section>`,
-      after() { document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
+      after() { document.getElementById('pk-dismiss')?.addEventListener('click', () => { flagSet(PK_DONE_KEY); $('pk-nudge').remove(); document.querySelector('.quick a[href="#/security"]')?.focus(); say('Reminder dismissed.'); });
+        document.getElementById('pk-nudge-add')?.addEventListener('click', () => flagSet(PK_DONE_KEY));
+        document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
         $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); focusCount = true; const h = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; if (location.hash === h) render(); else location.hash = h; }); } };
+  },
+
+  // R25 Security page: add, list and remove passkeys. The server stores and deletes them; this page only asks.
+  '/security': async () => {
+    const u = store.session(); if (!u) return redirect('#/signin');
+    if (!pkListed()) return redirect('#/');
+    let rows = null; try { rows = await store.listPasskeys(); } catch { rows = null; }
+    const can = webauthnSupported();
+    const count = rows ? `${rows.length} passkey${rows.length === 1 ? '' : 's'}` : '';
+    const card = p => `<article class="card item" data-pk="${esc(p.id)}"><h3 class="ct" tabindex="-1">${esc(p.name)}</h3>
+        <dl class="info">${fact('calendar', 'Added', dayLong(p.createdAt))}${fact('calendar', 'Last used', p.lastUsedAt ? dayLong(p.lastUsedAt) : 'Not used yet')}</dl>
+        <div class="actions" data-actions><button class="btn secondary" type="button" data-rm aria-label="Remove passkey ${esc(p.name)}">Remove</button></div></article>`;
+    const form = can ? `<form class="card" id="pkf" novalidate>
+        <p id="pk-err" class="error" role="alert"></p>
+        <p class="muted">Adding a passkey is free. It does not use credits.</p>
+        <div class="row"><div class="grow"><label for="pkn">Name <span class="hint">(optional)</span></label><input id="pkn" maxlength="40" autocomplete="off" placeholder="My phone"></div>
+        <button class="btn" type="submit" id="pk-add">Add passkey</button></div></form>`
+      : '<div class="facts"><p>This browser cannot use passkeys. Try another browser or device. Email links still work.</p></div>';
+    const list = rows === null ? '<div class="facts" role="alert"><p>We could not load your passkeys. Reload the page to try again.</p></div>'
+      : rows.length ? `<div class="cards">${rows.map(card).join('')}</div>`
+      : '<div class="facts"><p>You have no passkeys yet. You can always sign in with an email link.</p></div>';
+    return { title: 'Security', html: `
+      <h1 id="h">Security</h1><p class="lead">Sign in with your fingerprint, face or screen lock.</p>
+      <h2>Add a passkey</h2>${form}
+      <h2 id="pk-list" tabindex="-1">Your passkeys</h2>
+      <p id="pk-rerr" class="error" role="alert"></p><p id="pk-msg" class="muted" role="status">${count}</p>${list}`,
+      after() {
+        const after = async (msg, focus) => { await render(false); $('pk-msg').textContent = msg; focus(); };
+        $('pkf')?.addEventListener('submit', async e => {
+          e.preventDefault(); const b = $('pk-add'); if (b.getAttribute('aria-disabled') === 'true') return;
+          $('pk-err').textContent = ''; $('pk-msg').textContent = PK_WAIT; pkBusy(b, true);
+          try {
+            const { ceremonyId, options } = await store.passkeyRegisterOptions();
+            const response = await createPasskey(options);
+            const row = await store.passkeyRegisterVerify({ ceremonyId, response, name: $('pkn').value });
+            await after('Passkey added. Next time, choose Use passkey on the sign-in page.', () => document.querySelector(`[data-pk="${CSS.escape(row.id)}"] h3`)?.focus());
+          } catch (x) {
+            const k = kindOf(x); $('pk-msg').textContent = count;
+            $('pk-err').textContent = k === 'cancelled' || k === 'aborted' ? 'Nothing was added. Choose Add passkey to try again.'
+              : k === 'exists' ? 'This device already has a passkey for you. Remove it first, or add one on another device.'
+              : k === 'unsupported' ? 'This device cannot make a passkey. Try another device.' : (x && x.message) || 'Something went wrong.';
+            pkBusy(b, false);
+          }
+        });
+        $main.querySelectorAll('[data-pk]').forEach(c => {
+          const id = c.dataset.pk, name = c.querySelector('h3').textContent, bar = c.querySelector('[data-actions]'), orig = bar.innerHTML;
+          const restore = () => { bar.innerHTML = orig; bar.querySelector('[data-rm]').focus(); bind(); };
+          const bind = () => bar.querySelector('[data-rm]').addEventListener('click', () => {
+            const last = rows.length === 1;
+            bar.innerHTML = `<p>Remove ${esc(name)}? ${last ? 'This is your last passkey. You can still sign in with an email link.' : 'You can add it again later.'}</p>
+              <button class="btn secondary" type="button" data-keep>Keep</button><button class="btn secondary" type="button" data-yes>Remove</button>`;
+            const keep = bar.querySelector('[data-keep]'), yes = bar.querySelector('[data-yes]'); keep.focus();
+            keep.addEventListener('click', restore);
+            yes.addEventListener('click', async () => {
+              if (yes.getAttribute('aria-disabled') === 'true') return;
+              $('pk-rerr').textContent = ''; $('pk-msg').textContent = 'Removing passkey.'; pkBusy(yes, true);
+              try { await store.removePasskey({ id }); await after(`Passkey ${name} removed.${last ? ' You can still sign in with an email link.' : ''}`, () => $('pk-list').focus()); }
+              catch { $('pk-msg').textContent = count; $('pk-rerr').textContent = 'We could not remove it. Try again.'; pkBusy(yes, false); yes.focus(); }
+            });
+          });
+          c.addEventListener('keydown', e => { if (e.key === 'Escape' && !bar.querySelector('[data-rm]')) { e.stopPropagation(); restore(); } });
+          bind();
+        });
+      } };
   },
 
   '/looking': async () => {
@@ -181,9 +292,10 @@ const views = {
           try { await store.invite(b.dataset.invite, $('j' + b.dataset.invite).value); say('Invitation sent.'); b.textContent = 'Invited'; } catch (x) { b.disabled = false; say(x.message); } })); } };
   },
 
-  '/signin': () => { const on = signinMethods(); const only = on.length === 1;
+  '/signin': () => { const on = signinMethods(); const pk = pkOn(); const only = on.length === 1 && !pk;
     const sections = [];
-    if (on.includes('google')) sections.push('<button class="btn" type="button" id="g">Use Google</button>');
+    if (pk) sections.push('<div><button class="btn" type="button" id="pk" aria-describedby="pk-hint">Use passkey</button><p class="muted" id="pk-hint">Uses your fingerprint, face or screen lock.</p></div>');
+    if (on.includes('google')) sections.push(`<button class="btn${pk ? ' secondary' : ''}" type="button" id="g">Use Google</button>`);
     if (on.includes('phone')) sections.push(`<div id="phone">
         <label for="tel">Phone number</label><input id="tel" type="tel" autocomplete="tel" inputmode="tel" placeholder="98765 43210">
         <button class="btn secondary" type="button" id="sendcode">Send code</button>
@@ -200,16 +312,18 @@ const views = {
         <button class="btn${only ? '' : ' secondary'}" type="submit">Send link</button>
       </form>`);
     const demo = store.mode === 'demo' ? `Demo mode: no password.${on.includes('phone') ? ' Phone code is 123456.' : ''}` : 'No password needed. We never post anything.';
+    const lost = pk ? ' Lost your device? Send yourself a sign-in link.' : '';
     return { title: 'Sign in or sign up', html: `
     <h1 id="h">Sign in or sign up</h1>
     <div class="card signin" id="si">
       <p id="err" class="error" role="alert">${esc(linkMsg)}</p><p id="msg" role="status"></p>
       ${sections.join('\n      <p class="or" aria-hidden="true"><span>or</span></p>\n      ')}
-      <p class="muted">${demo}</p>
+      <p class="muted">${demo}${lost}</p>
     </div>`,
     after() {
       const busy = (b, on) => { b.disabled = on; };
       const done = () => { location.hash = '#/'; render(); };
+      if (pk) passkeySignInUi(done);
       $('g')?.addEventListener('click', async (ev) => { $('err').textContent = ''; busy(ev.currentTarget, true);
         try { await store.signInGoogle(); done(); } catch (x) { fail($('err'), x); busy($('g'), false); } });
       $('sendcode')?.addEventListener('click', async (ev) => { $('err').textContent = ''; const b = ev.currentTarget; busy(b, true);
@@ -355,7 +469,7 @@ function showError() {
 }
 let renderToken = 0, linkMsg = '', walletPay = '', focusCount = false;
 async function render(moveFocus = true) {
-  const token = ++renderToken;
+  const token = ++renderToken; condAbort?.abort(); condAbort = null;
   const raw = (location.hash || '#/').slice(1); const path = raw.split('?')[0];
   const [, a, b] = path.split('/'); let key = '/' + (a || '');
   if (store.linkNeedsEmail?.()) key = '/confirm'; else if (store.takeLinkError && (linkMsg = store.takeLinkError())) key = '/signin';

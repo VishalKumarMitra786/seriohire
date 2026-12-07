@@ -49,7 +49,7 @@ input[type=checkbox]{width:1.4rem;height:1.4rem;min-height:0;vertical-align:-.3r
 .btn:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:var(--primary-ink)}
 .btn.secondary{background:transparent;color:var(--primary)}
 .btn.secondary:hover{background:var(--surface);color:var(--primary-hover)}
-.btn[disabled],.btn:disabled{opacity:.6;cursor:not-allowed}
+.btn[disabled],.btn:disabled,.btn[aria-disabled="true"]{opacity:.6;cursor:not-allowed}
 [aria-busy=true]{cursor:progress}
 .badge{display:inline-block;padding:.1rem .7rem;border-radius:999px;border:2px solid currentColor;font-size:.9rem;font-weight:700;vertical-align:middle}
 .badge.applied{color:var(--muted)}.badge.shortlisted{color:var(--primary)}.badge.interview{color:var(--warn)}.badge.offered{color:var(--ok)}.badge.rejected{color:var(--bad)}
@@ -119,7 +119,7 @@ form.card{padding:1.25rem 1.4rem 1.5rem}
 label{margin:1.1rem 0 .35rem}
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-color:var(--text)}
 h2{margin-top:2.2rem}
-.ct{font-family:var(--serif);font-size:1.3rem;line-height:1.25;letter-spacing:-.01em;margin:0 0 .6rem}
+.ct{overflow-wrap:anywhere;font-family:var(--serif);font-size:1.3rem;line-height:1.25;letter-spacing:-.01em;margin:0 0 .6rem}
 .card.item{transition:transform .18s ease,box-shadow .18s ease}
 .card.item:hover{transform:translateY(-3px);box-shadow:var(--shadow-up)}
 .info{list-style:none;margin:0 0 .8rem;padding:0;display:flex;flex-wrap:wrap;gap:.35rem 1.4rem}

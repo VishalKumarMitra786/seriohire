@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
+      - run: npm ci --prefix firebase/functions
       - run: npm run scan
       - run: npm test
       - uses: google-github-actions/auth@v2
@@ -26,8 +27,15 @@ jobs:
       - name: Write web config (not committed)
         env:
           WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
-        run: printf 'export const FIREBASE_CONFIG = %s;\n' "$WEB_CONFIG" > public/js/config.local.js
-      - run: npm ci --prefix firebase/functions
+          SIGNIN_METHODS: ${{ vars.SIGNIN_METHODS }}   # optional, e.g. ["email","passkey"] (R25); empty keeps the committed default
+        run: |
+          printf 'export const FIREBASE_CONFIG = %s;\n' "$WEB_CONFIG" > public/js/config.local.js
+          if [ -n "$SIGNIN_METHODS" ]; then
+            printf '%s' "$SIGNIN_METHODS" | grep -Eq '^\[("[a-z]+"(, ?)?)*\]$' || { echo 'SIGNIN_METHODS must look like ["email","passkey"]'; exit 1; }
+            printf 'export const SIGNIN_METHODS = %s;\nexport const PASSKEY_ORIGIN = "https://seriohire-staging.web.app";\n' "$SIGNIN_METHODS" >> public/js/config.local.js
+          fi
+      - name: Passkey server settings (non-secret, R25)
+        run: cp firebase/functions/env/staging.env firebase/functions/.env.seriohire-staging
       - name: Deploy
         env:
           ONLY: ${{ inputs.only }}
