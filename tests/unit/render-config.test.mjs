@@ -19,6 +19,14 @@ test('R22 production CSP trusts its own hosts only, never staging', () => {
   const f = frame(cfg);
   for (const h of ['https://seriohire-prod.firebaseapp.com', 'https://seriohire-prod.web.app', 'https://accounts.google.com', 'https://recaptcha.google.com']) assert.ok(f.includes(h), h);
   assert.ok(!JSON.stringify(cfg).includes('seriohire-staging'));
+  assert.ok(!f.includes('https://seriohire.com'), 'apex is not framed while authDomain is firebaseapp.com');
+  assert.ok(!f.some((h) => /\/\/(www\.)?seriohire\.com/.test(h)));
+});
+test('R22 a template that already lists the apex has it stripped for production', () => {
+  const t = JSON.parse(JSON.stringify(template));
+  const csp = t.hosting.headers.find((g) => g.source === '**').headers.find((h) => h.key === 'Content-Security-Policy');
+  csp.value = csp.value.replace(/frame-src /, 'frame-src https://seriohire.com ');
+  assert.ok(!frame(renderConfig(t, 'production')).includes('https://seriohire.com'));
 });
 test('R22 only staging sends X-Robots-Tag noindex', () => {
   assert.match(hdr(renderConfig(template, 'staging'), 'X-Robots-Tag'), /noindex/);
@@ -37,6 +45,7 @@ test('R22 rendering keeps the rest of the template and does not mutate it', () =
 test('R22 unknown environment is rejected', () => {
   assert.throws(() => renderConfig(template, 'prod'), /Unknown environment/);
   assert.throws(() => renderRobots('x'), /Unknown environment/);
+  for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) assert.throws(() => renderConfig(template, k), /Unknown environment/, k);
 });
 test('R22 robots.txt names the right sitemap host', () => {
   assert.match(renderRobots('production'), /Sitemap: https:\/\/seriohire\.com\/sitemap\.xml/);

@@ -34,7 +34,7 @@ Phone codes cost money per SMS, and the app's India-only check is only a first f
 1. Authentication > Settings > SMS region policy: allow only India (IN).
 2. Turn on SMS toll-fraud protection / reCAPTCHA enforcement for phone auth.
 3. Set a low daily SMS quota and a Google Cloud billing budget alert.
-4. Production: firebase.json `frame-src` is pinned to the staging hosts; add the production auth domain (`<project>.firebaseapp.com`, `<project>.web.app`) before launch or the Google popup breaks.
+4. Production: `firebase.json` is a template. `scripts/render-firebase-config.mjs <env>` writes `firebase.<env>.json` with that project's own auth hosts in `frame-src`; deploy with `--config firebase.<env>.json` (the workflows do this) or the Google popup breaks.
 
 ## Turning on passkey sign-in (R25, ADR 0003; each Firebase project, staging first)
 Default is OFF in both places: the web list `SIGNIN_METHODS` is `['email']` and the server flag `PASSKEY_ENABLED` is false. Passkeys add no cost beyond a few Firestore operations and a function call per sign-in.

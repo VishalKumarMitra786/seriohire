@@ -31,7 +31,8 @@ jobs:
         run: |
           printf 'export const FIREBASE_CONFIG = %s;\n' "$WEB_CONFIG" > public/js/config.local.js
           if [ -n "$SIGNIN_METHODS" ]; then
-            printf '%s' "$SIGNIN_METHODS" | grep -Eq '^\[("[a-z]+"(, ?)?)*\]$' || { echo 'SIGNIN_METHODS must look like ["email","passkey"]'; exit 1; }
+            re='^\[("[a-z]+"(, ?)?)*\]$'   # bash matches the whole value, so any newline fails
+            [[ $SIGNIN_METHODS =~ $re ]] || { echo 'SIGNIN_METHODS must look like ["email","passkey"]'; exit 1; }
             printf 'export const SIGNIN_METHODS = %s;\nexport const PASSKEY_ORIGIN = "https://seriohire-staging.web.app";\n' "$SIGNIN_METHODS" >> public/js/config.local.js
           fi
       - name: Passkey server settings (non-secret, R25)

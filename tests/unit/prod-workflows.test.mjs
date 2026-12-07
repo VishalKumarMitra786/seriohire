@@ -4,6 +4,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import yaml from 'js-yaml';
 
 const load = (f) => { const text = readFileSync(`.github/workflows/${f}`, 'utf8'); return { text, doc: yaml.load(text) }; };
+const IF = "github.ref == 'refs/heads/main' && inputs.confirm == 'PRODUCTION'";
+const INPUT_RE = { 'deploy-production.yml': "re='^[a-z]+(,[a-z]+)*$'", 'set-secrets-production.yml': "re='^(true|false)$'" };
+const INPUT_VAR = { 'deploy-production.yml': 'ONLY', 'set-secrets-production.yml': 'DEPLOY' };
+const DEPLOY_CMD = { 'deploy-production.yml': '--only "$ONLY"', 'set-secrets-production.yml': '--only functions' };
 const FILES = ['deploy-production.yml', 'set-secrets-production.yml'];
 
 for (const f of FILES) {
@@ -16,8 +20,7 @@ for (const f of FILES) {
     assert.equal(Object.keys(doc.jobs).length, 1);
   });
   test(`${f}: main only, typed PRODUCTION confirmation, production environment`, () => {
-    assert.match(job.if, /github\.ref == 'refs\/heads\/main'/);
-    assert.match(job.if, /inputs\.confirm == 'PRODUCTION'/);
+    assert.equal(job.if, IF);
     assert.equal(job.environment, 'production');
     assert.equal(on.workflow_dispatch.inputs.confirm.required, true);
   });
@@ -25,7 +28,45 @@ for (const f of FILES) {
     assert.ok(text.includes('--project seriohire-prod'));
     assert.ok(!/staging/i.test(text.replace(/^#.*$/gm, '')), 'no staging reference outside comments');
     for (const step of job.steps) if (step.run) assert.ok(!step.run.includes('${{'), `no expression in run: ${step.run}`);
-    assert.match(text, /grep -Eq '\^/);
+  });
+  test(`${f}: inputs are matched whole-value with the exact regex (newline rejected), no grep line matching`, () => {
+    const v = job.steps[0].run;
+    assert.ok(v.includes(INPUT_RE[f]), INPUT_RE[f]);
+    assert.ok(v.includes(`[[ $${INPUT_VAR[f]} =~ $re ]]`));
+    assert.ok(!/grep/.test(v));
+    assert.deepEqual(Object.keys(on.workflow_dispatch.inputs).sort(), ['confirm', INPUT_VAR[f] === 'ONLY' ? 'only' : 'deploy'].sort());
+  });
+  test(`${f}: fails early on empty Razorpay secrets without printing values`, () => {
+    const step = job.steps[0];
+    for (const n of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']) {
+      assert.equal(step.env[n], `\${{ secrets.${n} }}`);
+      assert.ok(step.run.includes(n));
+    }
+    assert.ok(step.run.includes('[ -n "$(printenv "$n")" ]') && step.run.includes('exit 1'));
+    assert.ok(!/echo[^\n]*\$\(?\{?(printenv|RAZORPAY)/.test(step.run.replace('echo "$n is empty', '')));
+  });
+  test(`${f}: steps run in order checkout, installs, scan, test, auth, render, copy env, deploy with rendered config`, () => {
+    const idx = (pred) => job.steps.findIndex(pred);
+    const run = (frag) => idx((s) => s.run && s.run.includes(frag));
+    const order = [
+      idx((s) => s.uses?.startsWith('actions/checkout@')),
+      idx((s) => s.uses?.startsWith('actions/setup-node@')),
+      idx((s) => s.run === 'npm ci'),
+      run('npm ci --prefix firebase/functions'),
+      run('npm run scan'),
+      idx((s) => s.run === 'npm test'),
+      idx((s) => s.uses?.startsWith('google-github-actions/auth@')),
+      idx((s) => s.run === 'node scripts/render-firebase-config.mjs production'),
+      run('cp firebase/functions/env/production.env'),
+      run('firebase-tools deploy'),
+    ];
+    assert.ok(order.every((i) => i >= 0), JSON.stringify(order));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), 'order');
+    assert.equal(new Set(order).size, order.length);
+    assert.equal(idx((s) => s.run && s.run.includes('firebase-tools deploy')), job.steps.length - 1);
+    const dep = job.steps.at(-1).run;
+    assert.ok(dep.includes('--config firebase.production.json') && dep.includes(DEPLOY_CMD[f]));
+    assert.ok(!/firebase\.json/.test(dep.replace('firebase.production.json', '')));
   });
   test(`${f}: runs the fixed install, scan, test, and env file copy; echoes no secrets`, () => {
     const runs = job.steps.map((s) => s.run).filter(Boolean).join('\n');
@@ -38,9 +79,10 @@ for (const f of FILES) {
   });
 }
 test('production secret names match the staging workflow', () => {
-  const names = (f) => [...load(f).text.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]).sort().join();
+  const names = (f) => [...new Set([...load(f).text.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]))].sort().join();
   assert.equal(names('set-secrets-production.yml'), names('set-secrets-staging.yml'));
-  assert.equal(names('deploy-production.yml'), names('deploy-staging.yml').replace('FIREBASE_SERVICE_ACCOUNT,FIREBASE_WEB_CONFIG', 'FIREBASE_SERVICE_ACCOUNT,FIREBASE_WEB_CONFIG'));
+  const extra = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']; // production deploy also guards these
+  assert.equal(names('deploy-production.yml'), [...names('deploy-staging.yml').split(','), ...extra].sort().join());
 });
 test('no other workflow can deploy to production', () => {
   for (const f of readdirSync('.github/workflows')) {
@@ -53,4 +95,9 @@ test('production env files never contain the staging host and keep passkeys off'
   assert.ok(!/staging/i.test(prod));
   assert.match(prod, /^PASSKEY_ORIGIN=https:\/\/seriohire\.com$/m);
   assert.match(prod, /^PASSKEY_ENABLED=false$/m);
+});
+test('staging SIGNIN_METHODS is matched whole-value (newline rejected)', () => {
+  const run = load('deploy-staging.yml').doc.jobs.deploy.steps.find((s) => s.env?.SIGNIN_METHODS).run;
+  assert.ok(run.includes(String.raw`re='^\[("[a-z]+"(, ?)?)*\]$'`));
+  assert.ok(run.includes('[[ $SIGNIN_METHODS =~ $re ]]') && !/grep/.test(run));
 });
