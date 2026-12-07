@@ -50,5 +50,10 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
     match /statsMeta/{id} { allow read, write: if false; }
+    // R25 passkeys (ADR 0003): server only. Credentials, WebAuthn user handles, one-time challenges and rate counters.
+    match /passkeys/{id} { allow read, write: if false; }
+    match /passkeyUsers/{id} { allow read, write: if false; }
+    match /passkeyChallenges/{id} { allow read, write: if false; }
+    match /passkeyUsage/{id} { allow read, write: if false; }
   }
 }

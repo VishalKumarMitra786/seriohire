@@ -2,7 +2,7 @@
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 setGlobalOptions({ region: 'asia-south1' }); // next to the Mumbai Firestore: fewer milliseconds per database call
-const { defineSecret } = require('firebase-functions/params');
+const { defineSecret, defineString, defineBoolean } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
 admin.initializeApp();
@@ -395,6 +395,7 @@ exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (r
   if (me && me.blocked === true) throw new HttpsError('failed-precondition', 'Your account is under review after a refund or dispute. Contact support to delete your data.');
   const apps = await db.collection('applications').where('applicant', '==', uid).get();
   for (const d of apps.docs) await purgeApplication(d);
+  await passkeys().deleteUserData(uid); // R25: passkeys die with the account
   for (const col of ['talent', 'invites']) { // my seeker posts, and invitations sent to me
     const mine = await db.collection(col).where(col === 'talent' ? 'owner' : 'talentOwner', '==', uid).get();
     for (const r of mine.docs) await r.ref.delete();
@@ -407,6 +408,25 @@ exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (r
   try { await admin.auth().deleteUser(uid); } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
   return { ok: true, applicationsDeleted: apps.size };
 });
+
+// ---- R25 passkey sign-in (ADR 0003). Logic lives in passkey.js; these are thin callables. Off unless PASSKEY_ENABLED is true for this project. ----
+const PK_ENABLED = defineBoolean('PASSKEY_ENABLED', { default: false });
+const PK_RP_ID = defineString('PASSKEY_RP_ID', { default: '' });
+const PK_ORIGIN = defineString('PASSKEY_ORIGIN', { default: '' });
+const pk = require('./passkey');
+let pkInstance = null;
+const passkeys = () => pkInstance || (pkInstance = pk.createPasskey({
+  store: pk.firestoreStore(db, admin.firestore.Timestamp), auth: admin.auth(), HttpsError,
+  config: () => ({ enabled: PK_ENABLED.value() === true, rpId: PK_RP_ID.value(), origin: PK_ORIGIN.value() }),
+  lib: new Proxy({}, { get: (_, name) => (...a) => require('@simplewebauthn/server')[name](...a) }), // loaded on first use only
+}));
+const PK_OPTS = { maxInstances: 5 };
+exports.passkeyRegisterOptions = onCall(PK_OPTS, (req) => passkeys().registerOptions(req));
+exports.passkeyRegisterVerify = onCall(PK_OPTS, (req) => passkeys().registerVerify(req));
+exports.passkeyAuthOptions = onCall(PK_OPTS, (req) => passkeys().authOptions(req));
+exports.passkeyAuthVerify = onCall(PK_OPTS, (req) => passkeys().authVerify(req));
+exports.listPasskeys = onCall(PK_OPTS, (req) => passkeys().list(req));
+exports.removePasskey = onCall(PK_OPTS, (req) => passkeys().remove(req));
 
 // Orphans: uploads older than 2 days that no job (jdPath) or application (resumePath) points at.
 exports.cleanOrphanFiles = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540, memory: '512MiB' }, async () => {

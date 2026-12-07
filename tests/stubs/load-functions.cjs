@@ -10,7 +10,7 @@ const apply = (cur, patch) => { const o = { ...cur }; for (const [k, v] of Objec
 
 function makeDb(data, state) {
   const snap = (p) => ({ id: p.split('/').pop(), exists: data.has(p), data: () => (data.has(p) ? data.get(p) : undefined), get ref() { return docRef(p); } });
-  const docRef = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), set: async (v, o) => { data.set(p, o?.merge ? apply(data.get(p) || {}, v) : v); }, update: async (v) => { data.set(p, apply(data.get(p) || {}, v)); } });
+  const docRef = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), set: async (v, o) => { data.set(p, o?.merge ? apply(data.get(p) || {}, v) : v); }, update: async (v) => { data.set(p, apply(data.get(p) || {}, v)); }, delete: async () => { data.delete(p); } });
   const query = (col, filters = []) => {
     const rows = () => [...data.keys()].filter((k) => k.startsWith(col + '/') && !k.slice(col.length + 1).includes('/'))
       .filter((k) => filters.every(([f, op, v]) => (op === '==' ? data.get(k)[f] === v : op === '<' ? data.get(k)[f] < v : data.get(k)[f] > v))).map(snap);
@@ -23,7 +23,7 @@ function makeDb(data, state) {
   };
   return {
     doc: docRef, collection: (c) => ({ ...query(c), doc: (id = `auto${++state.seq}`) => docRef(`${c}/${id}`) }),
-    runTransaction: async (fn) => fn({ get: async (r) => r.get(), set: (r, v, o) => { data.set(r.path, o?.merge ? apply(data.get(r.path) || {}, v) : v); }, update: (r, v) => { data.set(r.path, apply(data.get(r.path) || {}, v)); } }),
+    runTransaction: async (fn) => fn({ get: async (r) => r.get(), set: (r, v, o) => { data.set(r.path, o?.merge ? apply(data.get(r.path) || {}, v) : v); }, update: (r, v) => { data.set(r.path, apply(data.get(r.path) || {}, v)); }, delete: (r) => { data.delete(r.path); } }),
   };
 }
 
@@ -31,14 +31,14 @@ function makeDb(data, state) {
 function loadFunctions() {
   const state = { data: new Map(), seq: 0, secrets: Object.fromEntries(['RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'GEMINI_API_KEY'].map((n) => [n, ['fake', n.toLowerCase()].join('-')])), razorpayCalls: [] };
   const db = makeDb(state.data, state);
-  const firestore = () => db; firestore.FieldValue = { increment: (n) => ({ __inc: n }), vector: (v) => ({ __vec: v }) };
+  const firestore = () => db; firestore.Timestamp = { fromMillis: (m) => ({ toMillis: () => m }) }; firestore.FieldValue = { increment: (n) => ({ __inc: n }), vector: (v) => ({ __vec: v }) };
   const fakes = {
-    'firebase-admin': { initializeApp() {}, firestore, storage: () => ({}) },
+    'firebase-admin': { initializeApp() {}, auth: () => state.auth || {}, firestore, storage: () => ({}) },
     'firebase-functions/v2/https': { HttpsError, onCall: (o, f) => f || o, onRequest: (o, f) => f || o },
     'firebase-functions/v2': { setGlobalOptions() {} },
     'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
     'firebase-functions/v2/firestore': { onDocumentUpdated: (o, f) => f },
-    'firebase-functions/params': { defineSecret: (name) => ({ value: () => state.secrets[name] }) },
+    'firebase-functions/params': { defineSecret: (name) => ({ value: () => state.secrets[name] }), defineString: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }), defineBoolean: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }) },
     razorpay: class { constructor() { this.orders = { create: async (o) => { state.razorpayCalls.push(o); return { id: 'order_test1', amount: o.amount }; } }; } },
   };
   const orig = Module._load;
