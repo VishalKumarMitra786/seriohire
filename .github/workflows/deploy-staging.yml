@@ -36,7 +36,9 @@ jobs:
           fi
       - name: Passkey server settings (non-secret, R25)
         run: cp firebase/functions/env/staging.env firebase/functions/.env.seriohire-staging
+      - name: Render staging hosting config (CSP auth hosts, noindex, robots; R22)
+        run: node scripts/render-firebase-config.mjs staging
       - name: Deploy
         env:
           ONLY: ${{ inputs.only }}
-        run: npx firebase-tools deploy --project seriohire-staging --only "$ONLY" --non-interactive
+        run: npx firebase-tools deploy --project seriohire-staging --config firebase.staging.json --only "$ONLY" --non-interactive

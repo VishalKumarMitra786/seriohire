@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "staging": "seriohire-staging",
+    "production": "seriohire-prod"
+  }
+}
