@@ -166,3 +166,17 @@ test('S4 owners cannot set closedAt when closing a job', async () => {
   await assertFails(updateDoc(doc(as('bob'), 'jobs/j1'), { open: false, closedAt: now + 1e12 }));
   await assertSucceeds(updateDoc(doc(as('bob'), 'jobs/j1'), { open: false }));
 });
+
+test('R25 passkey collections are server only: nobody (anonymous, the owner, or another member) can read or write them', async () => {
+  const paths = ['passkeys/abc', 'passkeyUsers/alice', 'passkeyChallenges/c1', 'passkeyUsage/ipopt_x_1'];
+  await seed(async (db) => { for (const p of paths) await setDoc(doc(db, p), { uid: 'alice', handle: 'h', challenge: 'c', n: 1 }); });
+  const clients = [env.unauthenticatedContext().firestore(), as('alice'), as('carol')];
+  for (const db of clients) for (const p of paths) {
+    await assertFails(getDoc(doc(db, p)));
+    await assertFails(setDoc(doc(db, p), { uid: 'alice', credentialId: 'x' }));
+    await assertFails(updateDoc(doc(db, p), { counter: 99 }));
+    await assertFails(deleteDoc(doc(db, p)));
+  }
+  for (const db of clients) for (const c of ['passkeys', 'passkeyUsers', 'passkeyChallenges', 'passkeyUsage']) await assertFails(getDocs(collection(db, c)));
+  await assertFails(getDocs(query(collection(as('alice'), 'passkeys'), where('uid', '==', 'alice'))));
+});
