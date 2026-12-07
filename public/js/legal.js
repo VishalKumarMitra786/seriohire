@@ -1,7 +1,7 @@
 // Legal and trust page content. Single source for the in-app routes and the static pages
-// (run `node scripts/build-legal.mjs` after editing). Items marked [TO CONFIRM: ...] need the owner's input before launch.
-export const OPERATOR = 'SerioHire, operated by [TO CONFIRM: legal name] ([TO CONFIRM: registered address]; GST number [TO CONFIRM: GST number if registered])';
-export const UPDATED = '2 December 2026';
+// (run `node scripts/build-legal.mjs` after editing).
+export const OPERATOR = 'SerioHire, operated by Vishal Kumar Mitra (B-6 Parshwanagar Society, Saiyed Vasna Road, Vadodara, Gujarat 390007, India; not registered for GST)';
+export const UPDATED = '7 December 2026';
 
 export const LEGAL = {
   terms: { path: 'terms', title: 'Terms of Service', description: 'The rules for using SerioHire: credits, posting jobs, applying, and what we expect from everyone.', sections: [
@@ -12,7 +12,7 @@ export const LEGAL = {
     { heading: 'Applications', body: ['To apply you upload a resume and pay 1 credit. Your resume is shared only with the poster of that job. Posters should update the status of each application (applied, interview and so on) so applicants know where they stand.'] },
     { heading: 'What is not allowed', body: ['Fake jobs, scams, asking applicants for money, discrimination, harassment, scraping, and trying to break or bypass the site or its payment and credit rules. We may suspend accounts that do.'] },
     { heading: 'Our responsibility', body: ['SerioHire is a place where posters and applicants meet. We do not employ anyone, we do not guarantee that you will hire or be hired, and we are not a party to any job offer. The service is provided as is. To the extent the law allows, our liability to you is limited to the amount you paid us in the 12 months before the issue.'] },
-    { heading: 'Changes and governing law', body: ['We may update these terms and will change the date below when we do. These terms are governed by the laws of India. [TO CONFIRM: jurisdiction and courts]'] },
+    { heading: 'Changes and governing law', body: ['We may update these terms and will change the date below when we do. These terms are governed by the laws of India. Courts in Vadodara, Gujarat have jurisdiction over any dispute.'] },
     { heading: 'Contact', body: ['Questions? See the Contact page.'] },
   ] },
 
@@ -31,15 +31,15 @@ export const LEGAL = {
   refunds: { path: 'refunds', title: 'Refund and Cancellation Policy', description: 'When SerioHire credits are refunded and how unused credits are treated.', sections: [
     { heading: 'In short', body: ['Each job post and each application costs 1 credit. Once a credit is used it is not refunded, except where we made an error (see below).'] },
     { heading: 'Job posts', body: ['A credit spent on a job post is not refunded when the post expires after 30 days or when you close it. If we remove a post because of our own error, we return the credit.'] },
-    { heading: 'Unused purchased credits', body: ['[TO CONFIRM: refund policy for unused credits]'] },
+    { heading: 'Unused purchased credits', body: ['Unused purchased credits can be refunded within 7 days of purchase, on request. Free credits are not refundable.'] },
     { heading: 'Payment problems', body: ['If you were charged but credits were not added, or you were charged twice, contact us with your Razorpay payment reference. We will add the credits or return the money to the original payment method. Refunds to the original payment method usually take 5 to 7 working days after we approve them.'] },
     { heading: 'Cancellation', body: ['Credit packs are one-time purchases. There is no subscription to cancel. You can stop using SerioHire at any time.'] },
     { heading: 'How to ask', body: ['Use the Contact page and include your account email and the payment reference or job concerned.'] },
   ] },
 
   contact: { path: 'contact', title: 'Contact', description: 'How to reach SerioHire for support, payment problems, privacy requests and reports.', sections: [
-    { heading: 'Support', body: ['Email: [TO CONFIRM: support email]. We aim to reply within [TO CONFIRM: response time, for example 2 working days].'] },
-    { heading: 'Business details', body: ['Legal name: [TO CONFIRM: legal name]', 'Registered address: [TO CONFIRM: registered address]', 'GST number: [TO CONFIRM: GST number if registered]', 'Phone: [TO CONFIRM: phone number, optional]'] },
+    { heading: 'Support', body: ['Email: vishal.kumarmitra7862@gmail.com. We aim to reply within 2 working days.'] },
+    { heading: 'Business details', body: ['Legal name: Vishal Kumar Mitra', 'Address: B-6 Parshwanagar Society, Saiyed Vasna Road, Vadodara, Gujarat 390007, India', 'GST: not registered'] },
     { heading: 'What to include', body: ['For payment problems send your account email and the Razorpay payment reference. For privacy requests say what you want us to do with your data. To report a job, use the Report button on the job in the app.'] },
   ] },
 };
