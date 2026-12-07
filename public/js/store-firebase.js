@@ -1,7 +1,7 @@
 // Firebase data layer: same methods as the demo store (store.js), behind data.js.
 // NOT yet verified against a live Firebase project. Bump the SDK version below when you deploy.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut as fbSignOut, GoogleAuthProvider, signInWithPopup, RecaptchaVerifier, signInWithPhoneNumber } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut as fbSignOut, GoogleAuthProvider, signInWithPopup, RecaptchaVerifier, signInWithPhoneNumber, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { getFirestore, collection, doc, getDoc, setDoc, getDocs, updateDoc, query, where, orderBy, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { getStorage, ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js';
@@ -27,6 +27,8 @@ function cachedStats(now) {
 }
 const cacheStats = (v, now) => { try { sessionStorage.setItem(STATS_KEY, JSON.stringify({ at: now, v })); } catch { /* storage may be blocked */ } };
 
+const PK_FAIL = 'That did not work. Try again, or send yourself a sign-in link.';
+const setBy = (v) => { try { v ? sessionStorage.setItem('jb_by', v) : sessionStorage.removeItem('jb_by'); } catch { /* storage may be blocked */ } };
 export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app, 'asia-south1');
   let cur = null, statsOnce = null;
@@ -76,7 +78,7 @@ export function createStore(cfg) {
     try {
       const cred = await signInWithEmailLink(auth, email.trim().toLowerCase(), location.href);
       await ensureUser(cred.user, name || email.split('@')[0]);
-      localStorage.removeItem('jb_pending'); needsEmail = false;
+      localStorage.removeItem('jb_pending'); needsEmail = false; setBy('email');
     } catch (e) {
       linkError = e?.code === 'auth/invalid-email' ? 'That email does not match the link. Check it and try again.' : 'This sign-in link has expired or was already used. Request a new one.';
       if (e?.code !== 'auth/invalid-email') needsEmail = false;
@@ -128,7 +130,19 @@ export function createStore(cfg) {
       try { const cred = await confirmation.confirm(String(code).trim()); await ensureUser(cred.user, name); await loadProfile(); confirmation = null; }
       catch (e) { throw new Error(authMsg(e)); }
     },
-    async signOut() { await fbSignOut(auth); cur = null; },
+    async signOut() { await fbSignOut(auth); cur = null; setBy(''); },
+    // R25 passkeys: the server checks everything and returns a custom token for the EXISTING account; no profile is ever created here.
+    passkeyAuthOptions: () => call('passkeyAuthOptions', {}),
+    async passkeySignIn({ ceremonyId, response }) {
+      const { token } = await call('passkeyAuthVerify', { ceremonyId, response });
+      try { await signInWithCustomToken(auth, token); } catch { throw new Error(PK_FAIL); }
+      await loadProfile(); if (!cur) { await fbSignOut(auth); throw new Error(PK_FAIL); }
+      setBy('passkey');
+    },
+    passkeyRegisterOptions: () => call('passkeyRegisterOptions', {}),
+    passkeyRegisterVerify: ({ ceremonyId, response, name }) => call('passkeyRegisterVerify', { ceremonyId, response, name }),
+    async listPasskeys() { return (await call('listPasskeys', {})).passkeys; },
+    removePasskey: ({ id, signOutEverywhere }) => call('removePasskey', { id, signOutEverywhere: signOutEverywhere === true }),
     // Real payment: server creates the order, Razorpay Checkout collects money, the signed webhook adds credits.
     async checkout(currency, packIndex) {
       const o = await call('createOrder', { currency, packIndex });
