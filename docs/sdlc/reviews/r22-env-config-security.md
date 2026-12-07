@@ -1,0 +1,27 @@
+# R22 PR-1 per-environment config: security review
+
+Branch feat/r22-env-config-v2, `git diff main...HEAD` (PR-1 commit 670e21c). Design: docs/sdlc/adr/0001-production-environment.md decisions 5 and 6.
+Scope: scripts/render-firebase-config.mjs, firebase.json (template), firebase/functions/seo.js, index.js (SITE_URL param), firebase/functions/env/*.env, .firebaserc, .gitignore, .github/workflows/deploy-staging.yml, tests/unit/render-config.test.mjs.
+Checks run: `npm run scan` (153 files clean); `node --test tests/unit/render-config.test.mjs` (8 pass, 0 fail).
+
+## Verified
+- Render script input: the only input is argv[2], looked up in the ENVIRONMENTS object; unknown names such as `prod` or `../x` throw "Unknown environment" and exit 1, before any file is written. Output file names are fixed per environment and both are gitignored and untracked. See LOW 4 for inherited-key names.
+- Host separation: staging and production CSP `frame-src` are rebuilt from per-environment auth hosts after stripping every known auth host, so production does not trust staging and staging does not trust production (unit test asserts no `seriohire-staging` anywhere in the production config and no `seriohire-prod` in staging). Rest of the CSP is byte-identical to the template (test). script-src, connect-src, frame-ancestors 'none', object-src 'none', base-uri and form-action are unchanged.
+- noindex: `X-Robots-Tag: noindex, nofollow` is added to the `**` group for staging only and removed for production. robots.txt is regenerated per host (staging still allows crawl so the noindex header can be seen). Committed public/robots.txt stays the production one.
+- seo.js `site`: `siteOf` accepts only `^https://[a-z0-9.-]+$` after trim and trailing-slash strip, else falls back to production. No path, query, port, quote, angle bracket, whitespace or newline can pass, so no attribute breakout or header injection. The value comes from the SITE_URL function param (deploy-time env file), never from the request, so there is no open redirect; it is only used in canonical, og:url and sitemap `loc`. Existing `esc` and JSON-LD `<` escaping are untouched.
+- SITE_URL env files: non-secret, match the environment table (test). local.env is emulator-only.
+- .firebaserc: two project ids, no secrets. .gitignore adds the two generated configs; `.env.*` already ignores the copied `.env.seriohire-staging`.
+- deploy-staging.yml: secrets reach steps only through `env:`; `inputs.only` and `vars.SIGNIN_METHODS` are referenced as shell variables, never interpolated into `run:` text. SIGNIN_METHODS is validated with a regex before being written into JS. PASSKEY_ORIGIN is a literal. The render step uses a fixed argument. No secret is echoed.
+
+## Findings (none blocking)
+- LOW 1, scripts/render-firebase-config.mjs line 14 (`EXTRA_HOSTS.production = ['seriohire.com']`): the extra production `frame-src https://seriohire.com` is not justified today. ADR 0001 decision 4 keeps authDomain at `seriohire-prod.firebaseapp.com`, so the Firebase auth iframe and the Google popup load from the firebaseapp.com and web.app hosts already listed. The apex cannot frame itself anyway because the same CSP sets `frame-ancestors 'none'`, so the entry only widens trust to one more origin (its own, so low risk). Fix: remove EXTRA_HOSTS and the `!== 'https://seriohire.com'` filter now; add the host in the PR that moves authDomain to seriohire.com, with a test. Keep `www` out.
+- LOW 2, firebase.json plus deploy workflow: the template `firebase.json` still lists the staging auth hosts and no noindex. A production deploy that forgets `--config firebase.production.json` would ship the staging-trusting CSP. Fix in the production workflow PR: always render and pass `--config`, and add a CI check that the production workflow contains both. Also confirm after the first staging deploy that `X-Robots-Tag` is present on `/jobs`, `/jobs/<id>` and `/sitemap.xml` (function rewrites); if not, set the header in the functions when `SITE_URL` is not the default.
+- LOW 3, .github/workflows/deploy-staging.yml (SIGNIN_METHODS check): `grep -Eq` passes when any single line matches, so a multi-line variable could carry extra text into config.local.js. The variable is writable only by repo admins, so this is not exploitable by outsiders. Fix: compare the whole string, for example `[[ $SIGNIN_METHODS =~ ^\[("[a-z]+"(,\ ?)?)*\]$ ]]`, or reject values containing a newline.
+- LOW 4, scripts/render-firebase-config.mjs line 17 (`env()`): `ENVIRONMENTS[name]` also matches inherited keys (`constructor`, `__proto__`, `toString`). Today `main` still fails safely because `renderConfig` throws a TypeError on the missing `authHosts` before anything is written, but that is accidental. Fix: `const e = Object.hasOwn(ENVIRONMENTS, name) ? ENVIRONMENTS[name] : undefined;` and add `constructor` to the unknown-environment test.
+- INFO: `siteOf` accepts any https host, so a mistyped SITE_URL would still be emitted; it is deploy-time and admin-controlled. An allow-list of the two known hosts would be stricter if wanted.
+- INFO: connect-src wildcards (`*.cloudfunctions.net`, `*.run.app`, `*.googleapis.com`, `*.firebaseio.com`) are unchanged and pre-existing; they let the page talk to any project's endpoints. Tighten to the project hosts in a later hardening PR.
+- INFO: the branch diff also carries R20 to R25 and docs that have their own security records; this review covers the R22 PR-1 files above only.
+
+No open high or medium findings.
+
+Verdict: PASS
