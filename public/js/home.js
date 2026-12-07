@@ -3,8 +3,13 @@ export const firstName = (name = '') => String(name || '').trim().split(/\s+/)[0
 export const creditWord = n => `credit${n === 1 ? '' : 's'}`;
 export const greeting = name => { const f = firstName(name); return f ? `Hi, ${f}` : 'Welcome back'; };
 
+// R25: once per device, after an email-link sign-in, only when passkeys are on and supported. Plain content, no live region; both actions are secondary.
+export const PASSKEY_NUDGE = `
+      <section class="facts" id="pk-nudge" aria-labelledby="pk-nudge-h"><p><strong id="pk-nudge-h">Use fingerprint or face next time</strong></p><p>Add a passkey. It takes a few seconds.</p>
+        <div class="actions"><button class="btn secondary" type="button" id="pk-dismiss">Dismiss</button><a class="btn secondary" href="#/security" id="pk-nudge-add">Add passkey</a></div></section>`;
+
 // The signed-in start panel: greeting, balance, three actions, three quick links, and a note at zero credits.
-export function welcomeHtml(u, esc) {
+export function welcomeHtml(u, esc, { security = false, nudge = false } = {}) {
   const n = Number(u.credits) || 0; const zero = !(n > 0);
   const btn = (href, text, primary) => `<a class="btn${primary ? '' : ' secondary'}" href="${href}">${text}</a>`;
   return `
@@ -19,9 +24,9 @@ export function welcomeHtml(u, esc) {
         <div>
           <h2>What do you want to do?</h2>
           <div class="stack">${btn('#/post', 'Post job', !zero)}${btn('#/looking', 'Post skills')}${btn('#/talent', 'Find people')}</div>
-          <nav class="quick" aria-label="Your pages"><ul><li><a href="#/myjobs">My jobs</a></li><li><a href="#/my">My applications</a></li><li><a href="#/wallet">Credits</a></li></ul></nav>
+          <nav class="quick" aria-label="Your pages"><ul><li><a href="#/myjobs">My jobs</a></li><li><a href="#/my">My applications</a></li><li><a href="#/wallet">Credits</a></li>${security ? '<li><a href="#/security">Security</a></li>' : ''}</ul></nav>
         </div>
-      </section>${zero ? '\n      <div class="facts" role="status"><p>You have 0 credits. Buy 1 to post or apply.</p></div>' : ''}`;
+      </section>${!zero && nudge ? PASSKEY_NUDGE : ''}${zero ? '\n      <div class="facts" role="status"><p>You have 0 credits. Buy 1 to post or apply.</p></div>' : ''}`;
 }
 
 // What to show when the list is empty.

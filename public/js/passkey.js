@@ -3,11 +3,11 @@
 export const toBuf = (s) => { const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)).buffer; };
 export const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-// Passkey UI shows only when: listed in SIGNIN_METHODS, the browser has WebAuthn, and (talking to Firebase) the page is on the origin the server accepts.
-export function passkeyAvailable({ methods, mode, origin, here = globalThis.location?.origin }) {
-  if (!methods.includes('passkey') || !globalThis.PublicKeyCredential || !globalThis.navigator?.credentials) return false;
-  return mode !== 'firebase' || (!!origin && origin === here);
-}
+// Passkey UI shows only when: listed in SIGNIN_METHODS, and (talking to Firebase) the page is on the origin the server accepts.
+// Creating or using one also needs the browser to have WebAuthn.
+export const passkeyEnabled = ({ methods, mode, origin, here = globalThis.location?.origin }) => methods.includes('passkey') && (mode !== 'firebase' || (!!origin && origin === here));
+export const webauthnSupported = () => !!globalThis.PublicKeyCredential && !!globalThis.navigator?.credentials;
+export const passkeyAvailable = (o) => passkeyEnabled(o) && webauthnSupported();
 export const conditionalAvailable = async () => { try { return !!(await globalThis.PublicKeyCredential?.isConditionalMediationAvailable?.()); } catch { return false; } };
 
 export async function createPasskey(options) {
