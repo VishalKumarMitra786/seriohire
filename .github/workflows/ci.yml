@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
+      - run: npm ci --prefix firebase/functions # the passkey unit tests run the real @simplewebauthn/server
       - run: npm run scan
       - run: npm run check
       - run: npm test

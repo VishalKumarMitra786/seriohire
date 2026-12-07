@@ -187,3 +187,13 @@ One passkey sign-in (2 invocations, about 4 reads, 3 writes, 1 delete):
 2. Relying-party ID: `seriohire.com` for production and `seriohire-staging.web.app` for staging, no sharing, passkeys made on one do not work on the other and would stop working if the domain ever changed. OK? (R25 Q8; recommended: yes.)
 3. Adding or removing a passkey needs a sign-in within the last 15 minutes, and a member without a verified email cannot add one or be asked to verify again (R25 Q9; recommended: yes to both).
 4. Allow synced passkeys (Google or Apple password manager), not only keys bound to one device? (Recommended: yes.)
+
+## Implementation notes (developer, 2026-12-07)
+Where the build differs from, or settles, the text above:
+- Library pin: `@simplewebauthn/server` is pinned at exactly 13.3.3, not 13.1.1. `npm audit` flags every version up to 13.3.1 for GHSA-6hxq-p678-4hr2 (low: attestation certificate chains are not verified to a trust anchor on registration); we use attestation `none`, so it does not apply, but 13.3.3 is the non-major fix and costs nothing. Version 14 (2026-09) was not taken: the ADR research covered 13.x only.
+- Route: the page is `#/security` (the design note), not `#/account`.
+- Per-environment settings: `.env.*` files are gitignored, so the committed templates are `firebase/functions/env/{staging,production,local}.env` and the RUNBOOK copies one to `.env.<project id>` before deploy. The web side reads `SIGNIN_METHODS` and `PASSKEY_ORIGIN` from the gitignored `config.local.js` (committed default `['email']`, no origin).
+- Counter policy: the library is called with stored counter 0 so that its own counter check never throws; our check (`stored > 0 and new <= stored` disables the credential and logs `PASSKEY CLONE SUSPECTED`) is the only one.
+- The client does NOT call `ensureUser` or `claimWelcomeCredits` after a passkey sign-in (the server guarantees the profile exists; the browser never creates one on this path).
+- Not built: "Sign out everywhere" has no checkbox on the Security page (the server supports `signOutEverywhere`; the design note shows no such control), and the Synced / This device only label is not shown (also absent from the design note). Both are small follow-ups if the owner wants them.
+- Dependency list recorded in the PR (`npm ls --omit=dev`): 8 packages under the library (`@hexagon/base64`, `@levischuck/tiny-cbor`, `@peculiar/asn1-android`, `-ecc`, `-rsa`, `-schema`, `-x509`, `@peculiar/x509`, plus their `asn1js`, `pvtsutils`, `pvutils`, `tslib`); about 4 MB installed.
