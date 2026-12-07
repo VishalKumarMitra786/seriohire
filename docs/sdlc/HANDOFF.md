@@ -71,3 +71,9 @@ Steps are in `docs/sdlc/RUNBOOK.md`.
 ### How the two sessions stay in sync
 - The repo is the shared memory. `git pull` first; each side uses its own branch and a separate worktree; merge only through PRs with green `test` and `pr-gate`.
 - Read this file, `CLAUDE.md`, `docs/sdlc/ROADMAP.md` and `REQUIREMENTS.md` at the start. Update this file at the end of each work session.
+
+## Update 2026-12-08 (later): production code is in place
+- Merged: #53 (PR-1 per-environment render script, CSP, SITE param, `.firebaserc`, staging noindex), #54 (PR-2 production deploy and set-secrets workflows), #55 (hardening: render step and `--config firebase.production.json`, Razorpay empty-secret guard, strict whole-value input checks, js-yaml devDependency).
+- Production workflows are manual (`workflow_dispatch`), main only, typed `PRODUCTION`, `environment: production`. They cannot run until the `seriohire-prod` project, the GitHub `production` environment (required reviewer, main-only branch rule) and its secrets exist.
+- Still open, before the first production deploy: pin GitHub actions to commit SHAs and enable Dependabot for actions; consider an `rzp_live_` key prefix check; PR-4 docs (RUNBOOK, COST-MODEL, PROCESS, ARCHITECTURE pointer, webhook URL); staging static pages (`index.html`, legal pages) still carry the production canonical (noindex limits harm); after the next staging deploy confirm staging serves noindex and Google/phone sign-in still work; when `authDomain` moves to seriohire.com add the apex to frame-src with a test.
+- Owner steps unchanged (see the first note and `PRODUCTION.md`). Staging items still open: `OWNER_EMAILS` secret, counter backfill, passkey go/no-go checks.
