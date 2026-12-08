@@ -31,5 +31,7 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Passkey rules (R25): four server-only collections closed to anonymous, owner and other members | `tests/rules/firestore.rules.test.mjs` | 1 added | CI only (needs the emulator) |
 | Passkey screens (R25): add, sign in, cancel, duplicate, remove and confirm, nudge, unsupported, flag off, autofill, axe AAA at 320, 390, 1280, light and dark | `tests/e2e/passkey.spec.mjs` | 17 (x2 projects) | Chromium CDP virtual authenticator; demo store |
 | Legal pages (R22): text matches the code (limits, prices, free use, retention, processors, deletion), business details, refund sentence, static pages in sync; axe incl. AAA contrast and 320px reflow | `tests/unit/legal.test.mjs`, `tests/e2e/legal.spec.mjs` | 11 unit, 13 e2e (x2 projects) | Reads function source; no emulator |
+| Workflow hardening (R22): actions pinned to commit SHAs, Dependabot for actions, production secrets step refuses a non-live Razorpay key id without printing it | `tests/unit/prod-workflows.test.mjs` | 3 added | Runs the step in bash |
 
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.
+| Sign-in card (R18, R14): name disclosure, compact button, footer position, no overflow at 200% text, neutral default name | `tests/e2e/signin.spec.mjs` | 3 added | Demo mode |

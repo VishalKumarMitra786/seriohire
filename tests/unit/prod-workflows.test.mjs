@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import yaml from 'js-yaml';
 
 const load = (f) => { const text = readFileSync(`.github/workflows/${f}`, 'utf8'); return { text, doc: yaml.load(text) }; };
@@ -100,4 +101,39 @@ test('staging SIGNIN_METHODS is matched whole-value (newline rejected)', () => {
   const run = load('deploy-staging.yml').doc.jobs.deploy.steps.find((s) => s.env?.SIGNIN_METHODS).run;
   assert.ok(run.includes(String.raw`re='^\[("[a-z]+"(, ?)?)*\]$'`));
   assert.ok(run.includes('[[ $SIGNIN_METHODS =~ $re ]]') && !/grep/.test(run));
+});
+
+// Runs the real validation step in bash. On Windows, point npm_config_script_shell at Git's bash.
+const BASH = /bash(\.exe)?$/i.test(process.env.npm_config_script_shell ?? '') ? process.env.npm_config_script_shell : 'bash';
+const bash = (script, env) => spawnSync(BASH, ['-e', '-c', script], { env: { ...process.env, ...env }, encoding: 'utf8' });
+const noBash = process.platform === 'win32' && bash('printenv PROBE', { PROBE: 'ok' }).stdout?.trim() !== 'ok' && 'no usable bash';
+
+test('R22 production secrets workflow accepts only a live Razorpay key id and never prints it', { skip: noBash }, () => {
+  const { run } = load('set-secrets-production.yml').doc.jobs.secrets.steps[0];
+  const check = (id) => bash(run, { DEPLOY: 'true', RAZORPAY_KEY_ID: id, RAZORPAY_KEY_SECRET: 'dummy-a', RAZORPAY_WEBHOOK_SECRET: 'dummy-b' });
+  const ok = check('rzp_live_dummy');
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  for (const id of ['rzp_test_dummy', 'RZP_LIVE_dummy', ' rzp_live_dummy', 'x-rzp_live_dummy', 'dummy\nrzp_live_dummy', 'dummy']) {
+    const r = check(id);
+    assert.equal(r.status, 1, JSON.stringify(id));
+    assert.ok(!(r.stdout + r.stderr).includes('dummy'), 'value printed');
+    assert.match(r.stdout, /must start with rzp_live_/);
+  }
+});
+
+test('R22 every action is pinned to a full commit SHA with a version comment', () => {
+  for (const f of readdirSync('.github/workflows')) {
+    const lines = load(f).text.split('\n').filter((l) => /^\s*(- )?["']?uses["']?\s*:/.test(l));
+    const steps = Object.values(load(f).doc.jobs).flatMap((j) => [j, ...(j.steps ?? [])]).filter((s) => s.uses);
+    assert.equal(lines.length, steps.length, `${f}: every uses must be on its own line`);
+    for (const l of lines) assert.match(l.trim(), /^(- )?uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+(;.*)?$/, `${f}: ${l.trim()}`);
+  }
+});
+
+test('R22 Dependabot watches the GitHub actions', () => {
+  const doc = yaml.load(readFileSync('.github/dependabot.yml', 'utf8'));
+  assert.equal(doc.version, 2);
+  const u = doc.updates.find((x) => x['package-ecosystem'] === 'github-actions');
+  assert.equal(u.directory, '/');
+  assert.ok(u.schedule.interval);
 });

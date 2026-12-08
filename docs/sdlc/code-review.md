@@ -183,5 +183,4 @@ Do not report these as new. Do flag a PR that makes one worse, and remove a line
 - Daily caps are counted outside the write transaction, so parallel requests could pass a cap.
 - R7 says paid actions need a verified email; `createJob`, `createTalent` and `applyToJob` check sign-in only.
 - `ARCHITECTURE.md` says the ledger records every credit change, but `spendCredit` writes no ledger row.
-- A passkey unit test can fail at random when a generated ID contains `u1`.
 - Some copy and docs are out of date: README "Not yet done", ARCHITECTURE ADR-008 status.

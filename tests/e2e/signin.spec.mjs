@@ -36,11 +36,11 @@ test('R18 flag with all methods: /signin: keyboard order is Google, phone, code 
   await page.keyboard.press('Enter'); await expect(page.locator('#code')).toBeFocused(); // focus moves into the revealed code box
   for (let i = 0; i < 3; i++) { await page.keyboard.press('Tab'); order.push(await ids()); }
   await page.keyboard.press('Tab'); order.push(await ids());
-  expect(order).toEqual(['sendcode', 'pname', 'verify', 'email', 'name']);
+  expect(order).toEqual(['sendcode', 'pname', 'verify', 'email', 'New here? Add your name']);
 });
 
 test('R16 demo: a new member sees 2 credits; signing out and in again does not add more', async ({ page }) => {
-  await page.goto('/#/signin'); await page.fill('#email', 'new@x.com'); await page.fill('#name', 'New'); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', 'new@x.com'); await page.click('.newname summary'); await page.fill('#name', 'New'); await page.click('button:has-text("Send link")');
   await expect(page.locator('header.site .credit:visible')).toHaveText('2');
   await signOut(page); await page.goto('/#/signin'); await page.fill('#email', 'new@x.com'); await page.click('button:has-text("Send link")');
   await expect(page.locator('header.site .credit:visible')).toHaveText('2');
@@ -49,7 +49,7 @@ test('R16 demo: a new member sees 2 credits; signing out and in again does not a
 // Default (launch) configuration: email link only.
 test('R18 default: /signin shows only the email form, one primary button, no Google, phone, reCAPTCHA or dividers', async ({ page }) => {
   await page.goto('/#/signin'); await expect(page.locator('h1')).toHaveText('Sign in or sign up');
-  await expect(page.locator('#email')).toBeVisible(); await expect(page.locator('#name')).toBeVisible();
+  await expect(page.locator('#email')).toBeVisible(); await expect(page.locator('#name')).toBeHidden(); await page.click('.newname summary'); await expect(page.locator('#name')).toBeVisible();
   await expect(page.locator('button:has-text("Use Google")')).toHaveCount(0);
   await expect(page.locator('#tel, #phone, #recaptcha-box, #sendcode, #code, .or')).toHaveCount(0);
   await expect(page.locator('#si .btn')).toHaveCount(1);
@@ -62,11 +62,11 @@ test('R18 default: no reCAPTCHA or Google requests are made on /signin', async (
   await page.goto('/#/signin'); await expect(page.locator('#email')).toBeVisible(); expect(seen).toEqual([]);
 });
 
-test('R18 default: keyboard order is email, name, Send link; Enter submits', async ({ page }) => {
+test('R18 default: keyboard order is email, name disclosure, Send link; Enter submits', async ({ page }) => {
   await page.goto('/#/signin'); await expect(page.locator('h1')).toBeFocused();
   const order = []; const id = () => page.evaluate(() => document.activeElement.id || document.activeElement.textContent.trim());
   for (let i = 0; i < 3; i++) { await page.keyboard.press('Tab'); order.push(await id()); }
-  expect(order.slice(-3)).toEqual(['email', 'name', 'Send link']);
+  expect(order.slice(-3)).toEqual(['email', 'New here? Add your name', 'Send link']);
   await page.focus('#email'); await page.keyboard.type('kb@x.com'); await page.keyboard.press('Enter');
   await expect(page.locator('header.site .credit:visible')).toHaveText('2');
 });
@@ -98,4 +98,31 @@ test('R18 flag with all methods restores Google, phone, email and the dividers',
 test('R18 flag with an unknown or empty list falls back to email only', async ({ page, context }) => {
   await withSigninMethods(context, []);
   await page.goto('/#/signin'); await expect(page.locator('#email')).toBeVisible(); await expect(page.locator('#g, #tel')).toHaveCount(0);
+});
+
+test('R18 sign-in card: name is folded away, button is compact and spaced, footer sits at the bottom', async ({ page }) => {
+  await page.goto('/#/signin');
+  await expect(page.locator('#name')).toBeHidden();
+  const card = await page.locator('#si').boundingBox(); const send = page.locator('button:has-text("Send link")');
+  const b = await send.boundingBox(); const s = await page.locator('.newname summary').boundingBox();
+  expect(card.width).toBeLessThanOrEqual(420);
+  expect(b.width).toBeLessThan(card.width - 80);
+  expect(b.y - (s.y + s.height)).toBeGreaterThanOrEqual(12);
+  const foot = await page.locator('.site-foot').boundingBox();
+  expect(foot.y + foot.height).toBeGreaterThanOrEqual(page.viewportSize().height - 1);
+  await page.locator('.newname summary').focus(); await page.keyboard.press('Enter');
+  await expect(page.locator('#name')).toBeVisible();
+});
+
+test('R18 sign-in: no sideways scroll at 320px with 200% text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 }); await page.goto('/#/signin'); await expect(page.locator('#si')).toBeVisible();
+  await page.addStyleTag({ content: 'html{font-size:200%}' });
+  const over = await page.evaluate(() => { const b = document.querySelector('#si .btn').getBoundingClientRect(); const c = document.querySelector('#si').getBoundingClientRect(); return b.right - c.right; });
+  expect(over).toBeLessThanOrEqual(0);
+});
+
+test('R14 a member who gives no name is shown as Member, never as part of the email', async ({ page }) => {
+  await page.goto('/#/signin'); await page.fill('#email', 'private.person@x.com'); await page.click('button:has-text("Send link")');
+  await expect(page.locator('h1')).toHaveText('Hi, Member');
+  await expect(page.locator('body')).not.toContainText('private.person');
 });

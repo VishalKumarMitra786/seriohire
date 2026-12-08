@@ -11,7 +11,18 @@ Assumptions: ₹88 per $1; 1 paid action = 1 credit = ₹10; Razorpay domestic 2
 The payment gateway is by far the biggest cost; infrastructure is under 0.2% of revenue. AI cost per action is well under ₹0.01, far below the ₹0.5 ceiling.
 
 Main cost drivers to watch: Firestore reads (listing pages), resume storage growth (retention policy R12), Hosting data transfer, embedding calls (cache queries).
-Fixed costs: domain (about a year at a time). Set a Google Cloud budget alert at ₹2,000 and ₹5,000.
+Fixed costs: domain (about a year at a time) and the production items below. Budget alerts: ₹1,000, ₹3,000 and ₹5,000 per month (email only; they do not stop spending).
+
+## R22 production environment, fixed monthly cost (ADR 0001; prices checked 2026-12-04, Rs 88 per $1)
+| Item | About, per month |
+|---|---|
+| Cloud Scheduler: 3 scheduled functions in production (staging uses the 3 free jobs) | Rs 26 |
+| Secret Manager: 5 more active secret versions | Rs 21 |
+| One log-match alert policy (billing starts no sooner than 1 Sep 2027) | Rs 31 |
+| One uptime check | Rs 0 (inside the free allowance) |
+| Total | about Rs 50 now, about Rs 80 from Sept 2027 |
+
+At the launch row this is about Rs 0.04 per paid action; fixed cost alone stays under Rs 0.5 from about 160 paid actions a month. Every run of a secrets workflow adds secret versions, so destroy old ones (RUNBOOK) or the Secret Manager line grows. Cloud Storage in Mumbai has no free tier (about $0.02 per GiB-month). Phone sign-in is off at launch; if turned on, each SMS code is about Rs 6.
 
 ## R23 public counters (ADR 0002; prices checked 2026-12-04, Rs 88 per $1, upper bounds)
 | Item | Cost |
@@ -21,3 +32,11 @@ Fixed costs: domain (about a year at a time). Set a Google Cloud budget alert at
 | Offered: one `setApplicationStatus` call (replaces a free direct write; the application is read once for the owner check) plus one stats write on the first Offered | about Rs 0.00012 |
 | Backfill (once per environment) | a few thousand reads, under Rs 1 |
 Added cost per paid action is under Rs 0.0002, below 0.05% of the Rs 0.5 guardrail. No new paid service. One document is enough far beyond the "Busy" row (about 1 write a second only at roughly 2.6 million paid actions a month); shard it by a new ADR if that ever changes.
+
+## R25 passkey sign-in (ADR 0003; prices checked 2026-12-07, Rs 88 per $1, upper bounds; off at launch)
+| Item | Cost |
+|---|---|
+| One passkey sign-in: 2 calls, about 4 reads, 3 writes, 1 delete | about Rs 0.0004 |
+| Adding a passkey (once each) | about Rs 0.0005 |
+| Fixed: no new secret, scheduled job or paid service | Rs 0 |
+Rs 0 at launch scale (inside daily free quotas). 500,000 sign-ins a month would add about Rs 200; compute is assumed to stay in the free tier (an estimate, to be measured on staging).

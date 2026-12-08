@@ -1,30 +1,124 @@
-# Runbook (stub, grows with releases)
-- Deploy: `firebase deploy` to staging, run smoke test, then production. Rollback: redeploy the previous git tag.
-- Payment issue: check Razorpay dashboard and the `payments` collection; webhook is idempotent, safe to replay.
+# Runbook
+
+First-time production setup and the go-live smoke test: `docs/sdlc/PRODUCTION.md`. This file is for running the site afterwards. Never write secrets, member names, emails or account ids into this file, a PR or chat.
+
+## Quick checks
+- Payment issue: check the Razorpay dashboard and the `payments` collection; the webhook is idempotent, safe to replay.
 - Cost alert fired: check Firestore reads and Hosting transfer first; check for abuse of search.
-- Budget alerts: ₹2,000 and ₹5,000 per month.
+- Budget alerts: Rs 1,000, 3,000 and 5,000 per month on the billing account, plus one budget filtered to production. Alerts only send email.
+
+## Release (R22)
+Staging first, smoke test, then production. Both deploys are manual GitHub Actions run from `main`; nothing deploys on merge.
+
+| Environment | Functions and secrets | Rules, indexes, storage rules, site |
+|---|---|---|
+| staging | "Set secrets and deploy functions (staging)" | "Deploy staging" |
+| production | "Set secrets and deploy functions (production)" | "Deploy production" |
+
+- Production runs need confirm = `PRODUCTION` and the environment reviewer's approval. `only` takes a list such as `firestore,storage,hosting`; do not put `functions` there, use the secrets workflow.
+- When a change touches both functions and the client, deploy functions first, then the site and rules (R23 below is an example).
+- By hand, if ever needed: render first (`node scripts/render-firebase-config.mjs production`) and pass `--config firebase.production.json`. Never deploy production with the template `firebase.json`. The workflows also write `config.local.js` and the functions env file, so prefer them.
+- Each secrets-workflow run adds a new version of every secret it sets, and active versions are billed. After a good deploy, destroy versions older than the previous one (Google Cloud console > Secret Manager). Keep the previous one: a rolled-back function revision may still read it.
+- Rotating a secret: change it in the GitHub environment, run the secrets workflow with deploy = `true`. For the webhook secret, change it in Razorpay at the same time.
+
+## Rollback
+- Site: Firebase console > Hosting > Release history > previous release > Rollback. Then revert the PR on `main`.
+- Functions: revert on `main`, run the secrets workflow with deploy = `true`. Faster for one function: Cloud Run > the function > Revisions > 100% traffic to the previous revision (the next deploy replaces it).
+- Rules: revert on `main`, run the deploy workflow with `only` = `firestore,storage`.
+- Money emergency: disable the webhook in Razorpay; to stop sales, deactivate or regenerate the API key. Razorpay retries failed deliveries for a limited time only, so afterwards compare captured payments in Razorpay with the `payments` collection and handle gaps as unmatched payments.
+- Sign-in abuse or SMS spend: turn off that provider in Authentication > Sign-in method.
+- Hard stop: remove the custom domain, or `firebase hosting:disable --project <id>`.
+- No scheduled Firestore backups exist (ADR 0001).
+
+## Webhook URL (R22)
+- Handler: the `razorpayWebhook` function (region `asia-south1`). It is not routed through Hosting, so it is NOT on `seriohire.com`.
+- Get the URL from Firebase console > Functions, or from the deploy log of the secrets workflow. It is a long `run.app` (or `cloudfunctions.net`) address; copy it, do not build it by hand. It stays the same across redeploys. It changes if the function is renamed, moved to another region or the project changes, and then Razorpay must be updated.
+- Staging uses the staging project's URL in Razorpay Test mode with its own secret; production uses Live mode. Never cross them.
+- Events: `payment.captured`, `refund.processed`, `payment.dispute.created`, `payment.dispute.lost`.
+- Health check with no secret: a browser visit answers `POST only` (405). A delivery answered `bad signature` (400) means the secret in Razorpay and in the project differ.
+
+## Monitoring and alerts
+- One log-based alert in each live project (Logging > Logs Explorer > run the query > Create alert), email to the owner:
+
+  ```
+  resource.type="cloud_run_revision"
+  ("UNMATCHED PAYMENT" OR "PAYMENT NOT CREDITED" OR "REVERSAL FAILED" OR "REVERSAL BEFORE CAPTURE" OR "USER BLOCKED" OR "REFUND FAILED" OR "PURGE FAILED")
+  ```
+
+  Add the `PASSKEY` lines below when passkeys are on. Use one policy, not one per message: alert policies are billed per metric reference.
+- Uptime check (Monitoring > Uptime checks) on `https://seriohire.com/robots.txt` every 5 minutes (static, so it does not run a function), email on failure.
+- Razorpay: email alerts for failed webhooks.
+- Weekly in the first month: Billing reports, Firestore usage, Authentication usage, the `welcomeDaily` count (cap 200 a day) for farmed accounts.
+- After the first night: check the logs of `purgeExpiredApplications`, `cleanOrphanFiles` and `refundUnanswered` (paused).
 
 ## Public counters: deploy order and one-time backfill (R23)
-The strip shows `stats/public` (`jobsPosted`, `offersMade`). Deploy in this order, in each environment (staging first):
-1. Functions only: `firebase deploy --only functions` (adds `setApplicationStatus`, `backfillPublicStats`, and the counter increment in `createJob`). Write down the time this finished (the cutoff, in ms: `date +%s%3N`).
-2. Then rules and the web client TOGETHER: `firebase deploy --only firestore:rules,hosting`. Before this step the old client still writes statuses directly (those offers are picked up by the backfill); after it the browser cannot write applications. Do not deploy the rules without the new client or status changes stop working.
+Needed only where data existed before R23 (staging). A new production database needs no backfill.
+
+The strip shows `stats/public` (`jobsPosted`, `offersMade`). Deploy in this order:
+1. Functions only (adds `setApplicationStatus`, `backfillPublicStats`, and the counter increment in `createJob`). Write down the time this finished (the cutoff, in ms: `date +%s%3N`).
+2. Then rules and the web client TOGETHER. Before this step the old client still writes statuses directly (those offers are picked up by the backfill); after it the browser cannot write applications. Do not deploy the rules without the new client or status changes stop working.
 3. Run the backfill ONCE, signed in as an owner (an email in `OWNER_EMAILS`, verified). In the live site's browser console after signing in, with the cutoff from step 1:
    `const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js'); const f = httpsCallable(getFunctions(undefined, 'asia-south1'), 'backfillPublicStats'); (await f({ cutoffMs: <cutoff>, dryRun: true })).data`
    Check the numbers (`jobs` = jobs created before the cutoff, `offers` = offered applications not yet counted), then run it again with `dryRun: false`. Running it twice is safe: the jobs step is guarded by the `statsMeta/backfill` marker and each offer by its `offerCounted` flag. Offers that were set away from Offered before the deploy cannot be recovered, so the starting Offers number is a lower bound.
 4. Reload the site: the strip shows the numbers (or the "We have just opened" line when both are 0).
+
 Counters never decrease. If the document is deleted by mistake: delete `statsMeta/backfill`, then run the backfill again with a new cutoff (offers return as a lower bound; jobs are recounted from the job documents). Rollback of the client or rules does not lose counts. Roll the client and the rules back together: the old client writes application statuses directly, which the new rules deny, and the new client calls `setApplicationStatus`, which only exists after the functions deploy. Set the backfill `cutoffMs` to the time the functions deploy finished, otherwise jobs posted after the deploy are counted twice.
 
 ## Unmatched payments (paid but no credits)
 Webhook logs `UNMATCHED PAYMENT <id>` and writes `payments/{id}` with `status: 'unmatched'` and a reason. Check the payment in the Razorpay dashboard. If it is genuine, add credits in one Admin-SDK transaction: set `payments/{id}` (uid, credits, amount, currency, at; remove `status`), add a `ledger` row `{uid, delta, reason:'purchase', paymentId}` and increment `users/{uid}.credits`. If not, refund it in Razorpay (the refund webhook is a no-op for unmatched payments).
 
-## Refund or dispute
-Razorpay events `refund.processed`, `payment.dispute.created` and `payment.dispute.lost` take back the credits the purchase granted (proportional for partial amounts), write a negative ledger row `payment-refund`/`payment-dispute` and a `refunds/{id}` record. Each purchase can be reversed at most once in total, so created-then-lost does not double count. If the balance goes below zero the user gets `blocked: true` and cannot spend (`ACCOUNT_BLOCKED`). To unblock after the debt is settled: add the credits via a ledger row, then set `blocked: false` in the console. A dispute that is later WON is not restored automatically: add the credits back by hand with a ledger row `dispute-won`. Search logs for `USER BLOCKED` and `REVERSAL`.
+## Before refunding: check the balance
+A refund made in Razorpay takes credits back automatically. If the member holds fewer credits than are taken back, the balance goes negative and the account is blocked. So check first:
+1. In Firestore open `payments/{paymentId}`: note `uid`, `credits`, `amount` (in paise) and `reversedCredits` (0 if absent). Open `users/{uid}` and note `credits`.
+2. Credits the refund will take back: for a full refund, `credits - reversedCredits`. For a partial refund, `credits x refund amount / amount`, rounded UP, and never more than `credits - reversedCredits`.
+3. Refund only if that number is not more than the member's balance. The largest partial amount that cannot block them is `balance x amount / credits`, rounded down to a whole paisa. Example: the 5-credit pack (Rs 45) with 3 credits left: at most Rs 27.
+4. Apply the policy on the refunds page (unused purchased credits, within 7 days, on request; free credits are not refundable). The balance mixes free and purchased credits and the policy does not say which are used first (open item L1 in `reviews/r22-legal-security.md`), so that is the owner's call. The check above is only the technical limit.
+5. Afterwards confirm the webhook delivery (200), the `payment-refund` ledger row and that `blocked` was not set. The member can spend credits between your check and the webhook.
 
-## Retention and cleanup (run manually)
-Scheduled daily: `refundUnanswered` (14 days; PAUSED, it exits at once while `AUTO_REFUND` is false), `purgeExpiredApplications` (90 days after the earlier of expiry and `closedAt`), `cleanOrphanFiles` (files over 2 days old not referenced). Run one now from Cloud Scheduler (Force run) or `gcloud scheduler jobs run firebase-schedule-<functionName>-<region>`. Each handles up to 500 items per run; run again for a backlog. Logs print counts. `deleteMyData` is a callable the signed-in user triggers; it removes resumes, applications and the Auth user, anonymises ledger/payments/orders (`uid: 'deleted'`) and marks `users/{uid}.deleted`. Their job posts stay until expiry.
+No credits are taken back for a payment that is `unmatched` or already anonymised (`uid: 'deleted'`).
+
+## Refund or dispute
+Razorpay events `refund.processed`, `payment.dispute.created` and `payment.dispute.lost` take back the credits the purchase granted (proportional for partial amounts), write a negative ledger row `payment-refund`/`payment-dispute` and a `refunds/{id}` record. The total taken back for one purchase never exceeds the credits it granted, so created-then-lost does not double count. If the balance goes below zero the user gets `blocked: true` and cannot spend (`ACCOUNT_BLOCKED`). To unblock after the debt is settled: add the credits via a ledger row, then set `blocked: false` in the console. Search logs for `USER BLOCKED` and `REVERSAL`.
 
 ## Disputes won or closed (manual)
 `payment.dispute.created` and `lost` take credits back automatically. `won` and `closed` are NOT automated: if a dispute is won, check the `refunds/{id}` and `ledger` rows, add the credits back by hand through the Firebase console with a ledger row (`reason: dispute-won`), and clear `blocked` on the user if set. Users who are `blocked` cannot spend credits or delete their data until support clears them.
+
+## A member asks for their data to be deleted
+**There is no safe way to run `deleteMyData` for another person.** It is a callable that acts only on the account that calls it (`req.auth.uid`), takes no user id, and no screen in the site calls it. Do not sign in as the member (no custom tokens, no sign-in links sent to yourself), and do not ask them to paste code into their browser console. A "Delete my account" control or an owner-only function would be a code change with its own reviews.
+
+Until then, an owner does it by hand in the Firebase console. The steps below follow what `deleteMyData` does; they are manual and not covered by tests, so tick each one.
+
+Before you start:
+1. Confirm the request really comes from the account holder: reply to the sign-in email shown in Authentication > Users and wait for the answer from that address.
+2. Copy the User UID from that screen. `<uid>` below.
+3. Open `users/<uid>`. If `blocked` is true, stop and settle the refund or dispute first (the function refuses too).
+4. Settle money first. If a refund is due, refund it ("Before refunding" above) and wait for the webhook. After step 6, a refund or dispute no longer takes credits back, and the remaining balance is gone. Also look for a payment still in progress: if one is captured after step 6 it cannot be credited (`PAYMENT NOT CREDITED`) and must be refunded in Razorpay.
+5. In Authentication > Users, disable the account so nothing new is created. An open session can still work for up to an hour, so wait an hour before step 6.
+
+Delete and anonymise (filter each collection in the Firestore console by the field shown):
+
+6. `applications` where `applicant` = `<uid>`: delete the file named in `resumePath` from Storage, then delete the document. (Every resume of this member is under `resumes/<uid>/`.)
+7. `passkeys` where `uid` = `<uid>`: delete. Delete `passkeyUsers/<uid>` if it exists.
+8. `talent` where `owner` = `<uid>`: delete. `invites` where `talentOwner` = `<uid>`: delete.
+9. `ledger`, `payments` and `orders` where `uid` = `<uid>`: change `uid` to the text `deleted`. Do not delete these rows.
+10. `users/<uid>`: set `deleted` = true (boolean), `deletedAt` = current time in ms (number), `name` = empty text, `credits` = 0 (number). Keep the document.
+11. Authentication > Users: delete the account.
+12. Reply to the member with what was deleted and what is kept. Note the request and completion dates in your private support mail, not in git.
+
+What stays, here and after `deleteMyData` (tell the member; open item M1 in `reviews/r22-legal-security.md`):
+- their job posts, with the display name and account id, and the job description files (publicly readable);
+- invitations they sent, applications other people sent to their jobs, and their id in a job's `reporters` list;
+- `users/<uid>` as a deleted marker, `refunds` records and `searchUsage` rows that carry the id, and payment records (anonymised);
+- `welcomeClaims`: a one-way hash of the email or phone, kept so the welcome credits cannot be claimed twice;
+- Razorpay's own records and Google's logs, under their terms.
+
+If the member also asks for their posts to go (this is beyond what the function does): on each of their `jobs`, set `open` = false, set `ownerName` to `Member`, delete the file named in `jdPath` and set `jdPath` to null. A cached job page can last up to an hour.
+
+Your own test accounts only: sign in as that account and run in the site's browser console
+`const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js'); (await httpsCallable(getFunctions(undefined, 'asia-south1'), 'deleteMyData')()).data`
+
+## Retention and cleanup (run manually)
+Scheduled daily: `refundUnanswered` (14 days; PAUSED, it exits at once while `AUTO_REFUND` is false), `purgeExpiredApplications` (90 days after the earlier of expiry and `closedAt`), `cleanOrphanFiles` (files over 2 days old not referenced). Run one now from Cloud Scheduler (Force run) or `gcloud scheduler jobs run firebase-schedule-<functionName>-<region>`. Each handles up to 500 items per run; run again for a backlog. Logs print counts. Expired job posts and their job description files are not deleted automatically.
 
 ## Turning on Google or phone sign-in (each Firebase project)
 Launch default is email link only. The Google and phone code is still in the app behind one flag: `SIGNIN_METHODS` in `public/js/config.js` (allowed: `'email'`, `'google'`, `'phone'`). To bring a method back: enable its provider in the Firebase console (prerequisites below), test it on staging, then add it to the list, e.g. `['email', 'google', 'phone']`, and deploy. No CSP change is needed (firebase.json already allows the Google and reCAPTCHA hosts); reCAPTCHA is only loaded when a phone code is requested.
@@ -41,11 +135,11 @@ Default is OFF in both places: the web list `SIGNIN_METHODS` is `['email']` and 
 
 One-time setup per project (no secrets are involved):
 1. Enable the IAM Credentials API: Google Cloud console > APIs and services > Library > "IAM Service Account Credentials API" > Enable (or `gcloud services enable iamcredentials.googleapis.com --project <id>`). `createCustomToken` signs through it.
-2. Let the functions runtime service account sign tokens as itself. Find the service account the functions run as (Cloud Run > a passkey function > Security; usually `<project number>-compute@developer.gserviceaccount.com`). IAM and admin > Service accounts > that account > Permissions > Grant access: principal = the same service account, role = Service Account Token Creator. This is a grant on that one account, not project wide, and the deploy account does not need it. Without it a correct passkey ends in the generic error and a log line `PASSKEY MINT FAILED`.
+2. Let the functions runtime service account sign tokens as itself. Find the service account the functions run as (Cloud Run > a passkey function > Security; usually `<project number>-compute@developer.gserviceaccount.com`). IAM and admin > Service accounts > that account > Permissions > Grant access: principal = the same service account, role = Service Account Token Creator. This is a grant on that one account, not project wide, and the deploy account does not need it. Without it a correct passkey ends in the generic error and a log line `PASSKEY MINT FAILED`. (In production this is already done by PRODUCTION.md step 11.)
 3. Firestore TTL policies (hygiene only; expiry is also checked in code). Firestore > Time-to-live > Create policy: collection group `passkeyChallenges`, field `expiresAt`; and collection group `passkeyUsage`, field `expiresAt`. (Or `gcloud firestore fields ttls update expiresAt --collection-group=passkeyChallenges --enable-ttl --project <id>`, same for `passkeyUsage`.) The deploy tooling does not set these.
-4. Per-environment server settings (non-secret). Copy the template for the project to the gitignored file the Functions deploy reads: `cp firebase/functions/env/staging.env firebase/functions/.env.seriohire-staging` (production: `production.env` to `.env.<production project id>`). It sets `PASSKEY_RP_ID`, `PASSKEY_ORIGIN` and `PASSKEY_ENABLED`. The staging deploy workflow copies the staging template for you; it ships with `PASSKEY_ENABLED=false`, so flip it to `true` in the template (in a small PR) only after the go/no-go check below passes. Staging is `seriohire-staging.web.app`; production is `seriohire.com` with `PASSKEY_ENABLED=false` until launch. Never copy `local.env` (localhost) into a deployed project; a unit test checks the templates do not mix hosts. Then deploy functions: `firebase deploy --only functions --project <id>`.
-5. Web side: set the GitHub `staging` environment variable `SIGNIN_METHODS` to `["email","passkey"]` (Settings > Environments > staging > Variables). The staging deploy then appends `SIGNIN_METHODS` and `PASSKEY_ORIGIN` to the gitignored `public/js/config.local.js`. Production keeps the committed default `['email']`; its workflow must do the same with its own origin when it exists. Neither value is a secret. The passkey UI also stays hidden on any other host.
-6. Set a Google Cloud log-based alert on `PASSKEY CLONE SUSPECTED`, `PASSKEY MINT FAILED` or `PASSKEY DAILY CAP` (add to the existing payments alert filter).
+4. Per-environment server settings (non-secret). `firebase/functions/env/<environment>.env` holds `PASSKEY_RP_ID`, `PASSKEY_ORIGIN`, `PASSKEY_ENABLED` and `SITE_URL`; each deploy workflow copies it to the gitignored `firebase/functions/.env.<project id>`. Both ship with `PASSKEY_ENABLED=false`, so flip it to `true` in the template (in a small PR) only after the go/no-go check below passes. Staging is `seriohire-staging.web.app`; production is `seriohire.com`. Never copy `local.env` (localhost) into a deployed project; a unit test checks the templates do not mix hosts. Then run the secrets workflow to deploy functions.
+5. Web side, staging: set the GitHub `staging` environment variable `SIGNIN_METHODS` to `["email","passkey"]` (Settings > Environments > staging > Variables). The staging deploy then appends `SIGNIN_METHODS` and `PASSKEY_ORIGIN` to the gitignored `public/js/config.local.js`. Production: `deploy-production.yml` does not read that variable, so turning passkeys on there needs a workflow change (its own PR and reviews) plus the privacy text from ADR 0003. Neither value is a secret. The passkey UI also stays hidden on any other host.
+6. Add `PASSKEY CLONE SUSPECTED`, `PASSKEY MINT FAILED` and `PASSKEY DAILY CAP` to the log alert (Monitoring and alerts above).
 
 GO / NO-GO check on staging before anything else (ADR 0003 section 15, item 1). The whole design assumes the ID token that Firebase issues after `signInWithCustomToken` for an existing user carries that user's `email` and `email_verified: true`. Check with a real email-link account:
 1. Sign in by email link, note the credits. Add a passkey on `#/security`. Sign out.

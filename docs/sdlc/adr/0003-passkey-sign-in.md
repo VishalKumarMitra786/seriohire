@@ -1,6 +1,6 @@
 # ADR 0003: Passkey sign-in (WebAuthn) next to the email link
 
-Status: Proposed (needs Vishal's answers to the questions at the end). Date: 2026-12-07. Requirement: R25 (open questions 7, 8, 9 in `docs/sdlc/REQUIREMENTS.md`). Architect: design only, nothing implemented.
+Status: Implemented (PRs #47, #48), off by default and not yet enabled in any environment; the staging go/no-go check (RUNBOOK) is still to be run, and the answers to the questions at the end are assumed, not confirmed. Date: 2026-12-07. Requirement: R25 (open questions 7, 8, 9 in `docs/sdlc/REQUIREMENTS.md`).
 Note: ADR-001 to ADR-005 live in `docs/sdlc/ARCHITECTURE.md`; 0001 is `0001-production-environment.md`, 0002 is `0002-public-counters.md`. When merging, add a one-line pointer in ARCHITECTURE.md and a row in COST-MODEL.md (other agents own those files, not touched here).
 
 ## Context
