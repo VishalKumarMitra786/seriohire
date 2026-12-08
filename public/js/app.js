@@ -170,7 +170,7 @@ const views = {
         <ol class="steps"><li><strong>Sign up</strong></li><li><strong>Post a job or your skills</strong></li><li><strong>Get replies</strong></li></ol></section>
       <section class="band soft" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
         <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>`;
-    const top = filtered ? '<h1 id="h">Open jobs</h1>' : u ? welcomeHtml(u, esc, { security: pkListed(), nudge: pkOn() && byGet() === 'email' && !flagGet(PK_DONE_KEY), totals, paused }) : visitorTop;
+    const top = filtered ? h1('Open jobs', paused) : u ? welcomeHtml(u, esc, { security: pkListed(), nudge: pkOn() && byGet() === 'email' && !flagGet(PK_DONE_KEY), totals, paused }) : visitorTop;
     const listHead = filtered ? '<h2 class="sr-only" id="open-jobs">Results</h2>' : '<h2 id="open-jobs" tabindex="-1">Open jobs</h2>';
     return { title: filtered ? 'Open jobs' : u ? 'Home' : 'Hire or get hired. Seriously.', html: `
       ${top}
@@ -181,13 +181,13 @@ const views = {
         <div class="grow"><label for="loc">Location</label><input id="loc" name="loc" value="${esc(q.get('loc') || '')}"></div>
         <button class="btn" id="go" type="submit">Search</button>
       </form>
-      <p class="muted" id="count" tabindex="-1" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
+      <p class="muted" id="count" tabindex="-1" aria-live="polite"${paused ? ' aria-describedby="paused-note"' : ''}>${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
       <div class="cards">${jobs.map(j => `<article class="card item"><h3 class="ct">${esc(j.title)}</h3>${addedNote(j)}
         <dl class="info">${fact('pin', 'Location', esc(j.location))}${fact('coin', 'Expected package', esc(pkg(j)))}${fact('calendar', 'Posted', when(j.created))}</dl>
         <p>${esc(j.description)}</p>
         <div class="actions">${fileLink(j.jd, 'Download job description')}${u ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}
-        ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a>`
-          : `<a href="#/signin" aria-label="Sign in to apply for ${esc(j.title)}">Sign in</a>`}</div></article>`).join('') || emptyJobsHtml({ filtered, signedIn: !!u })}</div>
+        ${u ? (paused ? '' : `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a>`)
+          : `<a href="#/signin" aria-label="Sign in to apply for ${esc(j.title)}">Sign in</a>`}</div></article>`).join('') || emptyJobsHtml({ filtered, signedIn: !!u && !paused })}</div>
       </section>`,
       after() { // R26: owners only, and only while import is on; added after the page so nobody waits for it.
         if (u) Promise.resolve(store.importAccess?.()).then(a => { const ul = $main.querySelector('.quick ul'); if (a?.owner && a.enabled && ul && !ul.querySelector('[href="#/import"]')) ul.insertAdjacentHTML('beforeend', '<li><a href="#/import">Add post</a></li>'); }).catch(() => {});

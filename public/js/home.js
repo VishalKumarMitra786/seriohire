@@ -15,6 +15,7 @@ export const PAUSED_NOTE = '<div class="facts" id="paused-note"><p><strong>Pause
 export function welcomeHtml(u, esc, { security = false, nudge = false, totals = '', paused = false } = {}) {
   const n = Number(u.credits) || 0; const zero = !(n > 0);
   const btn = (href, text, primary) => `<a class="btn${primary ? '' : ' secondary'}" href="${href}">${text}</a>`;
+  const paid = (...a) => (paused ? '' : btn(...a)); // R27: no button that leads to a refused action
   return `
       <section class="welcome" aria-labelledby="h">
         <div>
@@ -22,11 +23,11 @@ export function welcomeHtml(u, esc, { security = false, nudge = false, totals = 
           <div class="card balance"><p class="muted">Your credits</p>
             <p class="big" id="bal"><strong class="credit">${n}</strong><span class="sr-only"> ${creditWord(n)}</span></p>
             <p class="muted">1 credit = 1 post or application.</p>
-            ${btn('#/wallet', 'Buy credits', zero)}</div>
+            ${paid('#/wallet', 'Buy credits', zero)}</div>
         </div>
         <div>
           <h2>What do you want to do?</h2>
-          <div class="stack">${btn('#/post', 'Post job', !zero)}${btn('#/looking', 'Post skills')}${btn('#/talent', 'Find people')}</div>
+          <div class="stack">${paid('#/post', 'Post job', !zero)}${paid('#/looking', 'Post skills')}${btn('#/talent', 'Find people')}</div>
           <nav class="quick" aria-label="Your pages"><ul><li><a href="#/myjobs">My jobs</a></li><li><a href="#/my">My applications</a></li><li><a href="#/wallet">Credits</a></li>${security ? '<li><a href="#/security">Security</a></li>' : ''}</ul></nav>
           ${totals}
         </div>

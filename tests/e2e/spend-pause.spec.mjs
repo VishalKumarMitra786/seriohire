@@ -25,6 +25,7 @@ const seed = (page) => page.evaluate(() => {
 });
 const SCREENS = [
   ['#/', 'form#filter'],
+  ['#/?q=job', 'article.card'],
   ['#/post', null],
   ['#/looking', null],
   ['#/talent', 'article.card'],
@@ -32,7 +33,7 @@ const SCREENS = [
   ['#/my', 'article.card'],
   ['#/wallet', '#hh'],
 ];
-const PAID = '#f, [data-pack], [data-invite]';
+const PAID = '#f, [data-pack], [data-invite], main a[href^="#/apply/"], main .btn[href="#/post"], main .btn[href="#/looking"], main .btn[href="#/wallet"]';
 
 test('R27 paused: every affected screen says so, offers no paid action, and stays readable', async ({ page }) => {
   await signIn(page, 'pause@x.com'); await seed(page); await setPaused(page, true);
@@ -49,8 +50,22 @@ test('R27 paused: every affected screen says so, offers no paid action, and stay
 
 test('R27 not paused: no note and the actions are there', async ({ page }) => {
   await signIn(page, 'open@x.com'); await seed(page);
+  for (const hash of ['#/', '#/?q=job']) {
+    await open(page, hash); await page.reload();
+    await expect(page.getByRole('link', { name: 'Apply for Job theirs' })).toBeVisible(); await expect(page.locator('#paused-note')).toHaveCount(0);
+  }
+  await open(page, '#/'); await expect(page.locator('.welcome .btn')).toHaveText(['Buy credits', 'Post job', 'Post skills', 'Find people']);
   for (const hash of ['#/post', '#/looking', '#/apply/theirs']) { await open(page, hash); await expect(page.locator('#f')).toHaveCount(1); await expect(page.locator('#paused-note')).toHaveCount(0); }
   await open(page, '#/wallet'); await expect(page.locator('[data-pack]')).toHaveCount(3);
+});
+
+test('R27 paused: an empty job list does not suggest posting, and a search says paused where focus lands', async ({ page }) => {
+  await signIn(page, 'empty@x.com'); await setPaused(page, true); await page.reload();
+  await expect(page.locator('.cards')).toContainText('No jobs yet.'); await expect(page.locator('.cards a')).toHaveCount(0);
+  await expect(page.locator('.welcome .btn')).toHaveText(['Find people']);
+  await page.fill('#q', 'cook'); await page.click('#go');
+  await expect(page.locator('#count')).toBeFocused(); await expect(page.locator('#count')).toHaveAttribute('aria-describedby', 'paused-note');
+  await expect(page.locator('#paused-note')).toBeVisible();
 });
 
 test('R27 a pause that begins while a page is open refuses the action, charges nothing and says why', async ({ page }) => {
