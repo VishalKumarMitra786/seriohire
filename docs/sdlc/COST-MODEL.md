@@ -27,9 +27,10 @@ At the launch row this is about Rs 0.04 per paid action; fixed cost alone stays 
 ## R23 public counters (ADR 0002; prices checked 2026-12-04, Rs 88 per $1, upper bounds)
 | Item | Cost |
 |---|---|
-| Site totals read: one `getDoc` of `stats/public`, at most once per visitor per 10 minutes (sessionStorage) | about Rs 0.000026 per read; the first 50,000 reads a day are free, so Rs 0 at launch scale |
+| Site totals read (home page only): one `getDoc` of `stats/public`, at most once per visitor per 10 minutes (sessionStorage) | about Rs 0.000026 per read; the first 50,000 reads a day are free, so Rs 0 at launch scale |
 | Job post: one extra blind write to `stats/public` inside the existing transaction | about Rs 0.00008 |
 | Offered: one `setApplicationStatus` call (replaces a free direct write; the application is read once for the owner check) plus one stats write on the first Offered | about Rs 0.00012 |
+| A person's first application: one blind write to `stats/public` and the flag on their user record, inside the existing transaction | about Rs 0.00016, once per person |
 | Backfill (once per environment) | a few thousand reads, under Rs 1 |
 Added cost per paid action is under Rs 0.0002, below 0.05% of the Rs 0.5 guardrail. No new paid service. One document is enough far beyond the "Busy" row (about 1 write a second only at roughly 2.6 million paid actions a month); shard it by a new ADR if that ever changes.
 

@@ -1,6 +1,7 @@
 # ADR 0002: Public counters ("Jobs posted", "Offers made")
 
 Status: Accepted and built (R23). Owner decisions that override the text below: each real number shows from 1 (no minimum, never 0); owner-free posts count; hidden, closed and expired jobs count; labels are exactly "Jobs posted" and "Offers made"; the client strip is above the header (not a footer line), not a live region. The reconcile mode in section 5 is not built yet. Date: 2026-12-04. Requirement: R23 (taken from the branch name; confirm the ID in `docs/sdlc/REQUIREMENTS.md`). Architect: design only, nothing implemented.
+Amendment 2026-12-08 (R23): `stats/public` gains `applicants`, the number of accounts that have ever applied. `applyToJob` adds 1 in the same transaction only when `users/{uid}.applicantCounted` is not true, and sets that flag; the flag is Functions-only (rules limit client user writes to name and currency). The backfill counts each person who still has an application, once, by the same flag, with no marker, so it is safe to re-run where the first backfill already ran. The client shows "Jobs" and "Applicants" as two home-page cards; `offersMade` is still counted but no longer read by the client.
 Note: ADR-001 to ADR-005 live in `docs/sdlc/ARCHITECTURE.md`; 0001 is `0001-production-environment.md`. Add a one-line pointer to this ADR in ARCHITECTURE.md and a row in COST-MODEL.md when merging (not done here, other agents own those files).
 
 ## Context

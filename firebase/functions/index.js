@@ -109,6 +109,7 @@ exports.applyToJob = onCall(async (req) => {
     const u = await spendCredit(tx, uid, { free });
     tx.set(appRef, { free, jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
       resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
+    stats.countApplicantOnce(tx, { userRef: db.doc(`users/${uid}`), statsRef: statsRef(), inc: statInc }, u); // R23: first application only, same transaction
   });
   return { ok: true };
 });
@@ -132,24 +133,33 @@ exports.backfillPublicStats = onCall({ secrets: [OWNER_EMAILS], maxInstances: 1,
   const markerRef = db.doc('statsMeta/backfill');
   const jobs = (await db.collection('jobs').where('created', '<', cutoff).count().get()).data().count;
   const markerExists = (await markerRef.get()).exists;
-  let offers = 0, last = null;
-  for (;;) { // page through offered applications; the flag makes each one exactly-once
-    let q = db.collection('applications').where('status', '==', 'offered').orderBy('__name__').limit(stats.PAGE); if (last) q = q.startAfter(last);
-    const page = await q.get();
-    for (const doc of page.docs) {
-      if (doc.data().offerCounted === true) continue;
-      if (dryRun) { offers++; continue; }
-      if (await db.runTransaction((tx) => stats.backfillOffer(tx, { appRef: doc.ref, statsRef: statsRef(), inc: statInc }))) offers++;
+  const eachDoc = async (query, fn) => {
+    for (let last = null; ;) {
+      let q = query.orderBy('__name__').limit(stats.PAGE); if (last) q = q.startAfter(last);
+      const page = await q.get();
+      for (const doc of page.docs) await fn(doc);
+      if (page.docs.length < stats.PAGE) return; last = page.docs[page.docs.length - 1];
     }
-    if (page.docs.length < stats.PAGE) break; last = page.docs[page.docs.length - 1];
-  }
+  };
+  let offers = 0, applicants = 0; const seen = new Set();
+  await eachDoc(db.collection('applications').where('status', '==', 'offered'), async (doc) => { // the flag makes each one exactly-once
+    if (doc.data().offerCounted === true) return;
+    if (dryRun) { offers++; return; }
+    if (await db.runTransaction((tx) => stats.backfillOffer(tx, { appRef: doc.ref, statsRef: statsRef(), inc: statInc }))) offers++;
+  });
+  await eachDoc(db.collection('applications'), async (doc) => { // each person once; their flag guards live applies and re-runs
+    const who = doc.data().applicant; if (!who || seen.has(who)) return; seen.add(who);
+    const userRef = db.doc(`users/${who}`);
+    if (dryRun) { const u = await userRef.get(); if (u.exists && u.data().applicantCounted !== true) applicants++; return; }
+    if (await db.runTransaction((tx) => stats.backfillApplicant(tx, { userRef, statsRef: statsRef(), inc: statInc }))) applicants++;
+  });
   let jobsApplied = false;
   if (!dryRun) {
     jobsApplied = await db.runTransaction((tx) => stats.backfillJobs(tx, { markerRef, statsRef: statsRef(), inc: statInc }, { jobs, cutoff }));
-    await markerRef.set({ offers: admin.firestore.FieldValue.increment(offers) }, { merge: true });
+    await markerRef.set({ offers: admin.firestore.FieldValue.increment(offers), applicants: admin.firestore.FieldValue.increment(applicants) }, { merge: true });
   }
-  console.log('backfillPublicStats', { dryRun, jobs, offers, markerExists, jobsApplied });
-  return { dryRun, jobs, offers, markerExists, jobsApplied };
+  console.log('backfillPublicStats', { dryRun, jobs, offers, applicants, markerExists, jobsApplied });
+  return { dryRun, jobs, offers, applicants, markerExists, jobsApplied };
 });
 
 // ---- Seeker posts: "I am looking for work" (costs 1 credit) and poster invites (free, capped). Contact stays on the platform. ----
