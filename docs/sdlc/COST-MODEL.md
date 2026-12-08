@@ -33,6 +33,9 @@ At the launch row this is about Rs 0.04 per paid action; fixed cost alone stays 
 | Backfill (once per environment) | a few thousand reads, under Rs 1 |
 Added cost per paid action is under Rs 0.0002, below 0.05% of the Rs 0.5 guardrail. No new paid service. One document is enough far beyond the "Busy" row (about 1 write a second only at roughly 2.6 million paid actions a month); shard it by a new ADR if that ever changes.
 
+## R26 owner import (ADR 0004; prices checked 2026-12-08, Rs 88 per $1, 18% GST assumed)
+One AI-filled import: about Rs 0.15 typical, Rs 0.48 worst case allowed by the token limits; at most about Rs 730 a month if the 50 a day cap were hit daily with worst-case inputs. New processor for email: Resend free plan (3,000 a month, 100 a day), Rs 0; the next plan is $20 a month and needs the owner's approval. Two new secrets, about Rs 10 a month.
+
 ## R25 passkey sign-in (ADR 0003; prices checked 2026-12-07, Rs 88 per $1, upper bounds; off at launch)
 | Item | Cost |
 |---|---|

@@ -14,3 +14,14 @@
 | PAY-1 | INR-only payments switch (small; branch `feat/r24-inr-only`) | R24 | With `INTERNATIONAL_PAYMENTS=false` there is no Display currency control, all prices and checkout are in INR (Rs 10 per credit), one flag restores R5; unit and e2e tests with zero axe violations at desktop and 390px; QA and security records `Verdict: PASS` (public/js change; plus functions if the architect enforces INR server-side) |
 | AUTH-1 | Passkey sign-in (small; branch `feat/r25-passkeys`; needs an architect design note and ADR first, see open question 7) | R25 | A signed-in member can add, list and remove passkeys on the account/security page; with `'passkey'` in `SIGNIN_METHODS` a member signs in with a passkey into the same account (no new account, no second welcome gift, owner switch unchanged); email link still works; hidden when unsupported; default off until the owner tests on a real phone on staging; unit, rules and e2e tests with zero axe violations at desktop and 390px; QA and security records `Verdict: PASS` (functions, rules and public/js change) |
 | 5 | Launch hardening | Security review, load test, privacy/terms pages, SEO submit, budget alerts | Production go-live checklist done |
+
+## R26 owner import: before the production launch
+The PROD-1 go-live now follows these. Design `docs/sdlc/adr/0004-owner-import.md`. Build in this order; each PR needs QA and security records `Verdict: PASS` and zero axe violations on changed screens. `OWNER_IMPORT_ENABLED` is on in staging from PR 1 and stays off in production until PR 4 is verified.
+
+| Step | Contents | Exit |
+|---|---|---|
+| Owner setup (start now, has lead time) | Resend account, DNS records for `notify.seriohire.com`, `RESEND_API_KEY`; billed Gemini key `GEMINI_IMPORT_API_KEY`; decide the open points in the ADR; ask for legal advice | Test email passes SPF, DKIM and DMARC |
+| PR 1 `feat/r26-publish` | Designer note first. `#/import` manual form with email and consent, `createImport`, `revokeImport`, held applications and invitations, labels (including server-rendered and apply page), live email, remove page, suppression, rules, both secrets workflows with placeholders, privacy and terms | Owner publishes by hand on staging; person gets the email and can remove |
+| PR 2 `feat/r26-ai-fill` | Token and DOCX spike, then paste/upload and `extractImport`, runbook check that the key is billed, privacy text | Paste or upload to publish works on staging; works with no key; under Rs 0.5 a call; injection tests pass |
+| PR 3 `feat/r26-claim` | `claimImportedPosts`, activity email triggers, resend, owner status list | Signing in with the email moves the post and its applications or invitations |
+| PR 4 `feat/r26-refund` | Daily refund pass, history row, apply and My applications text, `terms.html` and `refunds.html` | Unclaimed application refunds once after 10 days on staging; then the flag may go on in production |
