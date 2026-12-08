@@ -1,6 +1,6 @@
 # ADR 0001: Production environment
 
-Status: Proposed (needs Vishal's answers to the questions at the end). Date: 2026-12-04. Requirement: R22. Checklist: `docs/sdlc/PRODUCTION.md`.
+Status: Accepted and implemented in code (PRs #53 to #55); the production project is not created yet. Since this was written: launch is email-link sign-in only (R18) and INR only (R24), and the legal business details are filled (#50). The text below is as decided on 2026-12-04. Date: 2026-12-04. Requirement: R22. Checklist: `docs/sdlc/PRODUCTION.md`.
 Note: earlier ADRs (ADR-001 to ADR-005) live inside `docs/sdlc/ARCHITECTURE.md`. New ADRs go in this folder, numbered `NNNN-slug.md`, and get a one-line pointer in ARCHITECTURE.md.
 
 ## Context
