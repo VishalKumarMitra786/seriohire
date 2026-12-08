@@ -1,7 +1,7 @@
-# Manual deploy to the PRODUCTION Firebase project (seriohire-prod). See docs/sdlc/PRODUCTION.md and ADR 0001.
+# Manual deploy to the PRODUCTION Firebase project (seriohire). See docs/sdlc/PRODUCTION.md and ADR 0001.
 # Guards: dispatch only, main only, typed confirmation, GitHub environment `production` (required reviewer, main-only branches).
 # Secrets live in GitHub > Settings > Environments > production, never in git:
-#   FIREBASE_SERVICE_ACCOUNT  JSON key of a deploy-only service account for seriohire-prod
+#   FIREBASE_SERVICE_ACCOUNT  JSON key of a deploy-only service account for seriohire
 #   FIREBASE_WEB_CONFIG       the web app config as JSON (written to the gitignored config.local.js at deploy time)
 # Passkeys stay off in production, so no SIGNIN_METHODS or PASSKEY_ORIGIN is written here.
 name: Deploy production
@@ -50,8 +50,8 @@ jobs:
       - name: Render production hosting config (CSP auth hosts, robots; R22)
         run: node scripts/render-firebase-config.mjs production
       - name: Passkey server settings (non-secret, passkeys off)
-        run: cp firebase/functions/env/production.env firebase/functions/.env.seriohire-prod
+        run: cp firebase/functions/env/production.env firebase/functions/.env.seriohire
       - name: Deploy
         env:
           ONLY: ${{ inputs.only }}
-        run: npx firebase-tools deploy --project seriohire-prod --config firebase.production.json --only "$ONLY" --non-interactive
+        run: npx firebase-tools deploy --project seriohire --config firebase.production.json --only "$ONLY" --non-interactive

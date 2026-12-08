@@ -12,12 +12,12 @@ const frame = (cfg) => hdr(cfg, 'Content-Security-Policy').match(/frame-src ([^;
 test('R22 staging CSP keeps its auth hosts, Google popup and reCAPTCHA hosts, and no production project', () => {
   const f = frame(renderConfig(template, 'staging'));
   for (const h of ['https://seriohire-staging.firebaseapp.com', 'https://seriohire-staging.web.app', 'https://accounts.google.com', 'https://www.google.com', 'https://recaptcha.google.com', 'https://api.razorpay.com']) assert.ok(f.includes(h), h);
-  assert.ok(!f.some((h) => /seriohire-prod|\/seriohire\.com/.test(h)));
+  assert.ok(!f.some((h) => /seriohire\.(web\.app|firebaseapp\.com)|\/seriohire\.com/.test(h)));
 });
 test('R22 production CSP trusts its own hosts only, never staging', () => {
   const cfg = renderConfig(template, 'production');
   const f = frame(cfg);
-  for (const h of ['https://seriohire-prod.firebaseapp.com', 'https://seriohire-prod.web.app', 'https://accounts.google.com', 'https://recaptcha.google.com']) assert.ok(f.includes(h), h);
+  for (const h of ['https://seriohire.firebaseapp.com', 'https://seriohire.web.app', 'https://accounts.google.com', 'https://recaptcha.google.com']) assert.ok(f.includes(h), h);
   assert.ok(!JSON.stringify(cfg).includes('seriohire-staging'));
   assert.ok(!f.includes('https://seriohire.com'), 'apex is not framed while authDomain is firebaseapp.com');
   assert.ok(!f.some((h) => /\/\/(www\.)?seriohire\.com/.test(h)));

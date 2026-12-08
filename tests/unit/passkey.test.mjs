@@ -268,7 +268,7 @@ test('R25 client IP: the last forwarded address wins, never a client supplied fi
 test('R25 per-environment settings: staging and production templates never name each other\'s hosts; local values stay local', () => {
   const read = (n) => fs.readFileSync(new URL(`../../firebase/functions/env/${n}.env`, import.meta.url), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
   const staging = read('staging').join('\n'), prod = read('production').join('\n'), local = read('local').join('\n');
-  assert.doesNotMatch(staging, /seriohire\.com|localhost|seriohire-prod/); assert.match(staging, /PASSKEY_RP_ID=seriohire-staging\.web\.app/);
+  assert.doesNotMatch(staging, /seriohire\.com|localhost|seriohire\.(web\.app|firebaseapp\.com)/); assert.match(staging, /PASSKEY_RP_ID=seriohire-staging\.web\.app/);
   assert.doesNotMatch(prod, /web\.app|firebaseapp|staging|localhost/); assert.match(prod, /PASSKEY_ORIGIN=https:\/\/seriohire\.com\n/); assert.match(prod, /PASSKEY_ENABLED=false/);
   assert.match(local, /localhost/); assert.doesNotMatch(staging + prod, /localhost/);
 });
