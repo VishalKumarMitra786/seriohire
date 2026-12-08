@@ -46,6 +46,7 @@ Menu names in the consoles move around; if a screen is not where written, use th
     | `RAZORPAY_WEBHOOK_SECRET` | a long random string you make up; used again in step 12 |
     | `GEMINI_API_KEY` | optional: a new key for production, on a tier whose terms do not use the data for training. Empty means keyword search only |
     | `OWNER_EMAILS` | optional: your verified sign-in email, only if you want free posting |
+    | `RESEND_API_KEY`, `IMPORT_HASH_KEY` | optional until owner import is turned on (R26, RUNBOOK). Empty stores a placeholder and import is refused |
 
     Both production workflows stop at once if any of the three Razorpay secrets is empty, even for a site-only deploy.
 10. **Deploy the functions.** GitHub > Actions > "Set secrets and deploy functions (production)" > Run workflow > branch `main`, confirm = `PRODUCTION`, deploy = `true` > approve. A first deploy can fail while new permissions spread; wait a few minutes and run it again.

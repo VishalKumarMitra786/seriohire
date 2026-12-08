@@ -55,5 +55,14 @@ service cloud.firestore {
     match /passkeyUsers/{id} { allow read, write: if false; }
     match /passkeyChallenges/{id} { allow read, write: if false; }
     match /passkeyUsage/{id} { allow read, write: if false; }
+    // R26 owner import (ADR 0004): server only. Addresses, consent and AI records, keyed hashes and email limits.
+    // addedByOwner, unclaimed and refundDueAt are written only by Functions: jobs and talent allow clients to set only `open: false`,
+    // and applications and invites allow no client write.
+    match /imports/{id} { allow read, write: if false; }
+    match /importConsents/{id} { allow read, write: if false; }
+    match /importAiRecords/{id} { allow read, write: if false; }
+    match /emailSuppressions/{id} { allow read, write: if false; }
+    match /emailAddressUse/{id} { allow read, write: if false; }
+    match /importUsage/{id} { allow read, write: if false; }
   }
 }

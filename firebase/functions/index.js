@@ -13,6 +13,13 @@ const RZP_KEY_SECRET = defineSecret('RAZORPAY_KEY_SECRET');
 const RZP_WEBHOOK_SECRET = defineSecret('RAZORPAY_WEBHOOK_SECRET');
 const GEMINI_KEY = defineSecret('GEMINI_API_KEY');
 const OWNER_EMAILS = defineSecret('OWNER_EMAILS');
+// R26 owner import (ADR 0004). All three switches are off unless set for the project; both secrets may be placeholders.
+const RESEND_KEY = defineSecret('RESEND_API_KEY');
+const IMPORT_HASH_KEY = defineSecret('IMPORT_HASH_KEY');
+const IMPORT_ENABLED = defineBoolean('OWNER_IMPORT_ENABLED', { default: false });
+const IMPORT_EMAIL_ENABLED = defineBoolean('IMPORT_EMAIL_ENABLED', { default: false });
+const IMPORT_EMAIL_ANYONE = defineBoolean('IMPORT_EMAIL_ANYONE', { default: false });
+const imports = require('./imports');
 const owner = require('./owner');
 const ownerOf = (req) => { try { return owner.isOwner(req.auth && req.auth.token, OWNER_EMAILS.value()); } catch { return false; } };
 
@@ -84,13 +91,21 @@ exports.createJob = onCall({ secrets: [GEMINI_KEY, OWNER_EMAILS], maxInstances: 
       expected: Number(d.expected) || 0, description, jdPath, open: true, created: Date.now(), expires: Date.now() + LIMITS.jobDays * DAY, reporters: [] });
     stats.countJob(tx, statsRef(), statInc); // R23: same transaction as the post, so both or neither
   });
-  // Embed once at write time. Best effort: a failure never blocks or refunds a paid post; search falls back to keywords.
-  try {
-    const vec = await search.geminiEmbed(search.jobText({ title, location, description }), GEMINI_KEY.value());
-    await ref.update({ embedding: admin.firestore.FieldValue.vector(vec) });
-  } catch (e) { console.warn('embed skipped', ref.id, e.message); }
+  await embedJob(ref);
   return { id: ref.id };
 });
+
+// Embed once, when a job goes live. Best effort: a failure never blocks or refunds a post; search falls back to keywords.
+async function embedJob(ref) {
+  try {
+    const job = (await ref.get()).data();
+    const vec = await search.geminiEmbed(search.jobText(job), GEMINI_KEY.value());
+    await db.runTransaction(async (tx) => { // never writes search data back onto a job removed meanwhile (R26)
+      const now = (await tx.get(ref)).data();
+      if (now && now.title !== imports.REMOVED) tx.update(ref, { embedding: admin.firestore.FieldValue.vector(vec) });
+    });
+  } catch (e) { console.warn('embed skipped', ref.id, e.message); }
+}
 
 exports.applyToJob = onCall(async (req) => {
   const uid = need(req); const { jobId, resumePath, note } = req.data || {};
@@ -107,8 +122,11 @@ exports.applyToJob = onCall(async (req) => {
     if (existing.exists) throw new HttpsError('already-exists', 'You already applied to this job.');
     const free = tal.freeInviteAvailable(me.data(), invited.docs.length ? invited.docs[0].data() : null, uid); // invited: first 2 applications cost nothing
     const u = await spendCredit(tx, uid, { free });
-    tx.set(appRef, { free, jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
-      resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
+    // R26: an application to an unclaimed imported job is held. No account has this id, so only the applicant can open it.
+    const held = job.data().unclaimed === true;
+    tx.set(appRef, { free, jobId, jobTitle: job.data().title, jobOwner: held ? imports.heldId(jobId) : job.data().owner, applicant: uid, applicantName: safeName(u.name),
+      resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now(),
+      ...(held ? { refundDueAt: Date.now() + imports.LIMITS.heldDays * DAY } : {}) });
     stats.countApplicantOnce(tx, { userRef: db.doc(`users/${uid}`), statsRef: statsRef(), inc: statInc }, u); // R23: first application only, same transaction
   });
   return { ok: true };
@@ -200,9 +218,11 @@ exports.inviteSeeker = onCall({ maxInstances: 5 }, async (req) => {
   await db.runTransaction(async (tx) => {
     const [job, t, inv] = await Promise.all([tx.get(db.doc(`jobs/${jobId}`)), tx.get(db.doc(`talent/${talentId}`)), tx.get(invRef)]);
     if (!job.exists || job.data().owner !== uid || !job.data().open || job.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'Choose one of your open jobs.');
+    // R26: the account that added a job must not act as its employer; an invitation to an added skills post is held.
+    if (job.data().unclaimed === true) throw new HttpsError('failed-precondition', 'You cannot invite from a job added for someone else.');
     if (!t.exists || !t.data().open || t.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This post is no longer open.');
     if (inv.exists) throw new HttpsError('already-exists', 'You already invited this person to this job.');
-    tx.set(invRef, { jobId, jobTitle: job.data().title, jobOwner: uid, talentId, talentOwner: t.data().owner, created: Date.now() });
+    tx.set(invRef, { jobId, jobTitle: job.data().title, jobOwner: uid, talentId, talentOwner: t.data().unclaimed === true ? imports.heldId(talentId) : t.data().owner, created: Date.now() });
   });
   return { ok: true };
 });
@@ -211,6 +231,7 @@ exports.inviteSeeker = onCall({ maxInstances: 5 }, async (req) => {
 exports.getFileUrl = onCall(async (req) => {
   const uid = need(req); const snap = await db.doc(`applications/${req.data?.applicationId}`).get();
   if (!snap.exists || ![snap.data().applicant, snap.data().jobOwner].includes(uid)) throw new HttpsError('permission-denied', 'Not allowed.');
+  if (!snap.data().resumePath) throw new HttpsError('not-found', 'This file was deleted.');
   const [url] = await admin.storage().bucket().file(snap.data().resumePath).getSignedUrl({ action: 'read', expires: Date.now() + 10 * 60 * 1000 });
   return { url };
 });
@@ -391,7 +412,11 @@ exports.claimWelcomeCredits = onCall({ maxInstances: 5 }, async (req) => {
 });
 
 // Lets the browser know it may skip its own "no credits" check (the server still decides).
-exports.ownerCheck = onCall({ secrets: [OWNER_EMAILS], maxInstances: 5 }, async (req) => { need(req); return { owner: ownerOf(req) }; });
+// importEnabled (R26) is told to owners only, and only while the switch is on; it decides whether the import link shows.
+exports.ownerCheck = onCall({ secrets: [OWNER_EMAILS], maxInstances: 5 }, async (req) => {
+  need(req); const isOwner = ownerOf(req);
+  return isOwner && IMPORT_ENABLED.value() === true ? { owner: true, importEnabled: true } : { owner: isOwner };
+});
 
 // My transaction history: purchases (paid, pending, not completed), credit use, refunds. Built only from my own records.
 exports.myHistory = onCall({ maxInstances: 10 }, async (req) => {
@@ -406,6 +431,7 @@ exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (r
   const uid = need(req);
   const me = (await db.doc(`users/${uid}`).get()).data();
   if (me && me.blocked === true) throw new HttpsError('failed-precondition', 'Your account is under review after a refund or dispute. Contact support to delete your data.');
+  await importer().removeAllFor(uid); // R26: posts this account added for others, not yet taken over, go first
   const apps = await db.collection('applications').where('applicant', '==', uid).get();
   for (const d of apps.docs) await purgeApplication(d);
   await passkeys().deleteUserData(uid); // R25: passkeys die with the account
@@ -441,8 +467,33 @@ exports.passkeyAuthVerify = onCall(PK_OPTS, (req) => passkeys().authVerify(req))
 exports.listPasskeys = onCall(PK_OPTS, (req) => passkeys().list(req));
 exports.removePasskey = onCall(PK_OPTS, (req) => passkeys().remove(req));
 
+// ---- R26 owner import (ADR 0004). Logic lives in imports.js. ----
+let importerInstance = null;
+const secretValue = (s) => { try { return s.value(); } catch { return ''; } }; // not every function declares every secret
+const importer = () => importerInstance || (importerInstance = imports.createImports({
+  db, FieldValue: admin.firestore.FieldValue, HttpsError, screenPost, cleanSkills: tal.cleanSkills,
+  deleteFile: (path) => delFile(path), countJob: (tx) => stats.countJob(tx, statsRef(), statInc), afterLive: embedJob, send: imports.resendSend,
+  config: () => ({ enabled: IMPORT_ENABLED.value() === true, emailEnabled: IMPORT_EMAIL_ENABLED.value() === true, anyone: IMPORT_EMAIL_ANYONE.value() === true,
+    owners: secretValue(OWNER_EMAILS), resendKey: secretValue(RESEND_KEY), hashKey: secretValue(IMPORT_HASH_KEY), siteUrl: seo.siteOf(SITE_URL.value()) }),
+}));
+const needOwner = (req) => { const uid = need(req); if (!ownerOf(req)) throw new HttpsError('permission-denied', 'Owner only.'); return uid; };
+const IMPORT_SEND = { secrets: [OWNER_EMAILS, RESEND_KEY, IMPORT_HASH_KEY, GEMINI_KEY], maxInstances: 5 };
+const IMPORT_OWNER = { secrets: [OWNER_EMAILS], maxInstances: 5, timeoutSeconds: 120 };
+const IMPORT_LINK = { maxInstances: 5, timeoutSeconds: 120 };
+exports.createImport = onCall(IMPORT_SEND, async (req) => importer().create(needOwner(req), req.data || {}));
+exports.resendImportEmail = onCall(IMPORT_SEND, async (req) => { needOwner(req); return importer().resend(req.data?.id); });
+exports.listImports = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().list(); });
+exports.revokeImport = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().revoke(req.data?.id, { suppress: req.data?.suppress === true }); });
+exports.markImportBounced = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().bounced(req.data?.id); });
+// The remove link: no sign-in, the token is the proof. These work whatever the switches say.
+exports.previewImport = onCall(IMPORT_LINK, async (req) => importer().preview(req.data?.ref));
+exports.removeImport = onCall(IMPORT_LINK, async (req) => importer().removeByLink(req.data?.ref));
+exports.stopImportEmail = onCall(IMPORT_LINK, async (req) => importer().stopByLink(req.data?.ref));
+
 // Orphans: uploads older than 2 days that no job (jdPath) or application (resumePath) points at.
 exports.cleanOrphanFiles = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540, memory: '512MiB' }, async () => {
+  // R26 housekeeping: stale pending posts, interrupted removals, addresses past 90 days, records past 12 months.
+  try { const r = await importer().housekeeping(); console.log('import housekeeping', r.done, 'failed', r.failures); } catch (e) { console.error('IMPORT HOUSEKEEPING FAILED'); }
   const ref = new Set();
   (await db.collection('jobs').select('jdPath').get()).forEach((d) => d.data().jdPath && ref.add(d.data().jdPath));
   (await db.collection('applications').select('resumePath').get()).forEach((d) => d.data().resumePath && ref.add(d.data().resumePath));

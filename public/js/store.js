@@ -1,5 +1,6 @@
 // Demo data layer (localStorage). Same method names as the Firebase version so the UI does not change.
 // Every paid action spends 1 credit, atomically with the write (server-side in production).
+import { demoImports } from './store-import-demo.js';
 const KEY = 'jb_demo_v1';
 export const STATUSES = ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
 export const LIMITS = { descMax: 280, fileMaxBytes: 700 * 1024 }; // demo cap; production cap is 2 MB in storage.rules
@@ -152,8 +153,9 @@ export const store = {
   testCheckout(credits) { const db = load(); const u = me(db); u.credits += credits; (db.purchases = db.purchases || []).push({ owner: u.email, credits, created: Date.now() }); save(db); return u.credits; },
   history() { const db = load(); const u = me(db); const mine = (a, f) => (a || []).filter((x) => x[f] === u.email);
     return [...mine(db.purchases, 'owner').map((p) => ({ at: p.created, title: `Bought ${p.credits} credit${p.credits === 1 ? '' : 's'}`, detail: '', credits: p.credits, status: 'Paid' })),
-      ...mine(db.jobs, 'owner').map((j) => ({ at: j.created, title: 'Posted a job', detail: j.title, credits: -1, status: 'Done' })),
-      ...mine(db.talent, 'owner').map((t) => ({ at: t.created, title: 'Posted skills', detail: t.headline, credits: -1, status: 'Done' })),
+      ...mine(db.jobs, 'owner').map((j) => ({ at: j.created, title: 'Posted a job', detail: j.title, credits: j.ownerFree ? 0 : -1, status: j.ownerFree ? 'Free' : 'Done' })),
+      ...mine(db.talent, 'owner').map((t) => ({ at: t.created, title: 'Posted skills', detail: t.headline, credits: t.ownerFree ? 0 : -1, status: t.ownerFree ? 'Free' : 'Done' })),
+      ...mine(db.refunds, 'owner').map((r) => ({ at: r.created, title: 'Credit returned', detail: 'The employer had not signed in', credits: 1, status: 'Refunded' })),
       ...mine(db.apps, 'applicant').map((a) => ({ at: a.created, title: 'Applied to a job', detail: a.jobTitle, credits: a.free ? 0 : -1, status: a.free ? 'Free' : a.status[0].toUpperCase() + a.status.slice(1) }))].sort((a, b) => b.at - a.at); },
 
   listJobs({ q = '', location = '' } = {}) {
@@ -219,8 +221,9 @@ export const store = {
     const job = db.jobs.find(j => j.id === jobId && j.owner === u.email && j.open && j.expires > Date.now()); if (!job) throw new Error('Choose one of your open jobs.');
     const t = (db.talent || []).find(x => x.id === talentId && x.open && x.expires > Date.now()); if (!t) throw new Error('This post is no longer open.');
     if (db.invites.some(i => i.jobId === jobId && i.talentId === talentId)) throw new Error('You already invited this person to this job.');
+    if (job.unclaimed) throw new Error('You cannot invite from a job added for someone else.');
     if (db.invites.filter(i => i.jobOwner === u.email && Date.now() - i.created < DAY).length >= RULES.invitesPerDay) throw new Error(`Daily limit reached: ${RULES.invitesPerDay} invitations per 24 hours.`);
-    db.invites.push({ id: id(), jobId, jobTitle: job.title, jobOwner: u.email, talentId, talentOwner: t.owner, created: Date.now() }); save(db);
+    db.invites.push({ id: id(), jobId, jobTitle: job.title, jobOwner: u.email, talentId, talentOwner: t.unclaimed ? `unclaimed:${talentId}` : t.owner, created: Date.now() }); save(db);
   },
   myInvites() { const db = load(); const u = me(db); return (db.invites || []).filter(i => i.talentOwner === u.email).sort((a, b) => b.created - a.created); },
 
@@ -238,6 +241,8 @@ export const store = {
     const free = invited && (u.freeInvitedApps || 0) < RULES.freeInvitedApps; // invited: first 2 applications are free
     if (free) u.freeInvitedApps = (u.freeInvitedApps || 0) + 1; else spend(u);
     const app = { id: id(), free, jobId, jobTitle: job.title, applicant: u.email, applicantName: u.name, resume, note: note.trim().slice(0, 200), status: 'applied', created: Date.now(), updated: Date.now() };
+    // R26: an application to an unclaimed imported job is held; the account that added the job cannot open it.
+    if (job.unclaimed) Object.assign(app, { held: true, jobOwner: `unclaimed:${jobId}`, refundDueAt: Date.now() + 10 * DAY });
     db.apps.push(app);
     if (u.applicantCounted !== true) { u.applicantCounted = true; db.stats.applicants += 1; } // R23: once per person, in the same save
     save(db); return app;
@@ -246,11 +251,11 @@ export const store = {
   applicantsFor(jobId) {
     const db = load(); const u = me(db);
     const j = db.jobs.find(x => x.id === jobId && x.owner === u.email);
-    return j ? db.apps.filter(a => a.jobId === jobId) : [];
+    return j ? db.apps.filter(a => a.jobId === jobId && !a.held) : [];
   },
   resumeFile(appId) {
     const db = load(); const u = me(db); const a = db.apps.find(x => x.id === appId);
-    const j = a && db.jobs.find(x => x.id === a.jobId && x.owner === u.email);
+    const j = a && !a.held && db.jobs.find(x => x.id === a.jobId && x.owner === u.email);
     if (!j) throw new Error('Not allowed.');
     return { url: a.resume.data, name: a.resume.name };
   },
@@ -258,10 +263,12 @@ export const store = {
     const db = load(); const u = me(db);
     if (!STATUSES.includes(status)) throw new Error('Unknown status.');
     const a = db.apps.find(x => x.id === appId);
-    const j = a && db.jobs.find(x => x.id === a.jobId && x.owner === u.email);
+    const j = a && !a.held && db.jobs.find(x => x.id === a.jobId && x.owner === u.email);
     if (!j) throw new Error('Not allowed.');
     a.status = status; a.updated = Date.now();
     if (status === 'offered' && a.offerCounted !== true) { a.offerCounted = true; a.offeredAt = a.updated; db.stats.offersMade += 1; } // once per application, never decremented
     save(db);
   },
 };
+// R26 demo owner import (no real email).
+Object.assign(store, demoImports({ load, save, me, id, screenPost, cleanSkills }));

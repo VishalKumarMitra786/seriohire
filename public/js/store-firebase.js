@@ -217,6 +217,25 @@ export function createStore(cfg) {
       return statsOnce;
     },
     siteStats() { return this.publicStats(); },
+    // R26 owner import. The server decides who is the owner; the answer is kept for this session so the home page asks once.
+    async importAccess() {
+      const u = auth.currentUser; if (!u || !cur || u.emailVerified === false) return { owner: false, enabled: false };
+      const key = `jb_imp_${u.uid}`;
+      try { const hit = JSON.parse(sessionStorage.getItem(key) || 'null'); if (hit) return hit; } catch { /* storage may be blocked */ }
+      let r; try { r = await call('ownerCheck', {}); } catch { return { owner: false, enabled: false }; }
+      const v = { owner: r.owner === true, enabled: r.importEnabled === true };
+      // An owner with import off is asked again next time, so turning the switch on shows at once.
+      if (!v.owner || v.enabled) { try { sessionStorage.setItem(key, JSON.stringify(v)); } catch { /* storage may be blocked */ } }
+      return v;
+    },
+    createImport: (data) => call('createImport', data),
+    listImports: () => call('listImports', {}),
+    resendImport: (id) => call('resendImportEmail', { id }),
+    revokeImport: (id, suppress) => call('revokeImport', { id, suppress: suppress === true }),
+    markImportBounced: (id) => call('markImportBounced', { id }),
+    previewImport: (ref) => call('previewImport', { ref }),
+    removeImport: (ref) => call('removeImport', { ref }),
+    stopImportEmail: (ref) => call('stopImportEmail', { ref }),
     async resumeFile(applicationId) { const r = await call('getFileUrl', { applicationId }); return { url: r.url, name: 'resume' }; },
   };
 }

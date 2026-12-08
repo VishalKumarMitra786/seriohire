@@ -5,6 +5,7 @@ import { welcomeHtml, emptyJobsHtml } from './home.js';
 import * as CFG from './config.js';
 import { passkeyEnabled, webauthnSupported, conditionalAvailable, createPasskey, getPasskey, kindOf } from './passkey.js';
 import { statsView, statsHtml, applyStats } from './stats-cards.js';
+import { addedLabel } from './import-rules.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert, multiCurrency } from './currency.js';
 
 const $main = document.getElementById('main');
@@ -15,6 +16,10 @@ const $ = id => document.getElementById(id);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = t => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const label = s => s[0].toUpperCase() + s.slice(1);
+// R26: shown on every post SerioHire added that the person has not taken over.
+const addedNote = x => x.unclaimed && x.ownerName ? `<p class="added">${esc(addedLabel(x.ownerName))}</p>` : '';
+const heldApp = a => String(a.jobOwner || '').startsWith('unclaimed:');
+const importCtx = () => ({ store, esc, render });
 // Show packages in the visitor's currency (INR in India); if the job was listed in another currency, show the original too.
 // R24: with the switch off there is no Currency field; the code always stores INR. With it on, the select returns.
 const currencyField = () => multiCurrency() ? `<label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>` : '';
@@ -171,14 +176,16 @@ const views = {
         <button class="btn" id="go" type="submit">Search</button>
       </form>
       <p class="muted" id="count" tabindex="-1" aria-live="polite">${jobs.length} job${jobs.length === 1 ? '' : 's'} found</p>
-      <div class="cards">${jobs.map(j => `<article class="card item"><h3 class="ct">${esc(j.title)}</h3>
+      <div class="cards">${jobs.map(j => `<article class="card item"><h3 class="ct">${esc(j.title)}</h3>${addedNote(j)}
         <dl class="info">${fact('pin', 'Location', esc(j.location))}${fact('coin', 'Expected package', esc(pkg(j)))}${fact('calendar', 'Posted', when(j.created))}</dl>
         <p>${esc(j.description)}</p>
         <div class="actions">${fileLink(j.jd, 'Download job description')}${u ? `<button class="btn secondary" type="button" data-report="${j.id}" aria-label="Report ${esc(j.title)}">Report</button>` : ''}
         ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a>`
           : `<a href="#/signin" aria-label="Sign in to apply for ${esc(j.title)}">Sign in</a>`}</div></article>`).join('') || emptyJobsHtml({ filtered, signedIn: !!u })}</div>
       </section>`,
-      after() { if (!filtered) loadStats().then(v => { const el = $('stats'); if (el?.dataset.state === 'load') applyStats(el, v); });
+      after() { // R26: owners only, and only while import is on; added after the page so nobody waits for it.
+        if (u) Promise.resolve(store.importAccess?.()).then(a => { const ul = $main.querySelector('.quick ul'); if (a?.owner && a.enabled && ul && !ul.querySelector('[href="#/import"]')) ul.insertAdjacentHTML('beforeend', '<li><a href="#/import">Add post</a></li>'); }).catch(() => {});
+        if (!filtered) loadStats().then(v => { const el = $('stats'); if (el?.dataset.state === 'load') applyStats(el, v); });
         document.getElementById('pk-dismiss')?.addEventListener('click', () => { flagSet(PK_DONE_KEY); $('pk-nudge').remove(); document.querySelector('.quick a[href="#/security"]')?.focus(); say('Reminder dismissed.'); });
         document.getElementById('pk-nudge-add')?.addEventListener('click', () => flagSet(PK_DONE_KEY));
         document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
@@ -269,7 +276,7 @@ const views = {
         <button class="btn" type="submit">Post</button>
       </form>
       <h2>My posts</h2>
-      ${mine.map(t => `<article class="card"><h3 style="margin:0">${esc(t.headline)} ${t.open && t.expires > Date.now() ? '' : '<span class="badge">Closed</span>'}</h3>
+      ${mine.map(t => `<article class="card"><h3 style="margin:0">${esc(t.headline)} ${t.open && t.expires > Date.now() ? '' : '<span class="badge">Closed</span>'}</h3>${addedNote(t)}
         <p class="muted">${esc(t.location)} · ${esc((t.skills || []).join(', '))}</p>${t.open && t.expires > Date.now() ? `<button class="btn secondary" type="button" data-closet="${t.id}">Close this post</button>` : ''}</article>`).join('') || '<p>No posts yet.</p>'}`,
       after() {
         document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
@@ -282,7 +289,7 @@ const views = {
     const u = store.session(); if (!u) return redirect('#/signin');
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
     const [people, jobs] = await Promise.all([store.listTalent({ q: q.get('q') || '', location: q.get('loc') || '' }), store.myJobs()]);
-    const open = jobs.filter(j => j.open && (j.expires || Infinity) > Date.now());
+    const open = jobs.filter(j => j.open && !j.unclaimed && (j.expires || Infinity) > Date.now()); // R26: no inviting from added jobs
     return { title: 'Find people', html: `
       <h1 id="h">People looking for work</h1>
       <form class="card row" role="search" aria-label="Filter people" id="filter">
@@ -291,7 +298,7 @@ const views = {
         <button class="btn" id="go" type="submit">Search</button>
       </form>
       <p class="muted" aria-live="polite">${people.length} ${people.length === 1 ? 'person' : 'people'} found</p>
-      <div class="cards">${people.map(t => `<article class="card item"><h2 class="ct">${esc(t.headline)} ${t.laidOff ? '<span class="badge">Recently lost job</span>' : ''}</h2>
+      <div class="cards">${people.map(t => `<article class="card item"><h2 class="ct">${esc(t.headline)} ${t.laidOff ? '<span class="badge">Recently lost job</span>' : ''}</h2>${addedNote(t)}${t.unclaimed ? '<p class="muted">Invitations are held until they confirm.</p>' : ''}
         <dl class="info">${fact('user', 'Name', esc(t.ownerName))}${fact('pin', 'Location', esc(t.location))}${t.expected ? fact('coin', 'Expected package', esc(money(t.expected, t.currency))) : ''}</dl>
         ${(t.skills || []).length ? `<ul class="chips" aria-label="Skills">${t.skills.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
         ${t.about ? `<p>${esc(t.about)}</p>` : ''}
@@ -301,8 +308,12 @@ const views = {
       after() {
         document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); location.hash = `#/talent?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; });
         $main.querySelectorAll('[data-invite]').forEach(b => b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true;
-          try { await store.invite(b.dataset.invite, $('j' + b.dataset.invite).value); say('Invitation sent.'); b.textContent = 'Invited'; } catch (x) { b.disabled = false; say(x.message); } })); } };
+          try { await store.invite(b.dataset.invite, $('j' + b.dataset.invite).value); say(people.find(p => p.id === b.dataset.invite)?.unclaimed ? 'Invitation held until they confirm.' : 'Invitation sent.'); b.textContent = 'Invited'; } catch (x) { b.disabled = false; say(x.message); } })); } };
   },
+
+  // R26 owner import and the person's remove link (no sign-in). Both screens load only when opened.
+  '/import': async () => { if (!store.session()) return redirect('#/signin'); return (await import('./import-ui.js')).importView(importCtx()); },
+  '/remove': async (ref) => (await import('./import-ui.js')).removeView(ref, importCtx()),
 
   '/signin': () => { const on = signinMethods(); const pk = pkOn(); const only = on.length === 1 && !pk;
     const sections = [];
@@ -394,14 +405,14 @@ const views = {
       const applied = new Set(apps.map(a => a.jobId)); const pending = invites.filter(i => !applied.has(i.jobId));
       return { title: 'My applications', html: `<h1 id="h">My applications</h1>${pending.length ? `<h2>Invitations</h2>${pending.map(i => `<article class="card"><p>An employer invited you to apply for <strong>${esc(i.jobTitle)}</strong>.
         <a class="btn" href="#/apply/${i.jobId}" aria-label="Apply for ${esc(i.jobTitle)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply${(u.freeInvitedApps || 0) < RULES.freeInvitedApps ? ' (free)' : ' (1 credit)'}</a></p></article>`).join('')}<h2>Applications</h2>` : ''}${apps.map(a => `<article class="card"><h2 style="margin:0">${esc(a.jobTitle)}</h2>
-        <p>Status: <span class="badge ${a.status}">${label(a.status)}</span></p><p class="muted">Applied ${when(a.created)} · Updated ${when(a.updated)}</p></article>`).join('') || '<p>You have not applied to any jobs yet. <a href="#/">Browse jobs</a>.</p>'}` };
+        <p>Status: ${a.expired ? `<span class="badge">Post removed</span> ${a.refunded ? 'Credit returned, resume deleted.' : 'Resume deleted.'}` : heldApp(a) ? '<span class="badge">Waiting for the employer</span>' : `<span class="badge ${a.status}">${label(a.status)}</span>`}</p><p class="muted">Applied ${when(a.created)} · Updated ${when(a.updated)}</p></article>`).join('') || '<p>You have not applied to any jobs yet. <a href="#/">Browse jobs</a>.</p>'}` };
   },
 
   '/myjobs': async () => {
     const u = store.session(); if (!u) return redirect('#/signin');
     const jobs = await store.myJobs(); const rows = await Promise.all(jobs.map(async j => ({ j, apps: await store.applicantsFor(j.id) })));
     return { title: 'My jobs', html: `<h1 id="h">My jobs</h1>${rows.map(({ j, apps }) => {
-      return `<section class="card item" aria-labelledby="j${j.id}"><h2 id="j${j.id}" class="ct">${esc(j.title)} ${j.open ? '' : '<span class="badge">Closed</span>'}</h2>
+      return `<section class="card item" aria-labelledby="j${j.id}"><h2 id="j${j.id}" class="ct">${esc(j.title)} ${j.open ? '' : '<span class="badge">Closed</span>'}</h2>${addedNote(j)}${j.unclaimed && j.ownerName ? '<p class="muted">Applications are held until the employer confirms. You cannot open them.</p>' : ''}
         <dl class="info">${fact('pin', 'Location', esc(j.location))}${fact('coin', 'Expected package', esc(pkg(j)))}${fact('calendar', 'Posted', when(j.created))}${fact('user', 'Applicants', String(apps.length))}</dl>
         ${apps.map(a => `<div class="card"><div class="row"><strong class="grow">${esc(a.applicantName)}</strong><span class="badge ${a.status}">${label(a.status)}</span></div>
           <p class="muted">${esc(a.applicant)}${a.note ? ' · ' + esc(a.note) : ''}</p>
@@ -421,6 +432,7 @@ const views = {
     const free = (u.freeInvitedApps || 0) < RULES.freeInvitedApps && (await store.myInvites()).some(i => i.jobId === jid);
     return { title: `Apply: ${j.title}`, html: `
       <h1 id="h">Apply: ${esc(j.title)}</h1><p class="muted">${esc(j.location)} · ${esc(pkg(j))}</p>
+      ${j.unclaimed ? `<div class="facts" id="held">${addedNote(j)}<p>We have only an email address for this employer and have not checked who they are. We hold your application until they confirm. If we remove the post first, we delete your resume and return your 1 credit.</p></div>` : ''}
       <form class="card" id="f" novalidate>
         <label for="r">Resume <span class="hint">(PDF or Word, up to ${Math.round(LIMITS.fileMaxBytes / 1024)} KB in this demo)</span></label><input id="r" type="file" accept=".pdf,.doc,.docx" required>
         <label for="n">Short note <span class="hint">(optional, up to 200 characters)</span></label><input id="n" maxlength="200">

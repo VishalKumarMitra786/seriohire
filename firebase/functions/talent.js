@@ -29,7 +29,7 @@ function matchesTalent(t, q = '', loc = '') {
 // What a poster is allowed to see: never the email or uid of the seeker; contact happens through an application.
 function publicTalent(id, t) {
   return { id, headline: t.headline, location: t.location, skills: t.skills || [], about: t.about || '', currency: t.currency || '', expected: t.expected || 0,
-    laidOff: t.laidOff === true, ownerName: t.ownerName, created: t.created };
+    laidOff: t.laidOff === true, ownerName: t.ownerName, created: t.created, ...(t.unclaimed === true ? { unclaimed: true } : {}) }; // R26: labelled while unclaimed
 }
 
 // An application that answers an invitation is free for the first N per seeker (counter kept server-side on the user doc).

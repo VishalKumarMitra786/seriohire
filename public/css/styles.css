@@ -247,3 +247,26 @@ main p,main li{overflow-wrap:anywhere}
 @media(max-width:47.99rem){.hero,.welcome{grid-template-columns:minmax(0,1fr)}}
 .hero h1{font-size:min(clamp(2.2rem,7vw,3.75rem),16vw);overflow-wrap:anywhere}
 .welcome h1{font-size:min(clamp(1.9rem,5vw,2.5rem),14vw)}
+
+/* R26 owner import (docs/design/owner-import.md): the honest label, the consent form and the remove page. */
+.added{border-left:4px solid var(--dawn);background:var(--surface);border-radius:0 10px 10px 0;padding:.35rem min(.75rem,2.5vw);font-weight:600;margin:0 0 .7rem}
+.facts .added{background:none;border:0;padding:0}
+/* Narrow screens with large text: less padding and smaller card headings, so words are not split letter by letter. */
+.imp .card{padding:min(1.25rem,4vw)}
+.imp .card h2{font-size:min(clamp(1.3rem,3.4vw,2rem),9vw);margin-top:0}
+fieldset{min-width:0;border:1px solid var(--rule);border-radius:12px;margin:1.25rem 0 0;padding:0 1rem 1rem}
+legend{font-weight:800;padding:0 .35rem}
+label.check{display:flex;gap:.5rem;align-items:flex-start;font-weight:400;min-height:44px;padding:.35rem 0;margin:.5rem 0 0}
+label.check input{flex:none;margin:.1rem 0 0}
+label.check span{min-width:0;overflow-wrap:anywhere}
+.imp form .btn{margin-top:1rem}
+.imp h1{font-size:min(clamp(1.9rem,5vw,2.5rem),13vw);overflow-wrap:anywhere}
+.imp h2,.imp h3,.imp dd,.imp .btn{overflow-wrap:anywhere;min-width:0}
+.imp .actions .btn{padding:0 1rem;max-width:100%}
+.imp dl.meta{grid-template-columns:minmax(0,auto) minmax(0,1fr)}
+.imp dl.meta dt{overflow-wrap:anywhere}
+@media(max-width:29.99rem){.imp dl.meta{grid-template-columns:minmax(0,1fr)}.imp fieldset{padding:0 .6rem .75rem}}
+/* The apply heading and button must wrap inside the screen at 320px with 200% text. */
+main h1{overflow-wrap:anywhere}
+form.card>.btn{max-width:100%;padding-inline:min(1.4rem,5vw);overflow-wrap:anywhere}
+@media(forced-colors:active){.added{border-left:4px solid CanvasText}}

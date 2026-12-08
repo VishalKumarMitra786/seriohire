@@ -16,6 +16,7 @@ function buildHistory({ orders = [], payments = [], ledger = [], jobs = [], tale
     if (l.reason === 'payment-refund' || l.reason === 'payment-dispute') rows.push({ at: l.at, title: l.reason === 'payment-refund' ? 'Payment refunded' : 'Payment disputed', detail: '', credits: l.delta, status: 'Refunded' });
     else if (l.reason === 'welcome') rows.push({ at: l.at, title: 'Welcome credits', detail: 'Free to get you started', credits: l.delta, status: 'Added' });
     else if (l.reason === 'no-response-refund') rows.push({ at: l.at, title: 'Credit returned', detail: 'No reply to your application', credits: l.delta, status: 'Refunded' });
+    else if (l.reason === 'unclaimed-job-refund') rows.push({ at: l.at, title: 'Credit returned', detail: 'The employer had not signed in', credits: l.delta, status: 'Refunded' }); // R26
   }
   for (const j of jobs) rows.push({ at: j.created, title: 'Posted a job', detail: j.title, credits: j.ownerFree ? 0 : -1, status: j.ownerFree ? 'Free' : 'Done' });
   for (const t of talent) rows.push({ at: t.created, title: 'Posted skills', detail: t.headline, credits: t.ownerFree ? 0 : -1, status: t.ownerFree ? 'Free' : 'Done' });

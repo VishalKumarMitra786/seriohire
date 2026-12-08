@@ -18,6 +18,8 @@ function jobPostingLd(j) {
   if (remote) { ld.jobLocationType = 'TELECOMMUTE'; ld.applicantLocationRequirements = { '@type': 'Country', name: 'Worldwide' }; }
   return ld;
 }
+// R26: an unclaimed imported job says who added it and carries no JobPosting structured data.
+const addedLabel = (j) => `Added by SerioHire for ${j.ownerName}, with their permission`;
 const ldScript = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 
 const page = ({ title, desc, path, body, ld = '', site = DEFAULT_SITE }) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,14 +31,14 @@ const page = ({ title, desc, path, body, ld = '', site = DEFAULT_SITE }) => `<!d
 
 function renderJob(j, site) {
   const t = `${j.title} in ${j.location} | SerioHire`;
-  return page({ title: t, desc: `${j.title} in ${j.location}. ${j.description}`.slice(0, 155), path: jobPath(j), site: siteOf(site), ld: ldScript(jobPostingLd(j)), body: `
-<article><h1>${esc(j.title)}</h1>
-<dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd><dt>Posted by</dt><dd>${esc(j.ownerName)}</dd><dt>Posted</dt><dd>${new Date(j.created).toDateString()}</dd></dl>
+  return page({ title: t, desc: `${j.title} in ${j.location}. ${j.description}`.slice(0, 155), path: jobPath(j), site: siteOf(site), ld: j.unclaimed ? '' : ldScript(jobPostingLd(j)), body: `
+<article><h1>${esc(j.title)}</h1>${j.unclaimed ? `\n<p class="added">${esc(addedLabel(j))}</p>` : ''}
+<dl class="meta"><dt>Location</dt><dd>${esc(j.location)}</dd>${j.unclaimed ? '' : `<dt>Posted by</dt><dd>${esc(j.ownerName)}</dd>`}<dt>Posted</dt><dd>${new Date(j.created).toDateString()}</dd></dl>
 <p>${esc(j.description)}</p><p><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="/#/apply/${esc(j.id)}">Apply on SerioHire</a></p></article>` });
 }
 function renderIndex(jobs, site) {
   return page({ title: 'Open jobs | SerioHire', desc: 'Browse open jobs from serious employers. Every post and application on SerioHire is paid, so there is no spam.', path: '/jobs', site: siteOf(site),
-    body: `<h1>Open jobs</h1>${jobs.map(j => `<article class="card"><h2 style="margin:0"><a href="${jobPath(j)}">${esc(j.title)}</a></h2><p class="muted">${esc(j.location)}</p><p>${esc(j.description)}</p></article>`).join('') || '<p>No open jobs right now.</p>'}` });
+    body: `<h1>Open jobs</h1>${jobs.map(j => `<article class="card"><h2 style="margin:0"><a href="${jobPath(j)}">${esc(j.title)}</a></h2><p class="muted">${esc(j.location)}</p>${j.unclaimed ? `<p class="added">${esc(addedLabel(j))}</p>` : ''}<p>${esc(j.description)}</p></article>`).join('') || '<p>No open jobs right now.</p>'}` });
 }
 function renderSitemap(jobs, site) {
   const host = siteOf(site);

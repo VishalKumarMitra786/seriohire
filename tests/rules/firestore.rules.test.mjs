@@ -190,3 +190,36 @@ test('R25 passkey collections are server only: nobody (anonymous, the owner, or 
   for (const db of clients) for (const c of ['passkeys', 'passkeyUsers', 'passkeyChallenges', 'passkeyUsage']) await assertFails(getDocs(collection(db, c)));
   await assertFails(getDocs(query(collection(as('alice'), 'passkeys'), where('uid', '==', 'alice'))));
 });
+
+test('R26 import collections are server only: nobody (anonymous, the owner account, or another member) can read, list or write them', async () => {
+  const cols = ['imports', 'importConsents', 'importAiRecords', 'emailSuppressions', 'emailAddressUse', 'importUsage'];
+  await seed(async (db) => { for (const c of cols) await setDoc(doc(db, `${c}/x`), { createdBy: 'bob', ownerUid: 'bob', email: 'a@example.com', status: 'unclaimed' }); });
+  const clients = [env.unauthenticatedContext().firestore(), as('bob'), as('carol')];
+  for (const db of clients) for (const c of cols) {
+    await assertFails(getDoc(doc(db, `${c}/x`)));
+    await assertFails(getDocs(collection(db, c)));
+    await assertFails(setDoc(doc(db, `${c}/y`), { createdBy: 'bob' }));
+    await assertFails(updateDoc(doc(db, `${c}/x`), { status: 'claimed' }));
+    await assertFails(deleteDoc(doc(db, `${c}/x`)));
+  }
+});
+
+test('R26 the browser cannot set the import marks or open a pending post; a held application is visible to the applicant only', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'jobs/p'), job({ open: false, addedByOwner: true, unclaimed: true }));
+    await setDoc(doc(db, 'jobs/live'), job({ addedByOwner: true, unclaimed: true }));
+    await setDoc(doc(db, 'talent/t'), { owner: 'bob', open: true, unclaimed: true });
+    await setDoc(doc(db, 'applications/live_alice'), app({ jobId: 'live', jobOwner: 'unclaimed:live', refundDueAt: now }));
+    await setDoc(doc(db, 'invites/j_t'), { jobId: 'j', jobOwner: 'carol', talentId: 't', talentOwner: 'unclaimed:t' });
+  });
+  await assertFails(getDoc(doc(as('alice'), 'jobs/p')));
+  await assertFails(updateDoc(doc(as('bob'), 'jobs/p'), { open: true }));
+  await assertFails(updateDoc(doc(as('bob'), 'jobs/live'), { unclaimed: false }));
+  await assertFails(updateDoc(doc(as('bob'), 'jobs/live'), { open: false, addedByOwner: false }));
+  await assertFails(updateDoc(doc(as('bob'), 'talent/t'), { unclaimed: false }));
+  await assertSucceeds(getDoc(doc(as('alice'), 'applications/live_alice')));
+  await assertFails(getDoc(doc(as('bob'), 'applications/live_alice')));
+  await assertFails(updateDoc(doc(as('alice'), 'applications/live_alice'), { refundDueAt: 0 }));
+  await assertFails(getDoc(doc(as('bob'), 'invites/j_t')));
+  await assertSucceeds(updateDoc(doc(as('bob'), 'jobs/live'), { open: false }));
+});
