@@ -5,6 +5,7 @@ import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEm
 import { getFirestore, collection, doc, getDoc, setDoc, getDocs, updateDoc, query, where, orderBy, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { getStorage, ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js';
+import { RULES } from './store.js';
 
 const FILE_MAX = 2 * 1024 * 1024;
 const TYPES = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
@@ -193,7 +194,11 @@ export function createStore(cfg) {
     async myInvites() { const s = await getDocs(query(collection(db, 'invites'), where('talentOwner', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
 
     async apply(jobId, file, note = '') {
-      uid(); await needCredit(); checkFile(file, true);
+      uid();
+      // An invited application can be free, so it must not need a balance. The server still decides what it costs.
+      const free = (cur.freeInvitedApps || 0) < RULES.freeInvitedApps && (await this.myInvites().catch(() => [])).some(i => i.jobId === jobId);
+      if (!free) await needCredit();
+      checkFile(file, true);
       const resumePath = await upload('resumes', file);
       await call('applyToJob', { jobId, resumePath, note }); await loadProfile(); return { ok: true };
     },
