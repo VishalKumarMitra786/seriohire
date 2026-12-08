@@ -34,7 +34,7 @@ Indexes: jobs(open, expires), applications(applicant, created), applications(job
 
 **ADR-008 Passkey sign-in (built, off by default; not yet enabled in any environment).** Own WebAuthn relying party in Cloud Functions (`@simplewebauthn/server`); a verified passkey mints a custom token for the existing uid; discoverable credentials only, so no email enumeration; off by default behind `SIGNIN_METHODS` and a server flag. Full text: `docs/sdlc/adr/0003-passkey-sign-in.md`.
 
-**ADR-009 Owner import (accepted scope, not built).** Owner publishes labelled posts with a consent record; the person is emailed (Resend, recommended) and takes ownership by signing in with that address; applications and invitations are held until then; unclaimed job applications refund after 10 days; optional Gemini filling with a separate billed key; no source resume storage. Full text: `docs/sdlc/adr/0004-owner-import.md`.
+**ADR-009 Owner import (accepted scope, not built).** Owner publishes labelled posts with a consent record; the person is emailed (Resend, recommended) and takes ownership by signing in with that address and confirming "This is mine"; applications and invitations are held until then; after 10 days unclaimed, a job application's credit returns and its resume is deleted; optional Gemini filling with a separate billed key; no source resume storage. Full text: `docs/sdlc/adr/0004-owner-import.md`.
 
 ## Threat model (summary)
 Fake credits (blocked by server-only writes + signed webhook); spam and scams (fees, caps, content screening, reports); resume leakage (private bucket, signed links, retention); XSS (escape all output, JSON-LD escaped); abuse of search (rate limit, cache); account takeover (verified email link, App Check planned).
