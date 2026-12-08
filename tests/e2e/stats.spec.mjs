@@ -14,7 +14,7 @@ const seed = async (page, stats) => {
   await page.reload();
 };
 const signIn = async (page, email = 'asha@x.com', name = 'Asha Rao') => {
-  await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', name); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', name); await page.click('button:has-text("Send link")');
   await expect(page.locator('header.site .credit:visible')).toBeVisible(); await page.goto('/#/'); await expect(page.locator('h1')).toContainText('Hi,');
 };
 const strip = (page) => page.locator('section.stats');
@@ -106,7 +106,7 @@ test('400% zoom equivalent (320 CSS px wide, WCAG reflow width): strip wraps, no
 
 test('end to end counting: a post and the first Offered change the numbers on reload; toggling does not', async ({ page }) => {
   fs.writeFileSync('/tmp/r23-resume.pdf', '%PDF-1.4 test');
-  const quick = async (email, name) => { await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', name); await page.click('button:has-text("Send link")'); await expect(page.locator('header.site .credit:visible')).toBeVisible(); };
+  const quick = async (email, name) => { await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', name); await page.click('button:has-text("Send link")'); await expect(page.locator('header.site .credit:visible')).toBeVisible(); };
   const out = async () => { await openMenu(page); await page.click('#out'); };
   await seed(page, { jobsPosted: 0, offersMade: 0 });
   await quick('boss@x.com', 'Pia');

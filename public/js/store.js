@@ -87,7 +87,7 @@ export const store = {
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email address.');
     let u = db.users[email];
     if (!u) {
-      u = db.users[email] = { email, name: name.trim() || email.split('@')[0], role: 'member', credits: 2, currency: 'INR' };
+      u = db.users[email] = { email, name: name.trim() || 'Member', role: 'member', credits: 2, currency: 'INR' };
     }
     db.session = email; save(db); by('email'); return u;
   },

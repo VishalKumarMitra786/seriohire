@@ -20,7 +20,7 @@ async function virtualAuthenticator(context, page, o = {}) {
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, ...o } });
   return { cdp, authenticatorId };
 }
-const emailIn = async (page, email = 'pk@x.com') => { await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', 'Pat Kumar'); await page.click('button:has-text("Send link")'); await expect(page.locator('h1')).toContainText('Hi, Pat'); };
+const emailIn = async (page, email = 'pk@x.com') => { await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', 'Pat Kumar'); await page.click('button:has-text("Send link")'); await expect(page.locator('h1')).toContainText('Hi, Pat'); };
 const addPasskey = async (page, name) => { await page.goto('/#/security'); if (name) await page.fill('#pkn', name); await page.click('#pk-add'); await expect(page.locator('#pk-msg')).toContainText('Passkey added'); };
 
 test('R25 add a passkey: empty state, add, list with dates, focus on the new card, status announced; axe clean at each step', async ({ page, context }) => {
@@ -54,7 +54,7 @@ test('R25 sign-in page: Use passkey first, Send link secondary, one primary, hin
   await axeAll(page, 'signin with passkey');
   const order = []; await expect(page.locator('h1')).toBeFocused();
   for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); order.push(await page.evaluate(() => document.activeElement.id || document.activeElement.textContent.trim())); }
-  expect(order).toEqual(['pk', 'email', 'name', 'Send link']);
+  expect(order).toEqual(['pk', 'email', 'New here? Add your name', 'Send link']);
   // no device: the browser refuses -> plain "did not finish" error, focus stays on the button, usable again
   await virtualAuthenticator(context, page, { isUserVerified: false });
   await page.focus('#pk'); await page.keyboard.press('Enter');

@@ -10,7 +10,7 @@ const axeAll = async (page, label) => {
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `axe AAA on ${label}`).toEqual([]);
 };
 const signIn = async (page, email = 'inr@x.com') => {
-  await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', 'Ina Rao'); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', 'Ina Rao'); await page.click('button:has-text("Send link")');
   await expect(page.locator('header.site .credit:visible')).toBeVisible();
 };
 const stateOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('jb_demo_v1')));

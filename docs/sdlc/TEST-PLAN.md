@@ -33,3 +33,4 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Workflow hardening (R22): actions pinned to commit SHAs, Dependabot for actions, production secrets step refuses a non-live Razorpay key id without printing it | `tests/unit/prod-workflows.test.mjs` | 3 added | Runs the step in bash |
 
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.
+| Sign-in card (R18, R14): name disclosure, compact button, footer position, no overflow at 200% text, neutral default name | `tests/e2e/signin.spec.mjs` | 3 added | Demo mode |

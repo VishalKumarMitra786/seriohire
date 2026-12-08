@@ -61,7 +61,7 @@ test('R18 entry points all land on one "Sign in or sign up" page with the email 
 });
 
 test('R18 new account with a name greets by first name; existing account keeps credits and gets no second bonus', async ({ page }) => {
-  await page.goto('/#/signin'); await page.fill('#email', 'asha@x.com'); await page.fill('#name', 'Asha Rao'); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', 'asha@x.com'); await page.click('.newname summary'); await page.fill('#name', 'Asha Rao'); await page.click('button:has-text("Send link")');
   await expect(page.locator('h1')).toHaveText('Hi, Asha'); await expect(page.locator('header.site .credit:visible')).toHaveText('2');
   await openMenu(page); await page.click('#out');
   await page.goto('/#/signin'); await page.fill('#email', 'ASHA@x.com'); await page.click('button:has-text("Send link")');
