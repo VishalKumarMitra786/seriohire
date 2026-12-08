@@ -28,11 +28,11 @@ Indexes: jobs(open, expires), applications(applicant, created), applications(job
 
 **ADR-005 Razorpay.** Domestic UPI/cards at 2% plus GST, international cards at 3% plus GST. Webhook is the source of truth for credits; the browser never grants credits.
 
-**ADR-006 Production environment.** Separate Firebase project, custom domain seriohire.com (apex canonical, www redirects), per-environment CSP, gated manual deploy workflows. Full text: `docs/sdlc/adr/0001-production-environment.md`; later ADRs go in that folder.
+**ADR-006 Production environment.** Separate Firebase project, custom domain seriohire.com (apex canonical, www redirects), per-environment CSP, gated manual deploy workflows. In code; the production project is not created yet. Full text: `docs/sdlc/adr/0001-production-environment.md`; launch checklist `docs/sdlc/PRODUCTION.md`; operations `docs/sdlc/RUNBOOK.md`; later ADRs go in that folder.
 
 **ADR-007 Public counters.** One public `stats/public` document (jobsPosted, offersMade) incremented only by Cloud Functions inside the same transaction as the action; application status changes move to a `setApplicationStatus` callable; one cached read per session. Full text: `docs/sdlc/adr/0002-public-counters.md`.
 
-**ADR-008 Passkey sign-in (proposed).** Own WebAuthn relying party in Cloud Functions (`@simplewebauthn/server`); a verified passkey mints a custom token for the existing uid; discoverable credentials only, so no email enumeration; off by default behind `SIGNIN_METHODS` and a server flag. Full text: `docs/sdlc/adr/0003-passkey-sign-in.md`.
+**ADR-008 Passkey sign-in (built, off by default; not yet enabled in any environment).** Own WebAuthn relying party in Cloud Functions (`@simplewebauthn/server`); a verified passkey mints a custom token for the existing uid; discoverable credentials only, so no email enumeration; off by default behind `SIGNIN_METHODS` and a server flag. Full text: `docs/sdlc/adr/0003-passkey-sign-in.md`.
 
 ## Threat model (summary)
 Fake credits (blocked by server-only writes + signed webhook); spam and scams (fees, caps, content screening, reports); resume leakage (private bucket, signed links, retention); XSS (escape all output, JSON-LD escaped); abuse of search (rate limit, cache); account takeover (verified email link, App Check planned).
