@@ -81,3 +81,8 @@ test('R22 deletion text says what deleteMyData keeps, and that there is no butto
   for (const re of [/no delete button/, /We keep your job posts/, /invitations you sent and reports you made/, /one-way hash/, /marked as deleted/, /still carry your old account ID/, /blocked after a payment refund or dispute/]) assert.match(t, re);
   assert.doesNotMatch(read('public/js/app.js') + read('public/js/store-firebase.js'), /deleteMyData/, 'a delete button now exists: update the privacy text');
 });
+test('R22 support address is on the domain and its mail processors are disclosed', () => {
+  assert.match(text('contact'), /Email: support@seriohire\.com\./);
+  assert.doesNotMatch(all() + text('contact'), /@gmail\.com/);
+  assert.match(text('privacy'), /ImprovMX forwards mail sent to our support address/);
+});
