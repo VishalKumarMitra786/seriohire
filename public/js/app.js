@@ -26,6 +26,9 @@ const isPaused = () => Promise.resolve(store.sitePaused?.()).then(p => p === tru
 const h1 = (text, paused) => `<h1 id="h"${paused ? ' aria-describedby="paused-note"' : ''}>${text}</h1>${paused ? PAUSED_NOTE : ''}`;
 // An action refused because the pause began after the page was drawn: draw it again so the note shows.
 const refused = x => { say(x.message); if (x.message === PAUSED_MSG) render(); };
+// Move to a page and draw it once: a new address draws through hashchange, the same address needs a direct draw.
+// Doing both drew twice, which closed the Menu and pulled focus back to the heading.
+const go = h => { if (location.hash === h) render(); else location.hash = h; };
 // Show packages in the visitor's currency (INR in India); if the job was listed in another currency, show the original too.
 // R24: with the switch off there is no Currency field; the code always stores INR. With it on, the select returns.
 const currencyField = () => multiCurrency() ? `<label for="cur">Currency</label><select id="cur">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select>` : '';
@@ -97,7 +100,7 @@ function renderNav() {
   if (multiCurrency()) $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" class="vc">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
   renderHdrCredits(u, route);
   document.getElementById('vc')?.addEventListener('change', e => { setViewerCurrency(e.target.value); render(false).then(() => document.getElementById('vc')?.focus()); });
-  document.getElementById('out')?.addEventListener('click', async () => { await store.signOut(); location.hash = '#/'; render(); });
+  document.getElementById('out')?.addEventListener('click', async () => { await store.signOut(); go('#/'); });
 }
 
 // R21: Menu disclosure. State is aria-expanded on the button; CSS reads it.
@@ -196,7 +199,7 @@ const views = {
         document.getElementById('pk-nudge-add')?.addEventListener('click', () => flagSet(PK_DONE_KEY));
         document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
         $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
-        document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); focusCount = true; const h = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; if (location.hash === h) render(); else location.hash = h; }); } };
+        document.getElementById('filter').addEventListener('submit', e => { e.preventDefault(); const f = new FormData(e.target); focusCount = true; const h = `#/?q=${encodeURIComponent(f.get('q'))}&loc=${encodeURIComponent(f.get('loc'))}`; go(h); }); } };
   },
 
   // R25 Security page: add, list and remove passkeys. The server stores and deletes them; this page only asks.
@@ -351,7 +354,7 @@ const views = {
     </div>`,
     after() {
       const busy = (b, on) => { b.disabled = on; };
-      const done = () => { location.hash = '#/'; render(); };
+      const done = () => go('#/');
       if (pk) passkeySignInUi(done);
       $('g')?.addEventListener('click', async (ev) => { $('err').textContent = ''; busy(ev.currentTarget, true);
         try { await store.signInGoogle(); done(); } catch (x) { fail($('err'), x); busy($('g'), false); } });
@@ -377,7 +380,7 @@ const views = {
       <button class="btn" type="submit">Confirm</button>
     </form>`,
     after() { document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = '';
-      try { await store.completeLink({ email: $('email').value, name: $('name').value }); location.hash = '#/'; render(); }
+      try { await store.completeLink({ email: $('email').value, name: $('name').value }); go('#/'); }
       catch (x) { if (store.linkNeedsEmail()) fail($('err'), new Error(store.takeLinkError())); else render(); } }); } }),
 
   '/post': async () => {
@@ -403,7 +406,7 @@ const views = {
         const d = document.getElementById('d'); d.addEventListener('input', () => document.getElementById('count').textContent = `${d.value.length} / ${LIMITS.descMax}`);
         document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const err = document.getElementById('err'); const sb = e.target.querySelector('button[type=submit], .btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
           try { await store.createJob({ title: $('t').value, location: $('l').value, currency: formCurrency(), expected: $('e').value, description: d.value }, $('jd').files[0]);
-            say('Job posted.'); location.hash = '#/myjobs'; render(); } catch (x) { fail(err, x); if (sb) sb.disabled = false; } }); } };
+            say('Job posted.'); go('#/myjobs'); } catch (x) { fail(err, x); if (sb) sb.disabled = false; } }); } };
   },
 
   '/my': async () => {
@@ -450,7 +453,7 @@ const views = {
       </form>`,
       after() { 
       document.getElementById('f').addEventListener('submit', async e => { e.preventDefault(); const sb = e.target.querySelector('.btn'); if (sb?.disabled) return; if (sb) sb.disabled = true;
-        try { await store.apply(jid, $('r').files[0], $('n').value); say('Application submitted.'); location.hash = '#/my'; render(); } catch (x) { if (sb) sb.disabled = false; fail(document.getElementById('err'), x); } }); } };
+        try { await store.apply(jid, $('r').files[0], $('n').value); say('Application submitted.'); go('#/my'); } catch (x) { if (sb) sb.disabled = false; fail(document.getElementById('err'), x); } }); } };
   },
 
   '/wallet': async () => {

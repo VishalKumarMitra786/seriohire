@@ -46,6 +46,8 @@ Not covered for R26: real Resend delivery, DNS and spam placement (staging step 
 | Spend pause rules (R27): only the paused flag is readable; no client writes | `tests/rules/firestore.rules.test.mjs` | 1 added | CI only (needs the emulator) |
 | Spend pause screens (R27): note on each affected screen, no paid action, pause beginning mid-page, axe AAA light and dark, 320px with 200% text | `tests/e2e/spend-pause.spec.mjs` | 7 (x2 projects) | Demo store |
 
+One action, one page draw (R21): sign in, post, apply and sign out in `tests/e2e/render-once.spec.mjs` (1 test, x2 projects).
+
 Not covered for R27: a real budget notification and the Pub/Sub trigger (staging step in the RUNBOOK).
 
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.
