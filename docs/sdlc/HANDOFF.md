@@ -4,7 +4,7 @@ Exported 2026-12-07. To continue, paste this file into a new chat and say "conti
 
 ## Context
 - User: Vishal, developer (.NET, Angular, Azure), India time zone, mostly on mobile. Replies short and plain.
-- Project: SerioHire (seriohire.com), simple, low-cost, WCAG 2.2 AA/AAA job board on Firebase. Repo `VishalKumarMitra786/seriohire`. Staging: https://seriohire-staging.web.app (project `seriohire-staging`). Production project planned: `seriohire`.
+- Project: SerioHire (seriohire.com), simple, low-cost, WCAG 2.2 AA/AAA job board on Firebase. Repo `VishalKumarMitra786/seriohire`. Staging: https://seriohire-staging.web.app (project `seriohire-staging`). Production project: `seriohire` (set up in progress).
 - 1 credit (Rs 10) per job post, skills post or application. 2 free welcome credits per person. Spend cap Rs 5,000 until earning.
 - Standing rules: every change goes through the full SDLC (product-owner, architect, designer, developer, then qa-engineer and security-reviewer in parallel). Merge only with `Verdict: PASS` records and green `test` + `pr-gate`. Credits and money change only in Cloud Functions. No secrets in git.
 

@@ -73,7 +73,7 @@ for (const f of FILES) {
     const runs = job.steps.map((s) => s.run).filter(Boolean).join('\n');
     assert.ok(runs.includes('npm ci --prefix firebase/functions'));
     assert.ok(runs.includes('npm run scan') && runs.includes('npm test'));
-    assert.ok(runs.includes('cp firebase/functions/env/production.env firebase/functions/.env.seriohire'));
+    assert.match(runs, /cp firebase\/functions\/env\/production\.env firebase\/functions\/\.env\.seriohire(?![-\w])/);
     assert.ok(!/echo[^\n]*(\$\{?(RAZORPAY|GEMINI|OWNER|WEB_CONFIG|FIREBASE)|secrets\.)/.test(runs));
     assert.ok(!/set -x|--debug/.test(text));
     for (const [k, v] of Object.entries(text.match(/\$\{\{[^}]*\}\}/g) ?? [])) assert.match(v, /secrets\.|inputs\.|vars\./, k);
@@ -85,10 +85,20 @@ test('production secret names match the staging workflow', () => {
   const extra = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']; // production deploy also guards these
   assert.equal(names('deploy-production.yml'), [...names('deploy-staging.yml').split(','), ...extra].sort().join());
 });
+// "seriohire" is also the start of "seriohire-staging", so every form is matched with a boundary.
+const PRODUCTION_REF = /(--project|-P|firebase(-tools)? use|GCLOUD_PROJECT|GOOGLE_CLOUD_PROJECT|project_id)[=:\s]+["']?(seriohire|production)(?![-\w])|\.env\.seriohire(?![-\w])|seriohire\.(web\.app|firebaseapp\.com)/;
+test('R22 the production reference pattern catches each form and leaves staging alone', () => {
+  for (const s of ['--project seriohire', '--project=seriohire', '--project "seriohire"', "-P 'seriohire'", '--project production', 'firebase use seriohire', 'GCLOUD_PROJECT: seriohire', '.env.seriohire', 'seriohire.web.app']) assert.match(s, PRODUCTION_REF, s);
+  for (const s of ['--project seriohire-staging', '--project=seriohire-staging', '.env.seriohire-staging', 'seriohire-staging.web.app', 'https://seriohire.com']) assert.doesNotMatch(s, PRODUCTION_REF, s);
+});
+test('R22 the production alias and rendered config name the seriohire project', () => {
+  assert.equal(JSON.parse(readFileSync('.firebaserc', 'utf8')).projects.production, 'seriohire');
+  assert.match(readFileSync('scripts/render-firebase-config.mjs', 'utf8'), /production: \{ project: 'seriohire',/);
+});
 test('no other workflow can deploy to production', () => {
   for (const f of readdirSync('.github/workflows')) {
     if (FILES.includes(f)) continue;
-    assert.doesNotMatch(load(f).text, /--project seriohire(?![-\w])|\.env\.seriohire(?![-\w])|seriohire\.(web\.app|firebaseapp\.com)/, f);
+    assert.doesNotMatch(load(f).text, PRODUCTION_REF, f);
   }
 });
 test('production env files never contain the staging host and keep passkeys off', () => {

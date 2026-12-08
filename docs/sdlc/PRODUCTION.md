@@ -11,7 +11,7 @@ Never paste real keys, secrets or the service-account file into chat, git, docs 
 | Manual production workflows `deploy-production.yml` and `set-secrets-production.yml` (main only, type `PRODUCTION`, GitHub environment `production`) | Merged (#54, hardened in #55) |
 | Legal pages with business details | Merged (#50). The text still needs corrections, see below |
 | Production docs (this file, RUNBOOK, COST-MODEL) | R22 PR-4 |
-| Production project, GitHub `production` environment, secrets, domain | Not created yet (owner steps below) |
+| Production project, GitHub `production` environment, secrets, domain | Project `seriohire` and the GitHub environment are set up; secrets and domain in progress (owner steps below) |
 
 Launch settings, from the committed code: email-link sign-in only, passkeys off (`firebase/functions/env/production.env`), INR only.
 
@@ -28,7 +28,7 @@ Later: App Check (monitor, then enforce), an `rzp_live_` key prefix check in the
 ## Owner steps, in this order
 Menu names in the consoles move around; if a screen is not where written, use the console search box. Start Razorpay activation (step 8) early, it can take days.
 
-1. **The project.** Production is the Firebase project `seriohire` (the owner chose it on 8 December 2026). Do not create another one.
+1. **The project.** Production is the Firebase project `seriohire` (the owner chose it on 8 December 2026). Do not create another one. Before the first deploy, check that it holds nothing you want to keep (Firestore data, Storage files, functions, hosted site): the deploy replaces the rules and the site, and removes any function that is not in this repository. Keep Google Analytics off.
 2. **Billing.** Project settings > Usage and billing > upgrade to Blaze, using the same billing account as staging. If that billing account is still a free trial, upgrade it to a paid account (the staging deadline is 15 Feb 2027).
 3. **Budget alerts.** console.cloud.google.com > Billing > Budgets and alerts > Create budget. Rs 5,000 per month for the billing account, alerts at 20% (Rs 1,000), 60% (Rs 3,000) and 100% (Rs 5,000), email to you. Add a second budget filtered to the `seriohire` project so an alert says which project spends. Budgets only send email; they do not stop spending.
 4. **Database and files.** Build > Firestore Database > Create > Production mode > location `asia-south1 (Mumbai)`. Build > Storage > Get started > Production mode > location `asia-south1 (Mumbai)`. The location cannot be changed later.
@@ -52,7 +52,7 @@ Menu names in the consoles move around; if a screen is not where written, use th
 11. **Let the functions sign links.** Resume downloads use signed links, which need this. Enable "IAM Service Account Credentials API". Find the service account the functions run as (Cloud Run > `getfileurl` > Security; usually `<project number>-compute@developer.gserviceaccount.com`). IAM and admin > Service accounts > that account > Permissions > Grant access: principal = the same account, role = Service Account Token Creator.
 12. **Razorpay webhook.** Firebase console > Functions > copy the URL of `razorpayWebhook` (do not type it by hand; see RUNBOOK "Webhook URL"). Opening it in a browser must show `POST only`. Then Razorpay (Live mode) > Webhooks > Add: that URL, the secret from step 9, events `payment.captured`, `refund.processed`, `payment.dispute.created`, `payment.dispute.lost`. Turn on email alerts for webhook failures.
 13. **Deploy the site.** Actions > "Deploy production" > branch `main`, confirm = `PRODUCTION`, keep `only` = `firestore,storage,hosting` > approve. The site is now on `https://seriohire.web.app`. Check: Firestore > Indexes all show Enabled (the vector index on `jobs.embedding` can take several minutes); Firestore > Rules and Storage > Rules show today's date.
-14. **Remove the temporary power.** IAM and admin > IAM > `deployer` > remove Project IAM Admin (and any Owner/Editor). Run both production workflows once more to prove they still work. If one fails, send Claude the error; do not add Owner back.
+14. **Remove the temporary power.** IAM and admin > IAM > `github-deployer` > remove Project IAM Admin (and any Owner/Editor). Run both production workflows once more to prove they still work. If one fails, send Claude the error; do not add Owner back.
 15. **Domain.** Firebase console > Hosting > Add custom domain > `seriohire.com`. In GoDaddy DNS first delete the default A record for `@`, any AAAA records and any domain forwarding, then add exactly the records Firebase shows. Keep the TXT record (certificate renewal). Add `www.seriohire.com` as "Redirect to seriohire.com". Wait for Connected (up to 24 h). Then Authentication > Settings > Authorized domains: `seriohire.com` and `www.seriohire.com` must be listed.
 16. **Support email.** In GoDaddy, forward `support@seriohire.com` to your inbox (check the price). The legal pages currently publish a different address; ask Claude to change it if you want this one shown. Turn on 2-step verification for the mailbox that receives support mail.
 17. **Monitoring.** Create the log alert, the uptime check and (if not done in step 12) the Razorpay email alerts, exactly as in RUNBOOK "Monitoring and alerts".
