@@ -71,6 +71,11 @@ test('R22 processors and visibility: Gemini, Razorpay, skills posts, public job 
   for (const re of [/Google Firebase/, /Google Gemini API/, /Razorpay handles payments/, /do not send it resumes or skills posts/, /lost your job/, /search engines/, /account IDs of members who reported/]) assert.match(t, re);
   assert.equal(fns.match(/geminiEmbed\(/g).length, 2, 'a new Gemini call: update the privacy text');
 });
+test('R22 the default name in the text matches both stores', () => {
+  assert.match(text('privacy'), /If you give no name, we show you as Member\./);
+  assert.match(read('public/js/store-firebase.js'), /u\.displayName \|\| 'Member'/);
+  assert.match(read('public/js/store.js'), /name\.trim\(\) \|\| 'Member'/);
+});
 test('R22 deletion text says what deleteMyData keeps, and that there is no button', () => {
   const t = text('privacy');
   for (const re of [/no delete button/, /We keep your job posts/, /invitations you sent and reports you made/, /one-way hash/, /marked as deleted/, /still carry your old account ID/, /blocked after a payment refund or dispute/]) assert.match(t, re);
