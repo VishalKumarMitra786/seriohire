@@ -99,11 +99,13 @@ exports.applyToJob = onCall(async (req) => {
   if (await countSince('applications', 'applicant', uid) >= LIMITS.appsPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${LIMITS.appsPerDay} applications per 24 hours.`);
   const jobRef = db.doc(`jobs/${jobId}`); const appRef = db.doc(`applications/${jobId}_${uid}`); // one application per job per user
   await db.runTransaction(async (tx) => {
-    const [job, existing, inv, me] = await Promise.all([tx.get(jobRef), tx.get(appRef), tx.get(db.doc(`invites/${jobId}_${uid}`)), tx.get(db.doc(`users/${uid}`))]);
+    // Invites are stored under the skills post's id, not the seeker's, so look them up by their fields.
+    const invites = db.collection('invites').where('jobId', '==', String(jobId)).where('talentOwner', '==', uid).limit(1);
+    const [job, existing, invited, me] = await Promise.all([tx.get(jobRef), tx.get(appRef), tx.get(invites), tx.get(db.doc(`users/${uid}`))]);
     if (!job.exists || !job.data().open || job.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This job is no longer open.');
     if (job.data().owner === uid) throw new HttpsError('failed-precondition', 'You cannot apply to your own job.');
     if (existing.exists) throw new HttpsError('already-exists', 'You already applied to this job.');
-    const free = tal.freeInviteAvailable(me.data(), inv.exists ? inv.data() : null, uid); // invited: first 2 applications cost nothing
+    const free = tal.freeInviteAvailable(me.data(), invited.docs.length ? invited.docs[0].data() : null, uid); // invited: first 2 applications cost nothing
     const u = await spendCredit(tx, uid, { free });
     tx.set(appRef, { free, jobId, jobTitle: job.data().title, jobOwner: job.data().owner, applicant: uid, applicantName: safeName(u.name),
       resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now() });
@@ -178,7 +180,7 @@ exports.listTalent = onCall({ maxInstances: 10 }, async (req) => {
   return { talent: rows.map((t) => tal.publicTalent(t.id, t)) };
 });
 
-// A poster invites a seeker to one of their open jobs. The seeker then chooses whether to apply (applying costs them 1 credit).
+// A poster invites a seeker to one of their open jobs. The seeker then chooses whether to apply (their first 2 invited applications are free).
 exports.inviteSeeker = onCall({ maxInstances: 5 }, async (req) => {
   const uid = need(req); const { talentId, jobId } = req.data || {};
   if (await countSince('invites', 'jobOwner', uid) >= tal.LIMITS.invitesPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.invitesPerDay} invitations per 24 hours.`);
