@@ -25,8 +25,8 @@ for (const f of FILES) {
     assert.equal(job.environment, 'production');
     assert.equal(on.workflow_dispatch.inputs.confirm.required, true);
   });
-  test(`${f}: targets only seriohire-prod, never staging; free-text inputs are validated and not interpolated into shell`, () => {
-    assert.ok(text.includes('--project seriohire-prod'));
+  test(`${f}: targets only the seriohire project, never staging; free-text inputs are validated and not interpolated into shell`, () => {
+    assert.match(text, /--project seriohire(?![-\w])/);
     assert.ok(!/staging/i.test(text.replace(/^#.*$/gm, '')), 'no staging reference outside comments');
     for (const step of job.steps) if (step.run) assert.ok(!step.run.includes('${{'), `no expression in run: ${step.run}`);
   });
@@ -73,7 +73,7 @@ for (const f of FILES) {
     const runs = job.steps.map((s) => s.run).filter(Boolean).join('\n');
     assert.ok(runs.includes('npm ci --prefix firebase/functions'));
     assert.ok(runs.includes('npm run scan') && runs.includes('npm test'));
-    assert.ok(runs.includes('cp firebase/functions/env/production.env firebase/functions/.env.seriohire-prod'));
+    assert.ok(runs.includes('cp firebase/functions/env/production.env firebase/functions/.env.seriohire'));
     assert.ok(!/echo[^\n]*(\$\{?(RAZORPAY|GEMINI|OWNER|WEB_CONFIG|FIREBASE)|secrets\.)/.test(runs));
     assert.ok(!/set -x|--debug/.test(text));
     for (const [k, v] of Object.entries(text.match(/\$\{\{[^}]*\}\}/g) ?? [])) assert.match(v, /secrets\.|inputs\.|vars\./, k);
@@ -88,7 +88,7 @@ test('production secret names match the staging workflow', () => {
 test('no other workflow can deploy to production', () => {
   for (const f of readdirSync('.github/workflows')) {
     if (FILES.includes(f)) continue;
-    assert.ok(!load(f).text.includes('seriohire-prod'), f);
+    assert.doesNotMatch(load(f).text, /--project seriohire(?![-\w])|\.env\.seriohire(?![-\w])|seriohire\.(web\.app|firebaseapp\.com)/, f);
   }
 });
 test('production env files never contain the staging host and keep passkeys off', () => {
