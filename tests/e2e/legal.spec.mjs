@@ -6,6 +6,8 @@ test.beforeEach(async ({ context }) => { await context.route('**/js/config.local
 async function a11y(page, label) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(r.violations.map(v => v.id), `axe on ${label}`).toEqual([]);
+  const aaa = await new AxeBuilder({ page }).withRules(['color-contrast-enhanced']).analyze();
+  expect(aaa.violations.map(v => v.id), `AAA contrast on ${label}`).toEqual([]);
 }
 for (const p of pages) {
   test(`hash route #/${p} renders and is accessible`, async ({ page }) => {
@@ -27,3 +29,10 @@ test('footer links on home reach the legal pages and keep browse link', async ({
   await expect(page.locator('footer >> text=Browse all open jobs')).toBeVisible();
   await page.click('footer >> text=Terms'); await expect(page.locator('h1')).toHaveText('Terms of Service');
 });
+for (const p of pages) {
+  test(`R22 /${p}.html has no sideways scroll at 320px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/${p}.html`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}
