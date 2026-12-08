@@ -77,3 +77,7 @@ Steps are in `docs/sdlc/RUNBOOK.md`.
 - Production workflows are manual (`workflow_dispatch`), main only, typed `PRODUCTION`, `environment: production`. They cannot run until the `seriohire-prod` project, the GitHub `production` environment (required reviewer, main-only branch rule) and its secrets exist.
 - Still open, before the first production deploy: PR-4 docs (RUNBOOK, COST-MODEL, PROCESS, ARCHITECTURE pointer, webhook URL); staging static pages (`index.html`, legal pages) still carry the production canonical (noindex limits harm); after the next staging deploy confirm staging serves noindex and Google/phone sign-in still work; when `authDomain` moves to seriohire.com add the apex to frame-src with a test.
 - Owner steps unchanged (see the first note and `PRODUCTION.md`). Staging items still open: `OWNER_EMAILS` secret, counter backfill, passkey go/no-go checks.
+
+## Update 2026-12-08: production docs (R22 PR-4)
+- `PRODUCTION.md` is now the ordered owner checklist (replaces the older step list above); `RUNBOOK.md` has release, rollback, webhook URL, alerts, refund balance check and data deletion; COST-MODEL has the production and passkey rows.
+- Open: legal text fixes (M1 to M4, L1); no way to delete another member's data except by hand (a "Delete my account" control or owner-only function needs a requirement); PROCESS.md environments section; R22 acceptance criteria and ROADMAP PROD-1 still mention three sign-in methods although launch is email link only (R18).
