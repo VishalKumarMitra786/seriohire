@@ -234,3 +234,5 @@ select.vc{width:auto;min-height:44px}
 /* Short pages: the footer stays at the bottom of the screen. */
 body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 main{flex:1 0 auto;width:100%}
+/* Long unbroken text, such as an email address, must wrap on narrow screens (WCAG 1.4.10). */
+main p,main li{overflow-wrap:anywhere}
