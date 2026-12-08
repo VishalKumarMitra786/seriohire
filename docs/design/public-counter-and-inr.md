@@ -1,5 +1,7 @@
 # Site totals strip and INR-only payments (R23)
 
+Part 1 (the strip) was replaced on 2026-12-08 by two home-page cards, "Jobs" and "Applicants": see "Site totals" in `DESIGN-SYSTEM.md` and R23. Part 1 below is history only.
+
 Status: design proposal for the developer. Follows `docs/design/DESIGN-SYSTEM.md`. No production code changed. The developer updates DESIGN-SYSTEM.md and `mobile-nav.md` in the same PR (section 9). Cost: one small read per visit (section 1.7); no new service.
 
 Who this is for first: someone who just lost their job and is checking whether this board is alive and honest. The strip must reassure, not shout. Employers get the same line.

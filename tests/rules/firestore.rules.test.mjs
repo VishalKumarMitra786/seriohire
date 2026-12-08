@@ -73,6 +73,15 @@ test('R23 the job owner can never write offerCounted or offeredAt (or anything e
   await assertFails(setDoc(doc(as('bob'), 'applications/j9_alice'), app({ offerCounted: true })));
 });
 
+test('R23 no browser can set the applicant flag that guards the applicants counter', async () => {
+  const mine = () => doc(as('alice'), 'users/alice');
+  await assertFails(setDoc(mine(), { name: 'Alice', role: 'member', credits: 0, applicantCounted: false }));
+  await seed(async (db) => { await setDoc(doc(db, 'users/alice'), { name: 'Alice', role: 'member', credits: 0, applicantCounted: true }); });
+  await assertFails(updateDoc(mine(), { applicantCounted: false }));
+  await assertFails(setDoc(mine(), { name: 'Alice', role: 'member', credits: 0 })); // overwriting would drop the flag
+  await assertFails(deleteDoc(mine()));
+});
+
 test('R23 stats/public is readable by anyone (one document), and nothing else in stats or statsMeta is', async () => {
   await seed(async (db) => { await setDoc(doc(db, 'stats/public'), { jobsPosted: 3, offersMade: 1, updated: now }); await setDoc(doc(db, 'stats/other'), { jobsPosted: 1 }); await setDoc(doc(db, 'statsMeta/backfill'), { done: true }); });
   await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'stats/public')));
@@ -93,6 +102,7 @@ test('R23 no browser can create, change or delete the counters (anonymous, membe
     await assertFails(setDoc(doc(ctx, 'stats/public'), { jobsPosted: 999999 }, { merge: true }));
     await assertFails(updateDoc(doc(ctx, 'stats/public'), { jobsPosted: 999999 }));
     await assertFails(updateDoc(doc(ctx, 'stats/public'), { offersMade: increment(1) }));
+    await assertFails(updateDoc(doc(ctx, 'stats/public'), { applicants: increment(1) }));
     await assertFails(deleteDoc(doc(ctx, 'stats/public')));
     await assertFails(setDoc(doc(ctx, 'stats/other'), { jobsPosted: 1 }));
     await assertFails(setDoc(doc(ctx, 'statsMeta/backfill'), { done: false }));

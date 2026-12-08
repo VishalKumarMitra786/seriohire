@@ -12,8 +12,8 @@ Flow: user -> Hosting/CDN -> Functions -> Firestore + Storage. Payment: Razorpay
 - `payments/{paymentId}`: uid, credits, amount, currency, at (idempotency record)
 - `refunds/{id}`: server-only record per Razorpay refund/dispute id (idempotency); payments/{id} gains `reversedCredits`
 - `ledger/{id}`: every credit change with reason, for audit and refunds
-- `stats/public`: `jobsPosted`, `offersMade` (integers), `updated` (ms). The only publicly readable stats document (`get` only, no list); written only by Functions with blind increments inside the createJob / setApplicationStatus transactions; counters only ever increase (R23, ADR-007)
-- `statsMeta/{id}`: server-only; `backfill` marker `{done, cutoff, jobs, offers, at}` so the one-time backfill runs once
+- `stats/public`: `jobsPosted`, `applicants`, `offersMade` (integers; `offersMade` is not shown), `updated` (ms). `users/{uid}.applicantCounted` (Functions only) makes each person count once. The only publicly readable stats document (`get` only, no list); written only by Functions with blind increments inside the createJob / applyToJob / setApplicationStatus transactions; counters only ever increase (R23, ADR-007)
+- `statsMeta/{id}`: server-only; `backfill` marker `{done, cutoff, jobs, offers, applicants, at}` so the one-time backfill runs once
 - `applications/{id}` also gains `offerCounted` (true after the first Offered) and `offeredAt`, written only by Functions; the browser cannot write an application at all (status changes use the `setApplicationStatus` callable)
 Indexes: jobs(open, expires), applications(applicant, created), applications(jobOwner, created), jobs(owner, created); vector index on jobs.embedding.
 
@@ -30,7 +30,7 @@ Indexes: jobs(open, expires), applications(applicant, created), applications(job
 
 **ADR-006 Production environment.** Separate Firebase project, custom domain seriohire.com (apex canonical, www redirects), per-environment CSP, gated manual deploy workflows. In code; the production project is not created yet. Full text: `docs/sdlc/adr/0001-production-environment.md`; launch checklist `docs/sdlc/PRODUCTION.md`; operations `docs/sdlc/RUNBOOK.md`; later ADRs go in that folder.
 
-**ADR-007 Public counters.** One public `stats/public` document (jobsPosted, offersMade) incremented only by Cloud Functions inside the same transaction as the action; application status changes move to a `setApplicationStatus` callable; one cached read per session. Full text: `docs/sdlc/adr/0002-public-counters.md`.
+**ADR-007 Public counters.** One public `stats/public` document (jobsPosted, applicants, offersMade) incremented only by Cloud Functions inside the same transaction as the action; application status changes move to a `setApplicationStatus` callable; one cached read per session. Full text: `docs/sdlc/adr/0002-public-counters.md`.
 
 **ADR-008 Passkey sign-in (built, off by default; not yet enabled in any environment).** Own WebAuthn relying party in Cloud Functions (`@simplewebauthn/server`); a verified passkey mints a custom token for the existing uid; discoverable credentials only, so no email enumeration; off by default behind `SIGNIN_METHODS` and a server flag. Full text: `docs/sdlc/adr/0003-passkey-sign-in.md`.
 

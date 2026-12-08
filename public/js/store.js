@@ -36,7 +36,13 @@ function migrateStats(db) {
   db.apps.forEach((a) => { if (a.status === 'offered') { a.offerCounted = true; a.offeredAt = a.offeredAt || a.updated || Date.now(); } });
   db.stats = { jobsPosted: db.jobs.length, offersMade: db.apps.filter((a) => a.offerCounted === true).length };
 }
-const load = () => { const db = JSON.parse(localStorage.getItem(KEY) || '{"users":{},"jobs":[],"apps":[],"talent":[],"invites":[],"session":null}'); if (!db.stats) migrateStats(db); return db; };
+// Each person who has applied, once. The flag sits on the user so later applications add nothing (the server does the same).
+function migrateApplicants(db) {
+  const who = new Set(db.apps.map((a) => a.applicant).filter(Boolean));
+  who.forEach((e) => { if (db.users[e]) db.users[e].applicantCounted = true; });
+  db.stats.applicants = who.size;
+}
+const load = () => { const db = JSON.parse(localStorage.getItem(KEY) || '{"users":{},"jobs":[],"apps":[],"talent":[],"invites":[],"session":null}'); if (!db.stats) migrateStats(db); if (db.stats.applicants === undefined) migrateApplicants(db); return db; };
 const save = (db) => localStorage.setItem(KEY, JSON.stringify(db));
 const cleanSkills = (v) => { const seen = new Set(); return String(v || '').split(',').map(x => x.trim().replace(/\s+/g, ' ').slice(0, 30)).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, RULES.skillsMax); };
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -158,7 +164,7 @@ export const store = {
       .sort((a, b) => b.created - a.created);
   },
   // R23: public totals, no sign-in needed. Same shape as the Firebase store; null when unavailable.
-  publicStats() { try { const { jobsPosted, offersMade } = load().stats; return { jobsPosted, offersMade }; } catch { return null; } },
+  publicStats() { try { const { jobsPosted, applicants } = load().stats; return { jobsPosted, applicants }; } catch { return null; } },
   siteStats() { return this.publicStats(); },
   getJob(jid) { return load().jobs.find(j => j.id === jid); },
   async createJob({ title, location, currency, current, expected, description }, file) {
@@ -232,7 +238,9 @@ export const store = {
     const free = invited && (u.freeInvitedApps || 0) < RULES.freeInvitedApps; // invited: first 2 applications are free
     if (free) u.freeInvitedApps = (u.freeInvitedApps || 0) + 1; else spend(u);
     const app = { id: id(), free, jobId, jobTitle: job.title, applicant: u.email, applicantName: u.name, resume, note: note.trim().slice(0, 200), status: 'applied', created: Date.now(), updated: Date.now() };
-    db.apps.push(app); save(db); return app;
+    db.apps.push(app);
+    if (u.applicantCounted !== true) { u.applicantCounted = true; db.stats.applicants += 1; } // R23: once per person, in the same save
+    save(db); return app;
   },
   myApplications() { const db = load(); const u = me(db); return db.apps.filter(a => a.applicant === u.email).sort((a, b) => b.created - a.created); },
   applicantsFor(jobId) {

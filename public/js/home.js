@@ -9,7 +9,7 @@ export const PASSKEY_NUDGE = `
         <div class="actions"><button class="btn secondary" type="button" id="pk-dismiss">Dismiss</button><a class="btn secondary" href="#/security" id="pk-nudge-add">Add passkey</a></div></section>`;
 
 // The signed-in start panel: greeting, balance, three actions, three quick links, and a note at zero credits.
-export function welcomeHtml(u, esc, { security = false, nudge = false } = {}) {
+export function welcomeHtml(u, esc, { security = false, nudge = false, totals = '' } = {}) {
   const n = Number(u.credits) || 0; const zero = !(n > 0);
   const btn = (href, text, primary) => `<a class="btn${primary ? '' : ' secondary'}" href="${href}">${text}</a>`;
   return `
@@ -25,6 +25,7 @@ export function welcomeHtml(u, esc, { security = false, nudge = false } = {}) {
           <h2>What do you want to do?</h2>
           <div class="stack">${btn('#/post', 'Post job', !zero)}${btn('#/looking', 'Post skills')}${btn('#/talent', 'Find people')}</div>
           <nav class="quick" aria-label="Your pages"><ul><li><a href="#/myjobs">My jobs</a></li><li><a href="#/my">My applications</a></li><li><a href="#/wallet">Credits</a></li>${security ? '<li><a href="#/security">Security</a></li>' : ''}</ul></nav>
+          ${totals}
         </div>
       </section>${!zero && nudge ? PASSKEY_NUDGE : ''}${zero ? '\n      <div class="facts" role="status"><p>You have 0 credits. Buy 1 to post or apply.</p></div>' : ''}`;
 }
