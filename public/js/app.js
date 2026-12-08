@@ -308,7 +308,7 @@ const views = {
       </div>`);
     if (on.includes('email')) sections.push(`<form id="f" novalidate>
         <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
-        <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
+        <details class="newname"><summary>New here? Add your name</summary><label for="name">Name <span class="hint">(shown on your posts)</span></label><input id="name" autocomplete="name"></details>
         <button class="btn${only ? '' : ' secondary'}" type="submit">Send link</button>
       </form>`);
     const demo = store.mode === 'demo' ? `Demo mode: no password.${on.includes('phone') ? ' Phone code is 123456.' : ''}` : 'No password needed. We never post anything.';
@@ -343,7 +343,7 @@ const views = {
     <form class="card" id="f" novalidate>
       <p>You opened the link on a different browser. Enter the email you used.</p>
       <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
-      <label for="name">Name <span class="hint">(new accounts only)</span></label><input id="name" autocomplete="name">
+      <details class="newname"><summary>New here? Add your name</summary><label for="name">Name <span class="hint">(shown on your posts)</span></label><input id="name" autocomplete="name"></details>
       <p id="err" class="error" role="alert"></p>
       <button class="btn" type="submit">Confirm</button>
     </form>`,

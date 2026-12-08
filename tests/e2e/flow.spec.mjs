@@ -9,7 +9,7 @@ async function a11y(page, label) {
   expect(r.violations.map(v => v.id), `axe on ${label}`).toEqual([]);
 }
 const signIn = async (page, email, role) => {
-  await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
+  await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', email);
   await page.click('button:has-text("Send link")');
 };
 

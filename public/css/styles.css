@@ -166,8 +166,16 @@ nav .avatar{display:inline-grid;place-items:center;width:1.9rem;height:1.9rem;ma
 .cards>.card:only-child{grid-column:1/-1}
 .cards>p{grid-column:1/-1}
 
-/* Sign-in: three ways in, stacked, same width */
-.signin .btn{width:100%;justify-content:center}
+/* Sign-in: one narrow centred card; buttons sized to their words, with air above them. */
+main:has(.signin) h1{text-align:center;font-size:clamp(1.9rem,6vw,2.5rem);margin:1rem 0 1.25rem}
+.signin{max-width:26rem;margin-inline:auto;padding:1.5rem 1.75rem}
+.signin>p{text-align:center}
+.signin #err:empty,.signin #msg:empty{margin:0}
+.signin label:first-child{margin-top:0}
+.signin .btn{display:flex;min-width:11rem;max-width:100%;margin:1.25rem auto 0}
+.newname{margin-top:.5rem}
+.newname summary{cursor:pointer;min-height:44px;padding:.6rem 0;color:var(--primary);font-weight:600}
+.newname label{margin-top:.25rem}
 .signin input{width:100%}
 .signin #codebox{margin-top:.6rem}
 .signin .or{display:flex;align-items:center;gap:.75rem;margin:1rem 0;color:var(--muted)}
@@ -222,3 +230,7 @@ select.vc{width:auto;min-height:44px}
 .stats[data-state="load"]{visibility:hidden}
 .stats[data-state="off"]{display:none}
 @media(max-width:22rem){.stats{min-height:3.65rem}}
+
+/* Short pages: the footer stays at the bottom of the screen. */
+body{min-height:100vh;display:flex;flex-direction:column}
+main{flex:1 0 auto;width:100%}
