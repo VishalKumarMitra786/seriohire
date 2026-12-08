@@ -119,6 +119,17 @@ test('R2 apply rejects without credits before uploading', async () => {
   await assert.rejects(() => store.apply('j1', { type: 'application/pdf', size: 1, name: 'r.pdf' }), /NO_CREDITS/);
 });
 
+test('R13 an invited application with a free one left does not need a balance', async () => {
+  let sent = null;
+  const { store, fb } = setup({ credits: 0, callables: { applyToJob: async (d) => { sent = d; return {}; } } });
+  fb.getDocs = async () => ({ docs: [{ id: 'i1', data: () => ({ jobId: 'j1', created: 1 }) }] });
+  await store.init();
+  const pdf = { type: 'application/pdf', size: 1, name: 'r.pdf' };
+  await assert.rejects(() => store.apply('j2', pdf), /NO_CREDITS/, 'not invited to this job');
+  await store.apply('j1', pdf);
+  assert.equal(sent.jobId, 'j1');
+});
+
 test('sign-in link opened in another browser asks for the email, then signs in', async () => {
   globalThis.history = { replaceState() {} };
   const { store, fb } = setup({ signedIn: false });

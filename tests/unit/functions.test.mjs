@@ -142,6 +142,23 @@ test('R2 applyToJob: no credits, expired job, duplicate, success', env(async (e)
   assert.equal(e.state.data.get('users/s').credits, 2); // duplicate costs nothing
 }));
 
+test('R13 invite then apply: first 2 invited applications are free, the third costs 1 credit', env(async (e) => {
+  const resumePath = 'resumes/s/1-cv.pdf';
+  e.state.data.set('users/p', user('poster', 0)); e.state.data.set('users/s', user('seeker', 0)); e.state.data.set('users/x', user('seeker', 0));
+  e.state.data.set('talent/post1', { owner: 's', open: true, expires: Date.now() + DAY });
+  for (const j of ['a', 'b', 'c']) { e.state.data.set(`jobs/${j}`, jobDoc({ owner: 'p' })); await call(e, 'inviteSeeker', 'p', { jobId: j, talentId: 'post1' }); }
+  // Someone else's invite gives no free application.
+  await assert.rejects(() => call(e, 'applyToJob', 'x', { jobId: 'a', resumePath: 'resumes/x/1-cv.pdf' }), (x) => x.message === 'NO_CREDITS');
+  await call(e, 'applyToJob', 's', { jobId: 'a', resumePath }); await call(e, 'applyToJob', 's', { jobId: 'b', resumePath });
+  assert.equal(e.state.data.get('applications/a_s').free, true);
+  assert.equal(e.state.data.get('users/s').freeInvitedApps, 2);
+  await assert.rejects(() => call(e, 'applyToJob', 's', { jobId: 'c', resumePath }), (x) => x.message === 'NO_CREDITS');
+  e.state.data.set('users/s', { ...e.state.data.get('users/s'), credits: 1 });
+  await call(e, 'applyToJob', 's', { jobId: 'c', resumePath });
+  assert.equal(e.state.data.get('applications/c_s').free, false);
+  assert.equal(e.state.data.get('users/s').credits, 0);
+}));
+
 const tok = (email, extra = {}) => ({ email, email_verified: true, ...extra });
 const claim = (e, uid, token) => e.fns.claimWelcomeCredits({ auth: { uid, token }, data: {} });
 test('R16 welcome credits: 2 once, with one ledger row; a repeat call adds nothing', env(async (e) => {
