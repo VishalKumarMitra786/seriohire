@@ -1,0 +1,10 @@
+# Keeps the SHA-pinned actions in .github/workflows current (R22). Its PRs pass the same gate as any other:
+# they change workflows, so they need QA and security records before merge.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: R22

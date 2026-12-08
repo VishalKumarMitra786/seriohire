@@ -179,8 +179,16 @@ test('R25 registration options ask for a resident key with user verification, no
   const w = await world(); const { options } = await w.pk.registerOptions(w.as('u1'));
   assert.equal(options.attestation, 'none'); assert.equal(options.authenticatorSelection.residentKey, 'required'); assert.equal(options.authenticatorSelection.userVerification, 'required');
   assert.equal(options.rp.id, RP); assert.deepEqual(options.pubKeyCredParams.map((p) => p.alg), [-7, -257]);
-  assert.equal(Buffer.from(options.user.id, 'base64url').length, 32); assert.doesNotMatch(options.user.id, /u1|example/);
+  assert.equal(Buffer.from(options.user.id, 'base64url').length, 32);
   const again = await w.pk.registerOptions(w.as('u1')); assert.equal(again.options.user.id, options.user.id); // same handle every time
+  // A short uid such as "u1" turns up in random text by chance, so look for a long uid and email that cannot.
+  const uid = 'member-uid-hidden-from-handle', email = 'hidden-from-handle@example.com';
+  w.records[uid] = { email, emailVerified: true, disabled: false };
+  w.db.doc(`users/${uid}`).set({ name: 'Chi', role: 'member', credits: 0, welcomed: true, currency: 'INR' });
+  const { options: own } = await w.pk.registerOptions(w.as(uid));
+  for (const text of [own.user.id, Buffer.from(own.user.id, 'base64url').toString('latin1')]) for (const secret of [uid, email, 'example']) assert.ok(!text.includes(secret), secret);
+  // The same member in a fresh database gets a different handle, so it is random, not a hash of the uid or email.
+  const other = await world(); assert.notEqual((await other.pk.registerOptions(other.as('u1'))).options.user.id, options.user.id);
 });
 
 test('R25 already-registered authenticators are excluded and a duplicate registration is refused', async () => {

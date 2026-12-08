@@ -30,5 +30,6 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Passkey client (R25): helpers, availability rules, demo ceremony, Firebase store calls (no profile create, no welcome call) | `tests/unit/passkey-client.test.mjs` | 7 | Firebase SDK stub |
 | Passkey rules (R25): four server-only collections closed to anonymous, owner and other members | `tests/rules/firestore.rules.test.mjs` | 1 added | CI only (needs the emulator) |
 | Passkey screens (R25): add, sign in, cancel, duplicate, remove and confirm, nudge, unsupported, flag off, autofill, axe AAA at 320, 390, 1280, light and dark | `tests/e2e/passkey.spec.mjs` | 17 (x2 projects) | Chromium CDP virtual authenticator; demo store |
+| Workflow hardening (R22): actions pinned to commit SHAs, Dependabot for actions, production secrets step refuses a non-live Razorpay key id without printing it | `tests/unit/prod-workflows.test.mjs` | 3 added | Runs the step in bash |
 
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.
