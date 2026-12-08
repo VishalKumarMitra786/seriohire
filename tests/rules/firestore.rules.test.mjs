@@ -223,3 +223,24 @@ test('R26 the browser cannot set the import marks or open a pending post; a held
   await assertFails(getDoc(doc(as('bob'), 'invites/j_t')));
   await assertSucceeds(updateDoc(doc(as('bob'), 'jobs/live'), { open: false }));
 });
+
+test('R27 spend pause: anyone may get the paused flag and nothing else; no browser can write it or read the cost state', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'siteStatus/public'), { paused: true });
+    await setDoc(doc(db, 'siteStatus/other'), { paused: false });
+    await setDoc(doc(db, 'spendState/current'), { month: '2026-12', cost: 5100, auto: true });
+  });
+  for (const db of [env.unauthenticatedContext().firestore(), as('alice')]) {
+    await assertSucceeds(getDoc(doc(db, 'siteStatus/public')));
+    await assertFails(getDoc(doc(db, 'siteStatus/other')));
+    await assertFails(getDocs(collection(db, 'siteStatus')));
+    await assertFails(setDoc(doc(db, 'siteStatus/public'), { paused: false }));
+    await assertFails(updateDoc(doc(db, 'siteStatus/public'), { paused: false }));
+    await assertFails(deleteDoc(doc(db, 'siteStatus/public')));
+    await assertFails(getDoc(doc(db, 'spendState/current')));
+    await assertFails(getDocs(collection(db, 'spendState')));
+    await assertFails(setDoc(doc(db, 'spendState/current'), { override: 'resume' }));
+    await assertFails(updateDoc(doc(db, 'spendState/current'), { override: 'resume' }));
+    await assertFails(deleteDoc(doc(db, 'spendState/current')));
+  }
+});

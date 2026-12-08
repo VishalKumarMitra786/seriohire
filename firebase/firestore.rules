@@ -50,6 +50,12 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
     match /statsMeta/{id} { allow read, write: if false; }
+    // R27 spend pause (ADR 0005): anyone may get the one-field paused flag. Cost figures and the owner's override are server and console only.
+    match /siteStatus/{id} {
+      allow get: if id == 'public';
+      allow list, create, update, delete: if false;
+    }
+    match /spendState/{id} { allow read, write: if false; }
     // R25 passkeys (ADR 0003): server only. Credentials, WebAuthn user handles, one-time challenges and rate counters.
     match /passkeys/{id} { allow read, write: if false; }
     match /passkeyUsers/{id} { allow read, write: if false; }

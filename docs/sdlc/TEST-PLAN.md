@@ -40,5 +40,13 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 
 Not covered for R26: real Resend delivery, DNS and spam placement (staging step in the RUNBOOK).
 
+| Area | Where | Tests | Notes |
+|---|---|---|---|
+| Spend pause (R27): limit, duplicate, late, old and future months, wrong currency and malformed messages, next-month resume, manual override, every gated function, no AI call, webhook, refund and deletion still work, demo and web stores | `tests/unit/spend.test.mjs` | 16 | Real functions on the in-memory database with a fixed clock |
+| Spend pause rules (R27): only the paused flag is readable; no client writes | `tests/rules/firestore.rules.test.mjs` | 1 added | CI only (needs the emulator) |
+| Spend pause screens (R27): note on each affected screen, no paid action, pause beginning mid-page, axe AAA light and dark, 320px with 200% text | `tests/e2e/spend-pause.spec.mjs` | 6 (x2 projects) | Demo store |
+
+Not covered for R27: a real budget notification and the Pub/Sub trigger (staging step in the RUNBOOK).
+
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.
 | Sign-in card (R18, R14): name disclosure, compact button, footer position, no overflow at 200% text, neutral default name | `tests/e2e/signin.spec.mjs` | 3 added | Demo mode |

@@ -1,7 +1,8 @@
 // Cloud Functions: all paid writes happen here so credits cannot be faked from the browser.
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
-setGlobalOptions({ region: 'asia-south1' }); // next to the Mumbai Firestore: fewer milliseconds per database call
+// next to the Mumbai Firestore: fewer milliseconds per database call. maxInstances is the default cost ceiling (R27); a function may set a lower one.
+setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
 const { defineSecret, defineString, defineBoolean } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
@@ -23,6 +24,11 @@ const imports = require('./imports');
 const owner = require('./owner');
 const ownerOf = (req) => { try { return owner.isOwner(req.auth && req.auth.token, OWNER_EMAILS.value()); } catch { return false; } };
 
+// R27: monthly spend pause. New paid actions, new payment orders and AI calls stop; the webhook, refunds and deletion never check it.
+const spendLib = require('./spend');
+const SPEND_LIMIT = defineString('SPEND_LIMIT_INR', { default: '5000' });
+const spend = spendLib.createSpend({ db, HttpsError, limit: () => SPEND_LIMIT.value() });
+
 const search = require('./search');
 const life = require('./lifecycle');
 const tal = require('./talent');
@@ -30,7 +36,8 @@ const stats = require('./stats');
 const statsRef = () => db.doc('stats/public');
 const statInc = (n) => admin.firestore.FieldValue.increment(n);
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onMessagePublished } = require('firebase-functions/v2/pubsub');
 const { currencyAllowed, packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
@@ -78,6 +85,7 @@ async function spendCredit(tx, uid, { free = false, owner: isOwner = false } = {
 
 exports.createJob = onCall({ secrets: [GEMINI_KEY, OWNER_EMAILS], maxInstances: 10 }, async (req) => {
   const uid = need(req); const d = req.data || {}; const isOwner = ownerOf(req);
+  await spend.assertOpen();
   const title = str(d.title, 80), location = str(d.location, 80), description = str(d.description, 280);
   if (!title || !location) throw new HttpsError('invalid-argument', 'Title and location are required.');
   const bad = screenPost(`${title} ${location} ${description}`); if (bad) throw new HttpsError('invalid-argument', bad);
@@ -98,6 +106,7 @@ exports.createJob = onCall({ secrets: [GEMINI_KEY, OWNER_EMAILS], maxInstances: 
 // Embed once, when a job goes live. Best effort: a failure never blocks or refunds a post; search falls back to keywords.
 async function embedJob(ref) {
   try {
+    if (await spend.paused()) return; // R27: no AI calls while paused
     const job = (await ref.get()).data();
     const vec = await search.geminiEmbed(search.jobText(job), GEMINI_KEY.value());
     await db.runTransaction(async (tx) => { // never writes search data back onto a job removed meanwhile (R26)
@@ -109,6 +118,7 @@ async function embedJob(ref) {
 
 exports.applyToJob = onCall(async (req) => {
   const uid = need(req); const { jobId, resumePath, note } = req.data || {};
+  await spend.assertOpen();
   if (!String(resumePath || '').startsWith(`resumes/${uid}/`)) throw new HttpsError('invalid-argument', 'Attach your resume.');
   const badNote = screenText(str(note, 200)); if (badNote) throw new HttpsError('invalid-argument', badNote);
   if (await countSince('applications', 'applicant', uid) >= LIMITS.appsPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${LIMITS.appsPerDay} applications per 24 hours.`);
@@ -183,6 +193,7 @@ exports.backfillPublicStats = onCall({ secrets: [OWNER_EMAILS], maxInstances: 1,
 // ---- Seeker posts: "I am looking for work" (costs 1 credit) and poster invites (free, capped). Contact stays on the platform. ----
 exports.createTalent = onCall({ secrets: [OWNER_EMAILS], maxInstances: 5 }, async (req) => {
   const uid = need(req); const d = req.data || {}; const isOwner = ownerOf(req);
+  await spend.assertOpen();
   const headline = str(d.headline, 80), location = str(d.location, 80), about = str(d.about, 280); const skills = tal.cleanSkills(d.skills);
   if (!headline || !location) throw new HttpsError('invalid-argument', 'Role wanted and location are required.');
   if (!skills.length) throw new HttpsError('invalid-argument', 'Add at least one skill.');
@@ -211,6 +222,7 @@ exports.listTalent = onCall({ maxInstances: 10 }, async (req) => {
 // A poster invites a seeker to one of their open jobs. The seeker then chooses whether to apply (their first 2 invited applications are free).
 exports.inviteSeeker = onCall({ maxInstances: 5 }, async (req) => {
   const uid = need(req); const { talentId, jobId } = req.data || {};
+  await spend.assertOpen();
   if (await countSince('invites', 'jobOwner', uid) >= tal.LIMITS.invitesPerDay) throw new HttpsError('resource-exhausted', `Daily limit reached: ${tal.LIMITS.invitesPerDay} invitations per 24 hours.`);
   const me = (await db.doc(`users/${uid}`).get()).data();
   if (!me || me.blocked === true || me.deleted === true) throw new HttpsError('permission-denied', 'Your account cannot invite.');
@@ -238,6 +250,7 @@ exports.getFileUrl = onCall(async (req) => {
 
 exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET], maxInstances: 5 }, async (req) => {
   const uid = need(req); const { currency, packIndex } = req.data || {};
+  await spend.assertOpen(); // no new orders; an order made earlier can still be paid and is credited by the webhook
   if (!currencyAllowed(currency)) throw new HttpsError('invalid-argument', 'Payments are in Indian rupees (INR) only.');
   const pack = packFor(currency, packIndex); if (!pack) throw new HttpsError('invalid-argument', 'Unknown pack.');
   if (!(await db.doc(`users/${uid}`).get()).exists) throw new HttpsError('failed-precondition', 'Finish sign-up first.');
@@ -289,6 +302,7 @@ exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET], maxInstance
 const SEARCHES_PER_DAY = 100;
 exports.searchJobs = onCall({ secrets: [GEMINI_KEY], maxInstances: 10 }, async (req) => {
   const uid = need(req); const q = str(req.data?.q, 100); if (!search.tokens(q).length) return { ids: [], mode: 'empty' };
+  if (await spend.paused()) return { ids: [], mode: 'paused' }; // R27: no AI call; the app shows its keyword results
   const now = Date.now();
   // Per-user daily cap so one account cannot run up embedding cost or fill the cache.
   const useRef = db.doc(`searchUsage/${uid}_${new Date(now).toISOString().slice(0, 10)}`);
@@ -448,6 +462,10 @@ exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (r
   return { ok: true, applicationsDeleted: apps.size };
 });
 
+// ---- R27 monthly spend pause (ADR 0005). The budget publishes several times a day; the next message repairs a lost one, so no retry. ----
+exports.spendBudgetAlert = onMessagePublished({ topic: spendLib.TOPIC, maxInstances: 1 }, (e) => spend.onBudget(e.data.message.data));
+exports.spendPauseMirror = onDocumentWritten({ document: spendLib.STATE, maxInstances: 1 }, () => spend.mirror());
+
 // ---- R25 passkey sign-in (ADR 0003). Logic lives in passkey.js; these are thin callables. Off unless PASSKEY_ENABLED is true for this project. ----
 const PK_ENABLED = defineBoolean('PASSKEY_ENABLED', { default: false });
 const PK_RP_ID = defineString('PASSKEY_RP_ID', { default: '' });
@@ -480,8 +498,8 @@ const needOwner = (req) => { const uid = need(req); if (!ownerOf(req)) throw new
 const IMPORT_SEND = { secrets: [OWNER_EMAILS, RESEND_KEY, IMPORT_HASH_KEY, GEMINI_KEY], maxInstances: 5 };
 const IMPORT_OWNER = { secrets: [OWNER_EMAILS], maxInstances: 5, timeoutSeconds: 120 };
 const IMPORT_LINK = { maxInstances: 5, timeoutSeconds: 120 };
-exports.createImport = onCall(IMPORT_SEND, async (req) => importer().create(needOwner(req), req.data || {}));
-exports.resendImportEmail = onCall(IMPORT_SEND, async (req) => { needOwner(req); return importer().resend(req.data?.id); });
+exports.createImport = onCall(IMPORT_SEND, async (req) => { const uid = needOwner(req); await spend.assertOpen(); return importer().create(uid, req.data || {}); });
+exports.resendImportEmail = onCall(IMPORT_SEND, async (req) => { needOwner(req); await spend.assertOpen(); return importer().resend(req.data?.id); }); // can publish a post
 exports.listImports = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().list(); });
 exports.revokeImport = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().revoke(req.data?.id, { suppress: req.data?.suppress === true }); });
 exports.markImportBounced = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().bounced(req.data?.id); });
