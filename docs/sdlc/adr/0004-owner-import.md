@@ -234,3 +234,12 @@ All 16 accepted; none declined. Two are met in a slightly different way, marked 
 - Legal advice: wait for it before turning the flag on in production? (Yes, at least for resumes and people looking for work; launch with the flag off if it is late.)
 - One live notice per address per day means one new import per person or employer per day. Enough? (Yes.)
 - Unchanged defaults: 10 direct skills posts a day; consent records 12 months after the post ends.
+
+## Required in the build (second security review, `reviews/r26-design-2-security.md`)
+These override anything above that differs. Each needs a test in the PR that builds it.
+- N1: opening a post after the email is accepted requires status `pending` in the same transaction. A resend never reopens a removed or report-hidden post.
+- N2: claiming is refused after the 90-day claim window.
+- N3: an application is marked expired before its files are deleted, so a claim cannot receive it.
+- N4: moving held rows checks the claimant account still exists and is not deleted.
+- N5: resends count toward the per-address email limit.
+- N6: the recipient address must match a strict allow pattern with exactly one `@`.
