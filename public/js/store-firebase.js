@@ -15,13 +15,13 @@ function loadRazorpay() {
   return new Promise((ok, no) => { const t = document.createElement('script'); t.src = 'https://checkout.razorpay.com/v1/checkout.js'; t.onload = ok; t.onerror = () => no(new Error('Could not load the payment window. Check your connection.')); document.head.appendChild(t); });
 }
 
-// R23 public totals: one getDoc, kept in memory for the page and in sessionStorage for 10 minutes. Any failure is null (the strip hides).
-const STATS_KEY = 'jb_stats_v1', STATS_TTL = 10 * 60 * 1000;
+// R23 public totals: one getDoc, kept in memory for the page and in sessionStorage for 10 minutes. Any failure is null (the cards hide).
+const STATS_KEY = 'jb_stats_v2', STATS_TTL = 10 * 60 * 1000;
 const statCount = (v) => (v === undefined ? 0 : Number.isSafeInteger(v) && v >= 0 ? v : null);
 export function cleanStats(d) {
   if (!d || typeof d !== 'object') return null;
-  const jobsPosted = statCount(d.jobsPosted), offersMade = statCount(d.offersMade);
-  return jobsPosted === null || offersMade === null ? null : { jobsPosted, offersMade };
+  const jobsPosted = statCount(d.jobsPosted), applicants = statCount(d.applicants);
+  return jobsPosted === null || applicants === null ? null : { jobsPosted, applicants };
 }
 function cachedStats(now) {
   try { const c = JSON.parse(sessionStorage.getItem(STATS_KEY) || 'null'); return c && Number.isFinite(c.at) && now - c.at >= 0 && now - c.at < STATS_TTL ? cleanStats(c.v) : null; } catch { return null; }

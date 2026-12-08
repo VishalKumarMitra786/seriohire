@@ -4,7 +4,7 @@ import { LEGAL, UPDATED } from './legal.js';
 import { welcomeHtml, emptyJobsHtml } from './home.js';
 import * as CFG from './config.js';
 import { passkeyEnabled, webauthnSupported, conditionalAvailable, createPasskey, getPasskey, kindOf } from './passkey.js';
-import { statsView, applyStats } from './stats-strip.js';
+import { statsView, statsHtml, applyStats } from './stats-cards.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert, multiCurrency } from './currency.js';
 
 const $main = document.getElementById('main');
@@ -128,11 +128,21 @@ function passkeySignInUi(done) {
   });
 }
 
+// R23: the public totals, read once per page load and only when the home page asks (the store also caches them for the session).
+// The page never waits for them and any failure is silent.
+let statsNow = { state: 'load' }, statsRead = null;
+const loadStats = () => statsRead || (statsRead = (async () => {
+  try { statsNow = statsView(await store.siteStats()); } catch { statsNow = { state: 'off' }; }
+  return statsNow;
+})());
+
 const views = {
   '/': async () => {
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
     const jobs = await store.listJobs({ q: q.get('q') || '', location: q.get('loc') || '' });
     const u = store.session(); const filtered = !!(q.get('q') || q.get('loc'));
+    if (!filtered) loadStats();
+    const totals = filtered ? '' : statsHtml(statsNow);
     const actions = `<a class="btn" href="#/signin">Sign up</a><a class="btn secondary" href="#open-jobs" id="to-jobs">Browse jobs</a>`;
     const visitorTop = `
       <section class="hero" aria-labelledby="h">
@@ -141,6 +151,7 @@ const views = {
           <p class="lead">Find a job or find people.</p>
           <div class="actions">${actions}</div>
           <p class="fine">1 credit per post or application.${multiCurrency() ? '' : ' A credit costs \u20B910.'}</p>
+          ${totals}
         </div>
         ${HERO_ART}
       </section>
@@ -148,7 +159,7 @@ const views = {
         <ol class="steps"><li><strong>Sign up</strong></li><li><strong>Post a job or your skills</strong></li><li><strong>Get replies</strong></li></ol></section>
       <section class="band soft" aria-labelledby="why"><h2 id="why">Why a credit?</h2>
         <p>A small fee keeps fake and spam posts out. <a href="#/refunds">Refund policy</a></p></section>`;
-    const top = filtered ? '<h1 id="h">Open jobs</h1>' : u ? welcomeHtml(u, esc, { security: pkListed(), nudge: pkOn() && byGet() === 'email' && !flagGet(PK_DONE_KEY) }) : visitorTop;
+    const top = filtered ? '<h1 id="h">Open jobs</h1>' : u ? welcomeHtml(u, esc, { security: pkListed(), nudge: pkOn() && byGet() === 'email' && !flagGet(PK_DONE_KEY), totals }) : visitorTop;
     const listHead = filtered ? '<h2 class="sr-only" id="open-jobs">Results</h2>' : '<h2 id="open-jobs" tabindex="-1">Open jobs</h2>';
     return { title: filtered ? 'Open jobs' : u ? 'Home' : 'Hire or get hired. Seriously.', html: `
       ${top}
@@ -167,7 +178,8 @@ const views = {
         ${u ? `<a class="btn" href="#/apply/${j.id}" aria-label="Apply for ${esc(j.title)}">Apply</a>`
           : `<a href="#/signin" aria-label="Sign in to apply for ${esc(j.title)}">Sign in</a>`}</div></article>`).join('') || emptyJobsHtml({ filtered, signedIn: !!u })}</div>
       </section>`,
-      after() { document.getElementById('pk-dismiss')?.addEventListener('click', () => { flagSet(PK_DONE_KEY); $('pk-nudge').remove(); document.querySelector('.quick a[href="#/security"]')?.focus(); say('Reminder dismissed.'); });
+      after() { if (!filtered) loadStats().then(v => { const el = $('stats'); if (el?.dataset.state === 'load') applyStats(el, v); });
+        document.getElementById('pk-dismiss')?.addEventListener('click', () => { flagSet(PK_DONE_KEY); $('pk-nudge').remove(); document.querySelector('.quick a[href="#/security"]')?.focus(); say('Reminder dismissed.'); });
         document.getElementById('pk-nudge-add')?.addEventListener('click', () => flagSet(PK_DONE_KEY));
         document.getElementById('to-jobs')?.addEventListener('click', e => { e.preventDefault(); const t = document.getElementById('open-jobs'); t.scrollIntoView({ behavior: 'auto' }); t.focus(); });
         $main.querySelectorAll('[data-report]').forEach(b => b.addEventListener('click', async () => { try { await store.reportJob(b.dataset.report); say('Thanks, the job was reported.'); render(false); } catch (x) { say(x.message); } }));
@@ -484,11 +496,5 @@ async function render(moveFocus = true) {
   if (cnt && moveFocus) { cnt.focus(); window.scrollTo(0, 0); } else if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
 }
 addEventListener('hashchange', () => render());
-// R23: read the public totals once per page load (the store caches them for the session). Silent on any failure.
-async function renderStats() {
-  let v; try { v = statsView(await store.siteStats()); } catch { v = { state: 'off' }; }
-  applyStats($('stats'), v);
-}
-renderStats();
 try { await store.init(); } catch (e) { console.error(e); } // a bad or expired sign-in link must not stop the app
 render();

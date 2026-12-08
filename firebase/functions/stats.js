@@ -1,6 +1,6 @@
 'use strict';
 // R23 public counters (ADR 0002). Pure logic, no Firebase imports, so it is unit tested without emulators.
-// stats/public = { jobsPosted, offersMade, updated }. Counters only ever go up; every increment is +1 (or the backfill total),
+// stats/public = { jobsPosted, applicants, offersMade, updated }. Counters only ever go up; every increment is +1 (or the backfill total),
 // done with a blind increment inside the same transaction as the action that earns it.
 const STATUSES = ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
 const PAGE = 500;
@@ -19,6 +19,15 @@ function countOfferOnce(tx, { appRef, statsRef, inc }, app, now, offeredAt = now
   if (app.offerCounted === true) return false;
   tx.update(appRef, { offerCounted: true, offeredAt });
   tx.set(statsRef, { offersMade: inc(1), updated: now }, { merge: true });
+  return true;
+}
+
+// Counts a person the first time they apply. The flag lives on users/{uid}, which the browser cannot write, and is read in the
+// caller's transaction, so retries and later applications add nothing. It survives purged applications and account deletion.
+function countApplicantOnce(tx, { userRef, statsRef, inc }, user, now = Date.now()) {
+  if (user.applicantCounted === true) return false;
+  tx.update(userRef, { applicantCounted: true });
+  tx.set(statsRef, { applicants: inc(1), updated: now }, { merge: true });
   return true;
 }
 
@@ -42,6 +51,12 @@ async function backfillOffer(tx, deps, now = Date.now()) {
   return countOfferOnce(tx, deps, app, now, Number.isFinite(app.updated) ? app.updated : now);
 }
 
+// Backfill: one small transaction per person who has an application; the same flag makes it exactly-once, with no marker.
+async function backfillApplicant(tx, deps, now = Date.now()) {
+  const snap = await tx.get(deps.userRef);
+  return snap.exists ? countApplicantOnce(tx, deps, snap.data(), now) : false;
+}
+
 // Jobs step, guarded by the marker so a second run adds nothing. Additive, so live posts are never overwritten.
 async function backfillJobs(tx, { markerRef, statsRef, inc }, { jobs, cutoff }, now = Date.now()) {
   if ((await tx.get(markerRef)).exists) return false;
@@ -52,4 +67,4 @@ async function backfillJobs(tx, { markerRef, statsRef, inc }, { jobs, cutoff }, 
 
 const validCutoff = (c, now = Date.now()) => Number.isSafeInteger(c) && c > 0 && c <= now + 6e4;
 
-module.exports = { STATUSES, PAGE, validStatus, validAppId, validCutoff, countJob, countOfferOnce, changeStatus, backfillOffer, backfillJobs };
+module.exports = { STATUSES, PAGE, validStatus, validAppId, validCutoff, countJob, countOfferOnce, countApplicantOnce, changeStatus, backfillOffer, backfillApplicant, backfillJobs };

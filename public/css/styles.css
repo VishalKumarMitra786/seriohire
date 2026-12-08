@@ -221,18 +221,29 @@ select.vc{width:auto;min-height:44px}
   nav select.vc{width:100%}
 }
 
-/* R23 site totals strip (docs/design/public-counter-and-inr.md): above the header, outside it, not sticky, no motion. */
-.stats{background:var(--surface);border-bottom:1px solid var(--rule);color:var(--muted);font-size:.95rem;line-height:1.5;min-height:2.25rem;padding:.35rem 1rem}
-.stats dl,.stats p{display:flex;flex-wrap:wrap;justify-content:center;gap:0 1.5rem;margin:0;max-width:none}
-.stats div{display:flex;gap:.4rem}
-.stats dd{margin:0;min-width:3ch;color:var(--text);font-weight:800;font-variant-numeric:tabular-nums}
-.stats [hidden]{display:none}
-.stats[data-state="load"]{visibility:hidden}
-.stats[data-state="off"]{display:none}
-@media(max-width:22rem){.stats{min-height:3.65rem}}
+/* R23 site totals (DESIGN-SYSTEM.md): two calendar pages on the home page, no motion. The box and the "just opened" line
+   share one grid cell and are only ever made invisible, so every state has the same height and nothing shifts. */
+.stats{display:grid;margin-top:1.25rem}
+.stats>*{grid-area:1/1;min-width:0}
+.cals{display:flex;flex-wrap:wrap;gap:.75rem;margin:0}
+.cal{flex:1 1 0;min-width:min(7.5rem,100%);max-width:10rem;background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;text-align:center;box-shadow:var(--shadow)}
+.cal dt{background:var(--primary);color:var(--primary-ink);font-weight:700;font-size:.95rem;line-height:1.5;padding:.25rem .4rem}
+.cal+.cal dt{background:var(--dawn);color:var(--dawn-ink)}
+.cal dd{margin:0;padding:.3rem .25rem;color:var(--text);font-size:1.75rem;font-weight:800;line-height:2.5rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cal dd.long{font-size:1.3rem}
+.cals-note{margin:.4rem 0 0;color:var(--muted);font-size:.95rem}
+.stats-new{margin:0;align-self:start;color:var(--muted)}
+.stats[data-state="load"],.stats[data-state="off"],.stats[data-state="fresh"] .stats-body,.stats:not([data-state="fresh"]) .stats-new,.cal.none{visibility:hidden}
+@media(forced-colors:active){.cal{border-color:CanvasText}.cal dt{border-bottom:1px solid CanvasText}}
 
 /* Short pages: the footer stays at the bottom of the screen. */
 body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 main{flex:1 0 auto;width:100%}
 /* Long unbroken text, such as an email address, must wrap on narrow screens (WCAG 1.4.10). */
 main p,main li{overflow-wrap:anywhere}
+/* Home at 320px with 200% text (WCAG 1.4.4, 1.4.10): no column or field may be wider than the screen. */
+.grow{min-width:min(12rem,100%)}
+.hero>div,.welcome>div{min-width:0}
+@media(max-width:47.99rem){.hero,.welcome{grid-template-columns:minmax(0,1fr)}}
+.hero h1{font-size:min(clamp(2.2rem,7vw,3.75rem),16vw);overflow-wrap:anywhere}
+.welcome h1{font-size:min(clamp(1.9rem,5vw,2.5rem),14vw)}
