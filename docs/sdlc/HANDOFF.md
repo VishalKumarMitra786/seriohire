@@ -4,7 +4,7 @@ Exported 2026-12-07. To continue, paste this file into a new chat and say "conti
 
 ## Context
 - User: Vishal, developer (.NET, Angular, Azure), India time zone, mostly on mobile. Replies short and plain.
-- Project: SerioHire (seriohire.com), simple, low-cost, WCAG 2.2 AA/AAA job board on Firebase. Repo `VishalKumarMitra786/seriohire`. Staging: https://seriohire-staging.web.app (project `seriohire-staging`). Production project planned: `seriohire-prod`.
+- Project: SerioHire (seriohire.com), simple, low-cost, WCAG 2.2 AA/AAA job board on Firebase. Repo `VishalKumarMitra786/seriohire`. Staging: https://seriohire-staging.web.app (project `seriohire-staging`). Production project: `seriohire` (set up in progress).
 - 1 credit (Rs 10) per job post, skills post or application. 2 free welcome credits per person. Spend cap Rs 5,000 until earning.
 - Standing rules: every change goes through the full SDLC (product-owner, architect, designer, developer, then qa-engineer and security-reviewer in parallel). Merge only with `Verdict: PASS` records and green `test` + `pr-gate`. Credits and money change only in Cloud Functions. No secrets in git.
 
@@ -58,7 +58,7 @@ Steps are in `docs/sdlc/RUNBOOK.md`.
 - Done: plan and ADR 0001, `docs/sdlc/PRODUCTION.md`, legal details (#50).
 - In flight (cloud session, branches pushed but no PR yet unless listed in open PRs): `feat/r22-env-config-v2` (PR-1: per-environment render script and CSP, SITE param in seo.js, `.firebaserc`, staging noindex) and `feat/r22-prod-workflows-v2` (PR-2: deploy-production.yml and set-secrets-production.yml, manual, typed PRODUCTION confirmation, `environment: production`). Each still needs a QA record and a security record (`Verdict: PASS`) before merge. Check `gh pr list` and the branches before starting the same work.
 - Not started: PR-4 (RUNBOOK, COST-MODEL, PROCESS, ARCHITECTURE pointer, webhook URL notes).
-- Owner steps (Vishal, console): create `seriohire-prod` with billing; budget alerts Rs 1,000 / 3,000 / 5,000; domain seriohire.com; business email; Razorpay live keys and webhook; production GitHub secrets and environment approval; first deploy; go-live smoke test (real Rs 10 payment, refund, sign-in, scam screen, accessibility).
+- Owner steps (Vishal, console): set up the `seriohire` project with billing; budget alerts Rs 1,000 / 3,000 / 5,000; domain seriohire.com; business email; Razorpay live keys and webhook; production GitHub secrets and environment approval; first deploy; go-live smoke test (real Rs 10 payment, refund, sign-in, scam screen, accessibility).
 
 ### Decisions and trade-offs to remember
 - INR only until Razorpay International payments shows Activated. Flag `INTERNATIONAL_PAYMENTS=false`.
@@ -74,7 +74,7 @@ Steps are in `docs/sdlc/RUNBOOK.md`.
 
 ## Update 2026-12-08 (later): production code is in place
 - Merged: #53 (PR-1 per-environment render script, CSP, SITE param, `.firebaserc`, staging noindex), #54 (PR-2 production deploy and set-secrets workflows), #55 (hardening: render step and `--config firebase.production.json`, Razorpay empty-secret guard, strict whole-value input checks, js-yaml devDependency).
-- Production workflows are manual (`workflow_dispatch`), main only, typed `PRODUCTION`, `environment: production`. They cannot run until the `seriohire-prod` project, the GitHub `production` environment (required reviewer, main-only branch rule) and its secrets exist.
+- Production workflows are manual (`workflow_dispatch`), main only, typed `PRODUCTION`, `environment: production`. They cannot run until the `seriohire` project, the GitHub `production` environment (required reviewer, main-only branch rule) and its secrets exist.
 - Still open, before the first production deploy: PR-4 docs (RUNBOOK, COST-MODEL, PROCESS, ARCHITECTURE pointer, webhook URL); staging static pages (`index.html`, legal pages) still carry the production canonical (noindex limits harm); after the next staging deploy confirm staging serves noindex and Google/phone sign-in still work; when `authDomain` moves to seriohire.com add the apex to frame-src with a test.
 - Owner steps unchanged (see the first note and `PRODUCTION.md`). Staging items still open: `OWNER_EMAILS` secret, counter backfill, passkey go/no-go checks.
 

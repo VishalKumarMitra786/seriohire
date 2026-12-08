@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ENVIRONMENTS = {
   staging: { project: 'seriohire-staging', site: 'https://seriohire-staging.web.app', authHosts: ['seriohire-staging.firebaseapp.com', 'seriohire-staging.web.app'], noindex: true },
-  production: { project: 'seriohire-prod', site: 'https://seriohire.com', authHosts: ['seriohire-prod.firebaseapp.com', 'seriohire-prod.web.app'], noindex: false },
+  production: { project: 'seriohire', site: 'https://seriohire.com', authHosts: ['seriohire.firebaseapp.com', 'seriohire.web.app'], noindex: false },
 };
 const ALL_AUTH_HOSTS = Object.values(ENVIRONMENTS).flatMap((e) => e.authHosts);
 // Production's custom domain is deliberately NOT in frame-src: authDomain stays <project>.firebaseapp.com (ADR 0001 decision 4).
