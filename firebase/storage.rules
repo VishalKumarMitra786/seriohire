@@ -4,8 +4,9 @@ service firebase.storage {
     // Uploads need only a signed-in owner of the folder: the functions check the account when the file is used,
     // and cleanOrphanFiles deletes anything never attached. (A cross-service firestore.exists() check needs extra IAM setup and blocked uploads.)
     // Job description files are public so people can read them before signing in.
+    // get only, never list: nobody may enumerate a member's files (including those of closed jobs).
     match /jd/{uid}/{file} {
-      allow read: if true;
+      allow get: if true;
       allow create: if request.auth.uid == uid && request.resource.size < 2 * 1024 * 1024
         && request.resource.contentType.matches('application/(pdf|msword|vnd.openxmlformats-officedocument.wordprocessingml.document)');
     }
