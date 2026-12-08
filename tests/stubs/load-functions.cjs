@@ -6,7 +6,7 @@ const INDEX = path.resolve(__dirname, '../../firebase/functions/index.js');
 
 class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const isInc = (v) => v && typeof v === 'object' && '__inc' in v;
-const apply = (cur, patch) => { const o = { ...cur }; for (const [k, v] of Object.entries(patch)) o[k] = isInc(v) ? (o[k] || 0) + v.__inc : v; return o; };
+const apply = (cur, patch) => { const o = { ...cur }; for (const [k, v] of Object.entries(patch)) { if (v && v.__del) delete o[k]; else o[k] = isInc(v) ? (o[k] || 0) + v.__inc : v; } return o; };
 
 function makeDb(data, state) {
   const snap = (p) => ({ id: p.split('/').pop(), exists: data.has(p), data: () => (data.has(p) ? data.get(p) : undefined), get ref() { return docRef(p); } });
@@ -15,15 +15,20 @@ function makeDb(data, state) {
     const rows = () => [...data.keys()].filter((k) => k.startsWith(col + '/') && !k.slice(col.length + 1).includes('/'))
       .filter((k) => filters.every(([f, op, v]) => (op === '==' ? data.get(k)[f] === v : op === '<' ? data.get(k)[f] < v : data.get(k)[f] > v))).map(snap);
     const q = {
-      where: (f, op, v) => query(col, [...filters, [f, op, v]]), orderBy: () => q, limit: () => q, startAfter: () => q,
-      get: async () => ({ docs: rows() }), count: () => ({ get: async () => ({ data: () => ({ count: rows().length }) }) }),
+      where: (f, op, v) => query(col, [...filters, [f, op, v]]), orderBy: () => q, limit: () => q, startAfter: () => q, select: () => q,
+      get: async () => { const docs = rows(); return { docs, size: docs.length, forEach: (f) => docs.forEach(f) }; }, count: () => ({ get: async () => ({ data: () => ({ count: rows().length }) }) }),
       findNearest: () => ({ get: async () => { if (state.nearestError) throw state.nearestError; return { docs: rows() }; } }),
     };
     return q;
   };
   return {
     doc: docRef, collection: (c) => ({ ...query(c), doc: (id = `auto${++state.seq}`) => docRef(`${c}/${id}`) }),
-    runTransaction: async (fn) => fn({ get: async (r) => r.get(), set: (r, v, o) => { data.set(r.path, o?.merge ? apply(data.get(r.path) || {}, v) : v); }, update: (r, v) => { data.set(r.path, apply(data.get(r.path) || {}, v)); }, delete: (r) => { data.delete(r.path); } }),
+    // Like the real Admin SDK, a transaction refuses a read after a write.
+    runTransaction: async (fn) => { let wrote = false; return fn({
+      get: async (r) => { if (wrote) throw new Error('Firestore transactions require all reads to be executed before all writes.'); return r.get(); },
+      set: (r, v, o) => { wrote = true; data.set(r.path, o?.merge ? apply(data.get(r.path) || {}, v) : v); },
+      update: (r, v) => { wrote = true; data.set(r.path, apply(data.get(r.path) || {}, v)); },
+      delete: (r) => { wrote = true; data.delete(r.path); } }); },
   };
 }
 
@@ -31,9 +36,11 @@ function makeDb(data, state) {
 function loadFunctions() {
   const state = { data: new Map(), seq: 0, secrets: Object.fromEntries(['RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'GEMINI_API_KEY'].map((n) => [n, ['fake', n.toLowerCase()].join('-')])), razorpayCalls: [] };
   const db = makeDb(state.data, state);
-  const firestore = () => db; firestore.Timestamp = { fromMillis: (m) => ({ toMillis: () => m }) }; firestore.FieldValue = { increment: (n) => ({ __inc: n }), vector: (v) => ({ __vec: v }) };
+  const firestore = () => db; firestore.Timestamp = { fromMillis: (m) => ({ toMillis: () => m }) }; firestore.FieldValue = { increment: (n) => ({ __inc: n }), vector: (v) => ({ __vec: v }), delete: () => ({ __del: true }) };
+  state.deletedFiles = [];
+  const bucket = () => ({ file: (path) => ({ delete: async () => { if (state.deleteError) throw state.deleteError; state.deletedFiles.push(path); }, getSignedUrl: async () => [`https://files.invalid/${path}`] }), getFiles: async () => [[]] });
   const fakes = {
-    'firebase-admin': { initializeApp() {}, auth: () => state.auth || {}, firestore, storage: () => ({}) },
+    'firebase-admin': { initializeApp() {}, auth: () => state.auth || {}, firestore, storage: () => ({ bucket }) },
     'firebase-functions/v2/https': { HttpsError, onCall: (o, f) => f || o, onRequest: (o, f) => f || o },
     'firebase-functions/v2': { setGlobalOptions() {} },
     'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },

@@ -151,3 +151,36 @@ GO / NO-GO check on staging before anything else (ADR 0003 section 15, item 1). 
 5. Also confirm on staging: the real client address header (the passkey rate limit uses the LAST `x-forwarded-for` entry; check it is the caller and not a Google address, otherwise all members share one limit), and test on a real phone and a laptop (Touch ID or Windows Hello, a synced passkey, a phone by QR code), the autofill suggestion in Chrome and Safari, and an in-app browser (it should simply hide the passkey button).
 
 Turning it off again: set `PASSKEY_ENABLED=false` in the env file and redeploy functions (callables refuse at once), and remove `'passkey'` from `SIGNIN_METHODS` in the deployed config. Passkey records stay in Firestore and work again when turned back on. Account deletion removes a member's passkeys.
+
+## Owner import (R26, ADR 0004)
+**State: first slice. All switches are off in staging and production. Keep them off in production until claim and the 10-day refund are built and verified** (until then a held application is only released by removing the post).
+
+Switches (non-secret, `firebase/functions/env/<environment>.env`; change in a small PR, then run the secrets workflow with deploy = `true`):
+
+| Switch | Default | Means |
+|---|---|---|
+| `OWNER_IMPORT_ENABLED` | false | publish and resend work, and an owner sees "Add post" on the home page |
+| `IMPORT_EMAIL_ENABLED` | false | kill switch for all import email; with it off nothing can be published |
+| `IMPORT_EMAIL_ANYONE` | false | false: email goes only to `OWNER_EMAILS` addresses. Set true in production only |
+
+Removal links, "Stop emailing me", removal by the owner and the daily cleanup work whatever the switches say.
+
+Secrets (GitHub > Settings > Environments > staging or production > Secrets; the secrets workflow copies them to Firebase). When empty, the workflow stores `unset-placeholder`, so deploys do not fail and import is refused:
+- `RESEND_API_KEY`: a Resend key with sending access only, one per environment.
+- `IMPORT_HASH_KEY`: a long random value, at least 32 characters, different per environment. Make one with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` and paste it straight into GitHub. **Do not rotate or delete it**: stop-email records and limits are keyed with it, and remove links already sent would stop matching new records. Emptying it in GitHub replaces it with the placeholder on the next run.
+
+The first functions deploy that includes owner import must go through the secrets workflow (it creates the two secrets). Deploy functions before the site, so the new screens have their functions.
+
+Before the first send in any environment:
+1. In Resend, add the sending domain `notify.seriohire.com` and keep open and click tracking off.
+2. At GoDaddy add the DKIM TXT and the two CNAMEs Resend shows (ADR 0004, "DNS"). Leave the root MX, SPF and DMARC records as they are.
+3. Staging: set `OWNER_IMPORT_ENABLED=true` and `IMPORT_EMAIL_ENABLED=true`, set `OWNER_EMAILS`, deploy functions, then the site and rules. Publish to your own second address. Check it arrives at Gmail and Outlook with SPF, DKIM and DMARC pass, and that the remove link works.
+4. "Add post" shows on the owner's home page after the next page load.
+
+Running it:
+- Weekly: check the Resend dashboard for bounces and complaints; use "Mark bounced" on that post. A request to the support address to take a post down: use "Remove", and tick "They asked for no more email" if they did.
+- "Not live" in the list means the email was not accepted; use "Send again" (1 notice per address a day). It is removed after 7 days.
+- Add `IMPORT HOUSEKEEPING FAILED` to the log alert. The daily task (inside `cleanOrphanFiles`) finishes interrupted removals, drops stale pending posts, deletes addresses after 90 days and records 12 months after the post ends.
+- Turn off in a hurry: set `IMPORT_EMAIL_ENABLED=false` and redeploy functions, or revoke the key in Resend.
+- If Resend is dropped, delete both CNAMEs and the DKIM record.
+- Deleting by hand an account that added posts: first remove every "Not live" and "Live" post on `#/import`.

@@ -1,8 +1,14 @@
 # ADR 0004: Owner import of job posts and skills posts, with email notice and claim (R26)
 
-Date: 2026-12-08. Status: scope accepted by the owner. The security design review of `145f13a` was BLOCK (`docs/sdlc/reviews/r26-design-security.md`); this revision answers its 16 findings (table at the end) and awaits re-review. Nothing is built.
+Date: 2026-12-08. Status: scope accepted by the owner. The security design review of `145f13a` was BLOCK (`docs/sdlc/reviews/r26-design-security.md`); this revision answers its 16 findings (table at the end). The second review (`reviews/r26-design-2-security.md`) passed with fixes N1 to N6. See "Build status".
 
 Note: ADR-001 to ADR-005 live in `docs/sdlc/ARCHITECTURE.md`; 0001 to 0003 are in this folder.
+
+## Build status
+**First slice built (publish by hand, notice email, removal, held rows, labels, housekeeping), all switches off.** Not built yet: AI filling; claim ("This is mine" / "Not mine"), activity emails; the 10-day refund and resume deletion. Until claim and the 10-day pass exist, keep every switch off in production. Differences from the text below, all for this slice:
+- The live notice does not mention "This is mine" or "Not mine", and the apply screen does not promise the 10-day return: neither exists yet. The change that builds each adds its sentence and the matching legal text.
+- A remove token is `HMAC(IMPORT_HASH_KEY, post id + random nonce)` rather than raw random bytes, so a retry after a timeout sends an identical body under the same Resend idempotency key (kept 24 hours; a different body under the same key is refused, per [Resend's page](https://resend.com/docs/dashboard/emails/idempotency-keys), checked 2026-12-08). Only the nonce and the token hash are stored.
+- A refused send (4xx) gives its limit slot back; after a timeout or 5xx the slot and key are kept.
 
 ## Owner decisions (8 December 2026)
 1. R26 ships before the production launch.

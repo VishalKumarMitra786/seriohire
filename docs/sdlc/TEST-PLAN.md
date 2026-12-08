@@ -34,5 +34,11 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Workflow hardening (R22): actions pinned to commit SHAs, Dependabot for actions, production secrets step refuses a non-live Razorpay key id without printing it | `tests/unit/prod-workflows.test.mjs` | 3 added | Runs the step in bash |
 | Invited applications and job files (R13, R22): real invite then apply is free twice then 1 credit; no balance needed for a free one; storage rules never allow listing | `tests/unit/functions.test.mjs`, `store-firebase.test.mjs`, `storage-rules.test.mjs` | 3 added | Rules checked as text; no Storage emulator |
 
+| Owner import, first slice (R26): owner only, switches and placeholder secrets, publish hidden until accepted, fixed email text, retry cannot deliver twice, N1, N3, N5, N6, limits, consent, screening, held applications and invitations, remove link, removal and refund once, claimed posts untouchable, account deletion, housekeeping and 12-month deletion, server pages, demo parity | `tests/unit/import.test.mjs` | 35 | Real functions on the in-memory database; `fetch` replaced by a fake provider, so no email is sent. The stub now refuses a read after a write in a transaction |
+| Owner import rules (R26): six server-only collections; the browser cannot set import marks, open a pending post or read a held application | `tests/rules/firestore.rules.test.mjs` | 2 added | CI only (needs the emulator) |
+| Owner import screens (R26): link and form for the owner only, switched off, publish and confirm, send failure, label, held application, invite refusal, remove page, bad link, 320px with 200% text, light and dark, axe AAA | `tests/e2e/import.spec.mjs` | 11 (x2 projects; 2 desktop only) | Demo store |
+
+Not covered for R26: real Resend delivery, DNS and spam placement (staging step in the RUNBOOK).
+
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.
 | Sign-in card (R18, R14): name disclosure, compact button, footer position, no overflow at 200% text, neutral default name | `tests/e2e/signin.spec.mjs` | 3 added | Demo mode |
