@@ -58,7 +58,7 @@ export function createStore(cfg) {
   async function ensureUser(u, name) {
     const r = doc(db, 'users', u.uid); const snap = await getDoc(r);
     if (!snap.exists()) {
-      const nm = (name || '').trim() || u.displayName || (u.email ? u.email.split('@')[0] : 'Member');
+      const nm = (name || '').trim() || u.displayName || 'Member';
       await setDoc(r, { name: nm.slice(0, 60), role: 'member', credits: 0, currency: 'INR' });
     }
     // The server is idempotent, so ask on every sign-in until it has been done (a failed first try is retried here).
@@ -77,7 +77,7 @@ export function createStore(cfg) {
   async function finishLink(email, name) {
     try {
       const cred = await signInWithEmailLink(auth, email.trim().toLowerCase(), location.href);
-      await ensureUser(cred.user, name || email.split('@')[0]);
+      await ensureUser(cred.user, name);
       localStorage.removeItem('jb_pending'); needsEmail = false; setBy('email');
     } catch (e) {
       linkError = e?.code === 'auth/invalid-email' ? 'That email does not match the link. Check it and try again.' : 'This sign-in link has expired or was already used. Request a new one.';

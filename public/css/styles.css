@@ -172,7 +172,7 @@ main:has(.signin) h1{text-align:center;font-size:clamp(1.9rem,6vw,2.5rem);margin
 .signin>p{text-align:center}
 .signin #err:empty,.signin #msg:empty{margin:0}
 .signin label:first-child{margin-top:0}
-.signin .btn{display:flex;min-width:11rem;max-width:100%;margin:1.25rem auto 0}
+.signin .btn{display:flex;min-width:min(11rem,100%);max-width:100%;margin:1.25rem auto 0}
 .newname{margin-top:.5rem}
 .newname summary{cursor:pointer;min-height:44px;padding:.6rem 0;color:var(--primary);font-weight:600}
 .newname label{margin-top:.25rem}
@@ -232,5 +232,5 @@ select.vc{width:auto;min-height:44px}
 @media(max-width:22rem){.stats{min-height:3.65rem}}
 
 /* Short pages: the footer stays at the bottom of the screen. */
-body{min-height:100vh;display:flex;flex-direction:column}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 main{flex:1 0 auto;width:100%}

@@ -32,3 +32,4 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Passkey screens (R25): add, sign in, cancel, duplicate, remove and confirm, nudge, unsupported, flag off, autofill, axe AAA at 320, 390, 1280, light and dark | `tests/e2e/passkey.spec.mjs` | 17 (x2 projects) | Chromium CDP virtual authenticator; demo store |
 
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.
+| Sign-in card (R18, R14): name disclosure, compact button, footer position, no overflow at 200% text, neutral default name | `tests/e2e/signin.spec.mjs` | 3 added | Demo mode |

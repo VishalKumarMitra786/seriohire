@@ -113,3 +113,16 @@ test('R18 sign-in card: name is folded away, button is compact and spaced, foote
   await page.locator('.newname summary').focus(); await page.keyboard.press('Enter');
   await expect(page.locator('#name')).toBeVisible();
 });
+
+test('R18 sign-in: no sideways scroll at 320px with 200% text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 }); await page.goto('/#/signin'); await expect(page.locator('#si')).toBeVisible();
+  await page.addStyleTag({ content: 'html{font-size:200%}' });
+  const over = await page.evaluate(() => { const b = document.querySelector('#si .btn').getBoundingClientRect(); const c = document.querySelector('#si').getBoundingClientRect(); return b.right - c.right; });
+  expect(over).toBeLessThanOrEqual(0);
+});
+
+test('R14 a member who gives no name is shown as Member, never as part of the email', async ({ page }) => {
+  await page.goto('/#/signin'); await page.fill('#email', 'private.person@x.com'); await page.click('button:has-text("Send link")');
+  await expect(page.locator('h1')).toHaveText('Hi, Member');
+  await expect(page.locator('body')).not.toContainText('private.person');
+});
