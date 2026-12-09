@@ -302,13 +302,18 @@ test('R26 ten days: a failed file delete is retried the next day, and the applic
   a = e.get(`applications/${r.id}_s1`); assert.deepEqual([a.resumePath, 'refundDueAt' in a, e.get('users/s1').credits], [null, false, 3]);
 }));
 
-test('R26 ten days: if the employer claimed before the pass ran, the application is theirs and nothing is refunded', env(async (e) => {
-  const r = await publish(e); person(e); seeker(e); await apply(e, r.id); aged(e, `${r.id}_s1`);
+test('R26 ten days: an application at or past its date is never handed to a late claimant; the pass returns it (M1)', env(async (e) => {
+  const r = await publish(e); person(e); seeker(e); seeker(e, 's2'); await apply(e, r.id); await apply(e, r.id, 's2'); aged(e, `${r.id}_s1`);
   await e.call('claimImport', asAsha(), { id: r.id });
+  assert.equal(e.get(`applications/${r.id}_s1`).jobOwner, `unclaimed:${r.id}`, 'overdue: not moved');
+  assert.equal(e.get(`applications/${r.id}_s2`).jobOwner, 'c1', 'in time: moved');
+  assert.equal(e.get(`imports/${r.id}`).movePending, true, 'the overdue row is still waiting for the pass');
   await e.fns.cleanOrphanFiles();
-  const a = e.get(`applications/${r.id}_s1`); assert.deepEqual([a.jobOwner, a.expired === true, a.resumePath, e.get('users/s1').credits], ['c1', false, 'resumes/s1/cv.pdf', 2]);
+  const a = e.get(`applications/${r.id}_s1`); assert.deepEqual([a.expired, a.refunded, a.resumePath, e.get('users/s1').credits], [true, true, null, 3]);
+  assert.equal(e.get(`applications/${r.id}_s2`).expired, undefined);
+  e.get(`imports/${r.id}`).nextCheck = 0; await e.fns.cleanOrphanFiles(); // the next daily check sees nothing live is left held
+  assert.equal(e.get(`imports/${r.id}`).movePending, false);
 }));
-
 test('R26 closing: a closed or report-hidden added job returns its held applications at once; a claimed job does not', env(async (e) => {
   const r = await publish(e); seeker(e); await apply(e, r.id);
   // the owner account closes it (the browser may only set open:false); the trigger sees the change

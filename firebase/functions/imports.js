@@ -440,6 +440,7 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     const windowOver = t >= i.claimEndsAt;
     if (windowOver) {
       if (i.email) patch.email = FieldValue.delete();
+      if (i.claimHash) patch.claimHash = FieldValue.delete(); // only useful inside the window
       const invites = await db.collection('invites').where('talentOwner', '==', heldId(id)).get();
       for (const x of invites.docs) await x.ref.delete();
     }
@@ -532,6 +533,7 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
         tx.update(docRef, { talentOwner: i.claimedBy }); return { moved: true };
       }
       if (a.jobOwner !== heldId(postId) || a.expired === true || a.refunded === true) return { moved: false };
+      if (Number.isFinite(a.refundDueAt) && a.refundDueAt <= now()) return { moved: false }; // past its 10 days: the pass returns it, a late claim never receives it
       if (a.applicant === i.claimedBy) { // they applied to their own imported job
         const r = await refundState(tx, row.id, a);
         tx.update(docRef, { note: '', expired: true, ownClosed: true, ...payBack(tx, r, a, 'own-job-refund') });
@@ -579,10 +581,8 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       const a = d.data(); if (!Number.isFinite(a.refundDueAt) || !(a.refundDueAt < t)) continue;
       try {
         if (!isHeld(a.jobOwner)) { await d.ref.update({ refundDueAt: FieldValue.delete() }); done++; continue; }
-        const pid = a.jobOwner.slice('unclaimed:'.length);
-        const imp = /^[A-Za-z0-9]{1,40}$/.test(pid) ? (await impRef(pid).get()).data() : null;
-        const moved = imp && imp.status === 'claimed' && a.expired !== true && await moveRow(d.ref, pid, 'job');
-        if (!moved) await dropHeldApplication(d.ref, { rename: false });
+        
+        await dropHeldApplication(d.ref, { rename: false }); // past its date: returned whether or not the post was claimed since
         done++;
       } catch (e) { failures++; console.error('HELD REFUND FAILED', d.id); }
     }
