@@ -210,7 +210,7 @@ Turn email on in staging:
 6. Google Cloud console > Cloud Scheduler > `firebase-schedule-refundUnanswered-asia-south1` > Force run. The log says `update emails sent 1`.
 7. Check the email at the owner address (SPF, DKIM and DMARC pass), open the stop link signed out, press "Stop emails", then turn it back on at `#/emails`. A second Force run the same day sends nothing to that person.
 
-Production: only after staging passes, set both switches true in `production.env` by the same steps.
+Production: only after staging passes, set both switches true in `production.env` by the same steps. Checklist for production: (1) `RESEND_API_KEY`, `OWNER_EMAILS` and a real `IMPORT_HASH_KEY` (32+ characters) are set in the GitHub `production` environment; (2) in the same PR, change the matching expectation in `tests/unit/updates.test.mjs` for `production.env`; (3) run the production secrets workflow with deploy = `true`; (4) repeat the test in steps 5 to 7 with an owner address before opening it to everyone with `UPDATE_EMAIL_ANYONE=true`.
 
 Running it:
 - Add `UPDATE EMAIL FAILED` to the log alert.

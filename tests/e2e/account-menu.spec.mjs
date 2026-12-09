@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 // R28 account menu: the round initials button in the header opens Security (when passkeys are listed), Email notifications, Credits and Sign out.
 test.beforeEach(async ({ context }) => { await context.route('**/js/config.local.js', (r) => r.abort()); });
 const axeAll = async (page, label) => {
-  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'wcag2aaa', 'best-practice']).analyze();
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'wcag2aaa', 'best-practice']).withRules(['label-content-name-mismatch']).analyze() // WCAG 2.5.3 rule is experimental in axe, so switch it on;
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `axe AAA on ${label}`).toEqual([]);
 };
 const signIn = async (page) => {
@@ -17,7 +17,7 @@ test('signed out there is no account button; signed in it shows the initials and
   await page.setViewportSize({ width: 390, height: 800 }); await page.goto('/#/');
   await expect(btn(page)).toBeHidden();
   await signIn(page);
-  await expect(btn(page)).toHaveText('NV'); await expect(btn(page)).toHaveAttribute('aria-label', 'Account menu for Nia Vee');
+  await expect(btn(page)).toHaveText('NV'); await expect(btn(page)).toHaveAttribute('aria-label', 'NV, account menu for Nia Vee');
   await expect(btn(page)).toHaveAttribute('aria-controls', 'acct-menu'); expect(await open(page)).toBe('false');
   await expect(page.locator('#out')).toBeHidden();
   expect((await btn(page).boundingBox()).width).toBeGreaterThanOrEqual(44);
@@ -79,7 +79,8 @@ for (const scheme of ['light', 'dark']) {
       await btn(page).click(); await expect(page.locator('#acct-menu')).toBeVisible();
       await axeAll(page, `${scheme} ${w}${big ? ' 200%' : ''} open`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `scroll ${w}${big ? ' 200%' : ''}`).toBeLessThanOrEqual(w);
-      const r = await page.locator('#acct-menu').boundingBox(); expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(w + 1);
+      const r = await page.locator('#acct-menu').boundingBox(); if (w >= 1280) { const bb = await btn(page).boundingBox(); expect(Math.abs(r.x - bb.x), 'list sits under its button').toBeLessThan(4); expect(r.y).toBeLessThan(bb.y + bb.height + 12); }
+       expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(w + 1);
       await btn(page).click(); // close again: same-hash goto does not reload
     }
   });

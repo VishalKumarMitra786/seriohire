@@ -108,7 +108,7 @@ const initials = (name) => { const w = String(name || '?').trim().split(/\s+/); 
 function renderAccount(u, route) {
   const box = $('acct'); box.hidden = !u; setAcct(false);
   if (!u) return;
-  const btn = $('acct-btn'); btn.textContent = initials(u.name); btn.setAttribute('aria-label', `Account menu for ${u.name}`);
+  const btn = $('acct-btn'); btn.textContent = initials(u.name); btn.setAttribute('aria-label', `${initials(u.name)}, account menu for ${u.name}`);
   const at = route.split('?')[0], item = (href, text) => `<li><a href="${href}" ${at === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
   $('acct-menu').innerHTML = (pkListed() ? item('#/security', 'Security') : '') + item('#/emails', 'Email notifications') + item('#/wallet', 'Credits') + '<li><button id="out" type="button">Sign out</button></li>';
 }

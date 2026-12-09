@@ -292,7 +292,7 @@ form.card>.btn{max-width:100%;padding-inline:min(1.4rem,5vw);overflow-wrap:anywh
 .acct-menu a,.acct-menu button{display:flex;align-items:center;min-height:48px;width:100%;padding:.25rem .85rem;border-radius:8px;color:var(--text);text-decoration:none;background:none;border:0;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
 .acct-menu a:hover,.acct-menu button:hover{background:var(--surface)}
 .acct-menu a[aria-current="page"]{font-weight:700;box-shadow:inset 0 -3px 0 var(--primary)}
-@media(min-width:78rem){.brand{margin-right:auto}}
+@media(min-width:78rem){.brand{margin-right:auto}.acct{position:relative}.acct-menu{left:0;right:auto;top:calc(100% + .25rem);max-width:min(20rem,90vw)}}
 /* Under 78rem the list opens in the flow, like the Menu panel (the header is not positioned there), so it can never run off a 320px screen. */
 @media(max-width:77.99rem){.acct{display:contents}.acct-menu{position:static;flex-basis:100%;max-width:none;width:auto;box-shadow:none;border-top:1px solid var(--rule);border-radius:0;border-width:1px 0 0}.acct-btn[aria-expanded="true"]+.acct-menu{display:block}}
 @media(forced-colors:active){.acct-btn,.acct-menu{border:2px solid CanvasText}}

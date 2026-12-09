@@ -1,0 +1,47 @@
+# R28 updates (counts, daily email, account menu): QA review
+
+Branch `feat/r28-notifications`, commit `c8495ab` (`origin/main` with R27 merged), ADR 0006. 9 December 2026. Windows, Node 20.12.2.
+
+## What I ran
+- `npm run scan`: clean (216 files). `npm run check`: no errors.
+- `npm test` on an LF copy of the commit: 336 tests, 335 pass; the one failure is the known Node 20 `navigator` limit (R5 currency).
+- Full e2e, mobile and desktop, from that LF copy with `/tmp` redirected: 298 passed, 20 skipped, 0 failed. This includes the new `account-menu` and `updates` specs and every existing spec that signs out.
+- Extra probe: the header at 390, 320, 320 with 200% text and 1280, with a very long name; screenshots of the open menu; the axe rule `label-content-name-mismatch` (not part of the default set).
+- Read the functions, rules, stores and UI code, and the RUNBOOK, ADR and cost text.
+- Not run: rules tests (no Java; CI must run the new notices, `emailQueue`, `mailBudget` and `emailOff` cases), a real send, the real scheduler.
+
+## Acceptance
+| Criterion | Result |
+|---|---|
+| Counts: menu, quick links and Invitations heading; clears on opening; zero shows nothing; one application changed twice counts once | Met (unit and e2e) |
+| Cheap and safe: one document, at most once a minute, no listener, own document only | Met in code; rules test needs CI |
+| Email off by default; owners only unless `UPDATE_EMAIL_ANYONE` | Met: false in all three env files and in code; a unit test checks it; with the switch off nothing is queued and the daily run reads nothing |
+| One a day; opened or older than 3 days not sent | Met (unit) |
+| Safe text: fixed subject and lines; links from `SITE_URL` only | Met (unit checks no names, titles or notes) |
+| Who: unverified, disabled, deleted, blocked, stopped or R26-suppressed gets nothing | Met (unit) |
+| Stop link: opening changes nothing, button does; wrong link gets one message; works with switch off; signed in at `#/emails` | Met (unit and e2e, signed out) |
+| Held posts: nobody counted or emailed, including the adder | Met (unit, demo store, server code) |
+| Free plan: 95 a day and 2,900 in 31 days; updates 60 and 2,000 | Met: shared `mailBudget`, rolling 31 days, last slot goes to one person, R26 sends take from the same budget (unit) |
+| No real mail in tests | Met: `fetch` is replaced and only the fake provider URL is accepted; the demo mailer writes to `db.outbox` |
+| Account menu: initials button, items, Enter, Space and Escape, 320px at 200%, light and dark, zero axe | Met except the accessible name, see Medium 1 |
+| Privacy text and generated pages | Updated; the legal sync test passes |
+
+## Account menu and header
+- Keyboard: Enter and Space toggle, Escape returns focus to the button when focus was inside, Tab away or an outside click closes it, Menu and account are exclusive, choosing an item closes it. All covered by passing tests.
+- Axe AAA, light and dark, closed and open at 320, 390, 1280 and 320 at 200% text: zero violations, no sideways scroll, the list stays on screen.
+- 390px: brand, credits, Menu and the 44px initials button fit one row (58px high, no overflow). At 320px the header wraps to two rows; at 200% text it wraps without overflow.
+- Sign out is covered: the helper `signOut` now opens the account menu, and the keyboard-only test, the mobile-nav test, `flow`, `signin-extra`, `stats` and `account-menu` all sign out through it. The keyboard-only test passes.
+
+## Findings
+High: none.
+
+Medium
+1. The account button's accessible name does not contain its visible text (`public/js/app.js`, `renderAccount`). The button shows "BM" but is named "Account menu for <name>". WCAG 2.5.3 (Label in Name, Level A): a person using voice control who says "click BM" gets nothing. Axe's `label-content-name-mismatch` rule flags it; the default rule set does not, which is why the suite is green. Fix: start the name with the visible letters, for example `${initials}, account menu for ${name}`, and update the one unit test and the `account-menu` e2e assertion that pin the old text.
+
+Low
+1. On desktop (1280px) the round button sits left of the nav links, but its list opens at the far right edge, under "2 credits", so the list looks detached from its button. Anchor the list under the button, or move the button to the right end. Tab order puts the button before "Jobs".
+2. Clearing a count is a plain write of 0 from the browser, so an application that arrives between the read and the clear is lost from the count (the application itself is untouched). Acceptable for a convenience count; note it in the ADR.
+3. If the send call throws instead of returning a result, that person's queue entry is already cleared and the day marked, so the update is dropped. `resendSend` catches its own errors, so this needs an unexpected failure.
+4. RUNBOOK step 3 for staging tells the operator to change a unit-test expectation in the same PR; fine, but add it to the checklist for production too.
+
+Verdict: PASS WITH FIXES
