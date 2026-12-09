@@ -61,4 +61,13 @@ This section replaces the earlier verdict.
 
 No High or Medium findings remain.
 
+## Follow-up at 28ae8fb
+Under 30rem the word "credits" is visually hidden in the header pill (text kept for screen readers) so the header stays on one row.
+
+- Ran: unit tests 335 of 336 (the known Node 20 limit). e2e for `mobile-nav`, `account-menu`, `updates`, `home`, `flow`, `errors`, `stats` and `signin-extra`, both projects: 156 passed, 0 failed, 18 skipped. A probe measured the header at 390, 360 and 320px with the default font, Courier New and Verdana, with 1, 2 and 100 credits.
+- Accessible name: unchanged, "2 credits" (or "1 credit", "100 credits"). The visible digits are inside the name, so label-in-name still holds. The desktop nav pill still shows the full words.
+- Touch target: 44px high and 44 to 52px wide in every case.
+- Header height: one row (58px) at 390 in every font and credit count, and at 360 in the default and Courier New fonts. At 360 with Verdana (a very wide font) and at 320 in every font the header wraps to two rows (110px) with no sideways scroll. Two rows at 320 is within the stated limit, not a defect.
+- No regressions found.
+
 Verdict: PASS
