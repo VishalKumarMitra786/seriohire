@@ -38,7 +38,11 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Owner import rules (R26): six server-only collections; the browser cannot set import marks, open a pending post or read a held application | `tests/rules/firestore.rules.test.mjs` | 2 added | CI only (needs the emulator) |
 | Owner import screens (R26): link and form for the owner only, switched off, publish and confirm, send failure, label, held application, invite refusal, remove page, bad link, 320px with 200% text, light and dark, axe AAA | `tests/e2e/import.spec.mjs` | 11 (x2 projects; 2 desktop only) | Demo store |
 
-Not covered for R26: real Resend delivery, DNS and spam placement (staging step in the RUNBOOK).
+| Owner import claim and the 10-day return (R26 parts 3 and 4): claim check (verified address, active account, titles only), claim moves the post, held applications and invitations, stop-only tokens, address deleted; N2 (90-day window), N3 (expired before files go), N4 (claimant checked per row); own application closed and refunded once; interrupted move finished; "Not mine"; switches off and spend pause; activity mail (fixed text, own links, 1 a day, 5 in all, shared budget, 50 and 90 a day caps, refused send gives the slot back, never blocks applying); ten-day pass (single refund, free ones, deleted applicant, failed file delete retried, claimed first); closed, report-hidden and expired jobs; `+tag` stop and limit; paged list; 12-month scrub of an unclaimed post; legal text matches the code | `tests/unit/claim.test.mjs`, `tests/unit/legal.test.mjs` | 27 + 1 | Same harness as above; the stub gained `onDocumentCreated` |
+| Claim rules (R26): the claimant reads the moved application and invitation, the account that added the post does not, no client write | `tests/rules/firestore.rules.test.mjs` | 1 added | CI only (needs the emulator) |
+| Claim screens (R26): note and `#/claim`, nothing shown before choosing, "This is mine", "Not mine" with Keep and Escape, look-alike address offered nothing, ten-day wording and result, closed job, one activity mail a day, 320px with 200% text, light and dark, axe AAA | `tests/e2e/claim.spec.mjs` | 7 (x2 projects) | Demo store |
+
+Not covered for R26: real Resend delivery, DNS and spam placement, real Firestore trigger delivery and the Eventarc setup (staging steps in the RUNBOOK); the rules test above was written but not run locally (no Java).
 
 | Area | Where | Tests | Notes |
 |---|---|---|---|

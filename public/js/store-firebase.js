@@ -32,7 +32,7 @@ const PK_FAIL = 'That did not work. Try again, or send yourself a sign-in link.'
 const setBy = (v) => { try { v ? sessionStorage.setItem('jb_by', v) : sessionStorage.removeItem('jb_by'); } catch { /* storage may be blocked */ } };
 export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app, 'asia-south1');
-  let cur = null, statsOnce = null, paused = false, pausedAt = 0;
+  let cur = null, statsOnce = null, paused = false, pausedAt = 0, mineOnce = null, mineUid = '';
   // R27: the one public flag, read at most once a minute. A failed or slow read means "not paused": the server still decides.
   const sitePaused = async () => {
     if (Date.now() - pausedAt < 60000) return paused;
@@ -241,7 +241,15 @@ export function createStore(cfg) {
       return v;
     },
     createImport: (data) => call('createImport', data),
-    listImports: () => call('listImports', {}),
+    listImports: (after) => call('listImports', Number.isFinite(after) ? { after } : {}),
+    // R26 claim: posts added for the signed-in, verified address. Asked once per page load (and once per person), not on every screen.
+    myImports() {
+      const u = auth.currentUser; if (!u || !cur || u.emailVerified === false) return Promise.resolve([]);
+      if (!mineOnce || mineUid !== u.uid) { mineUid = u.uid; mineOnce = call('listMyImports', {}).then((r) => r.imports || [], () => []); }
+      return mineOnce;
+    },
+    async claimImport(id) { try { return await call('claimImport', { id }); } finally { mineOnce = null; } },
+    async rejectImport(id) { try { return await call('rejectImport', { id }); } finally { mineOnce = null; } },
     resendImport: (id) => call('resendImportEmail', { id }),
     revokeImport: (id, suppress) => call('revokeImport', { id, suppress: suppress === true }),
     markImportBounced: (id) => call('markImportBounced', { id }),

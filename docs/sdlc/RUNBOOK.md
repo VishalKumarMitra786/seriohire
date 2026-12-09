@@ -192,7 +192,7 @@ GO / NO-GO check on staging before anything else (ADR 0003 section 15, item 1). 
 Turning it off again: set `PASSKEY_ENABLED=false` in the env file and redeploy functions (callables refuse at once), and remove `'passkey'` from `SIGNIN_METHODS` in the deployed config. Passkey records stay in Firestore and work again when turned back on. Account deletion removes a member's passkeys.
 
 ## Owner import (R26, ADR 0004)
-**State: first slice. All switches are off in staging and production. Keep them off in production until claim and the 10-day refund are built and verified** (until then a held application is only released by removing the post).
+**State: publish, notice, removal, claim (parts 1 and 3) and the 10-day return (part 4) are built; AI fill is a separate change. All switches are off in staging and production. Keep them off in production until the staging checks below pass, the legal advice named in ADR 0004 is in, and the production go-live steps below are done.** A held application is delivered when the person claims, returned and its resume deleted 10 days after it was made, or returned at once if the post is removed, closed or hidden by reports.
 
 Switches (non-secret, `firebase/functions/env/<environment>.env`; change in a small PR, then run the secrets workflow with deploy = `true`):
 
@@ -213,7 +213,7 @@ The first functions deploy that includes owner import must go through the secret
 Before the first send in any environment:
 1. In Resend, add the sending domain `notify.seriohire.com` and keep open and click tracking off.
 2. At GoDaddy add the DKIM TXT and the two CNAMEs Resend shows (ADR 0004, "DNS"). Leave the root MX, SPF and DMARC records as they are.
-3. Staging: set `OWNER_IMPORT_ENABLED=true` and `IMPORT_EMAIL_ENABLED=true`, set `OWNER_EMAILS`, deploy functions, then the site and rules. Publish to your own second address. Check it arrives at Gmail and Outlook with SPF, DKIM and DMARC pass, and that the remove link works.
+3. Staging: the committed env files must stay `false` (a unit test enforces it, and the production assertion must never weaken). To try it on staging, deploy functions from a local checkout with the three switches set to `true` in an uncommitted copy of `firebase/functions/env/staging.env`, set `OWNER_EMAILS`, deploy functions, then the site and rules, then discard the change (`git checkout firebase/functions/env/staging.env`). The deployed values stay until the next deploy, which puts them back to false, so re-run the local deploy before each test session. Publish to your own second address. Check it arrives at Gmail and Outlook with SPF, DKIM and DMARC pass, and that the remove link works.
 4. "Add post" shows on the owner's home page after the next page load.
 
 Running it:
@@ -223,3 +223,14 @@ Running it:
 - Turn off in a hurry: set `IMPORT_EMAIL_ENABLED=false` and redeploy functions, or revoke the key in Resend.
 - If Resend is dropped, delete both CNAMEs and the DKIM record.
 - Deleting by hand an account that added posts: first remove every "Not live" and "Live" post on `#/import`.
+- "Show more" under Added posts pages through older posts (50 at a time), so a take-down request for an old post can always be reached.
+
+### Claim, activity email and the 10-day return (parts 3 and 4)
+What runs, and what to check on staging with a second Google or email account that owns the address you published to:
+1. **Claim.** Sign in with the address. A note "SerioHire added a post for your email address" shows at the top of every screen and `#/claim` lists the post. Nothing moves until "This is mine" is pressed; then the post is in My jobs (or My posts) and held applications appear with resumes. "Not mine" asks again, removes the post, returns held credits and suppresses the address. Claim, "Not mine", the stop link and the 10-day return work whatever the switches say and during a spend pause. Claim needs only `IMPORT_HASH_KEY`. It is refused after the 90-day window and for a deleted or blocked account.
+2. **Activity email.** Each new held application or invitation can send one plain-text mail to the address (functions `notifyImportApplication` and `notifyImportInvite`): at most 1 a day and 5 in all for a post, 50 a day in all, 90 a day with the live notices, and each takes one slot from the shared mail budget (`mailBudget/shared`, also used by R28 updates). It needs `IMPORT_EMAIL_ENABLED` and the two secrets, and goes only to `OWNER_EMAILS` unless `IMPORT_EMAIL_ANYONE` is true. Its failure never affects applying or inviting. The first deploy of these two Firestore triggers needs the Eventarc API on the project and takes a few minutes to become active.
+3. **10-day return.** The daily task (inside `cleanOrphanFiles`; no new Scheduler job) returns the credit once (ledger row `unclaimed_<applicationId>`), deletes the resume and note, and keeps the bare record. To test on staging, apply to an added job, then in the Firestore console move that application's `refundDueAt` into the past and run `cleanOrphanFiles` from the Cloud Scheduler page (or wait a day). A failed file delete leaves the date in place and is retried the next day. A job that is closed, hidden by reports or removed returns its held applications within seconds (trigger `stampJobClosed`).
+4. **Alerts.** Add `IMPORT MOVE FAILED` and `HELD REFUND FAILED` to the log alert beside `IMPORT HOUSEKEEPING FAILED`. A claim whose move failed is finished by the next sign-in check and by the daily task (`movePending` on `imports/<id>`).
+5. **Production go-live**, after staging passes and legal advice is in: switch on `OWNER_IMPORT_ENABLED` and `IMPORT_EMAIL_ENABLED` first (`IMPORT_EMAIL_ANYONE` stays false for the first imports, which go to your own addresses), publish one post to a second address, claim it, apply from another account and check the credit and resume rules above, then set `IMPORT_EMAIL_ANYONE=true` in a separate small change.
+
+Notes: imports made before this change (staging test data) cannot be claimed (they have no claim hash); remove them from `#/import`. The stop-email hash now drops a `+tag` on every domain, so stop records and limits made earlier for non-Gmail `+tag` addresses do not match.

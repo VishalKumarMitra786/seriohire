@@ -1,6 +1,6 @@
 // R26 demo owner import: the same method names and rules as the Cloud Functions, with a pretend mailer.
 // NO email is ever sent: messages are kept in db.outbox. An address starting "fail" pretends the provider refused it.
-import { cleanAddress, claimEmail, suggestAddress, HOW } from './import-rules.js';
+import { cleanAddress, claimEmail, limitEmail, suggestAddress, HOW } from './import-rules.js';
 const DAY = 864e5;
 export const DEMO_OWNER = 'owner@example.com';
 const L = { jobsPerDay: 50, skillsPerDay: 10, emailsPerDay: 90, resends: 3, jobDays: 30, heldDays: 10 };
@@ -16,7 +16,7 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
   const switchedOn = () => { const f = flags(); if (!f.enabled) throw new Error('Import is switched off.'); if (!f.emailEnabled) throw new Error('Email is switched off, so nothing can be published.'); return f; };
   const postOf = (db, i, pid) => (i.kind === 'job' ? db.jobs : db.talent).find((p) => p.id === pid);
   const takeSlot = (db, address) => {
-    const k = claimEmail(address); const t = Date.now(); const times = (db.addressUse[k] || []).filter((x) => t - x < 30 * DAY);
+    const k = limitEmail(address); const t = Date.now(); const times = (db.addressUse[k] || []).filter((x) => t - x < 30 * DAY);
     if (times.some((x) => t - x < DAY)) throw new Error('Only one notice a day can go to this address. Try tomorrow.');
     if (times.length >= 3) throw new Error('This address already had 3 notices in 30 days.');
     if (db.outbox.filter((m) => t - m.at < DAY).length >= L.emailsPerDay) throw new Error('Today’s email limit is used up. Try tomorrow.');
@@ -25,15 +25,21 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
   // The pretend send: accepted mail opens a pending post (and counts a job once); refused mail gives the slot back.
   const send = (db, pid) => {
     const i = db.imports[pid]; const p = postOf(db, i, pid);
-    if (i.email.startsWith('fail')) { i.error = 'http_422'; db.addressUse[claimEmail(i.email)].pop(); return { sent: false, live: i.status === 'unclaimed' }; }
-    const t = token(); i.tokens.push({ token: t, expires: Date.now() + 90 * DAY });
+    if (i.email.startsWith('fail')) { i.error = 'http_422'; db.addressUse[limitEmail(i.email)].pop(); return { sent: false, live: i.status === 'unclaimed' }; }
+    const t = token(); i.tokens.push({ token: t, expires: Date.now() + 90 * DAY, scope: 'remove' });
     db.outbox.push({ at: Date.now(), to: i.email, subject: `A ${i.kind === 'job' ? 'job post' : 'skills post'} was added for you on SerioHire`, text: `To see the post, remove it, or stop these emails, open this link:\n${location.origin}/#/remove/${pid}.${t}` });
     i.error = ''; i.sends += 1;
-    if (i.status === 'pending' && !db.suppressed[claimEmail(i.email)] && !i.stopEmails && p) {
+    if (i.status === 'pending' && !db.suppressed[limitEmail(i.email)] && !i.stopEmails && p) {
       i.status = 'unclaimed'; p.open = true; p.created = Date.now(); p.expires = p.created + L.jobDays * DAY;
       if (i.kind === 'job') db.stats.jobsPosted += 1;
     }
     return { sent: true, live: i.status === 'unclaimed' };
+  };
+  // A held application that will not be delivered: credit back once if it was paid, resume and note deleted, the bare record stays.
+  const expireHeld = (db, a) => {
+    if (!a.held || a.expired) return;
+    if (!a.free && !a.refunded && db.users[a.applicant]) { db.users[a.applicant].credits += 1; a.refunded = true; (db.refunds = db.refunds || []).push({ owner: a.applicant, created: Date.now() }); }
+    Object.assign(a, { note: '', resume: null, expired: true }); delete a.refundDueAt;
   };
   const remove = (db, pid, suppress) => {
     const i = db.imports[pid]; if (!i) throw new Error('Unknown post.');
@@ -43,17 +49,15 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
     if (i.kind === 'job') {
       const p = postOf(db, i, pid);
       if (p) Object.assign(p, { open: false, title: 'Removed post', location: '', ownerName: '', description: '', expected: 0, current: 0, jd: null });
-      db.apps.filter((a) => a.jobId === pid).forEach((a) => {
-        a.jobTitle = 'Removed post'; if (!a.held) return;
-        if (!a.free && !a.refunded && db.users[a.applicant]) { db.users[a.applicant].credits += 1; a.refunded = true; (db.refunds = db.refunds || []).push({ owner: a.applicant, created: Date.now() }); }
-        Object.assign(a, { note: '', resume: null, expired: true, refundDueAt: null });
-      });
+      db.apps.filter((a) => a.jobId === pid).forEach((a) => { a.jobTitle = 'Removed post'; expireHeld(db, a); });
     } else {
       db.invites = db.invites.filter((x) => x.talentId !== pid); db.talent = db.talent.filter((x) => x.id !== pid);
     }
     i.status = 'removed'; delete i.email;
     return { ok: true };
   };
+  // The ten-day return: a held application past its date gets its credit back (if paid) and loses its resume and note.
+  const sweep = (db) => { let any = false; db.apps.forEach((a) => { if (a.held && !a.expired && a.refundDueAt < Date.now()) { expireHeld(db, a); any = true; } }); if (any) save(db); };
   const byLink = (db, ref) => {
     const [pid, tok] = String(ref || '').split('.'); const i = Object.prototype.hasOwnProperty.call(db.imports, pid) ? db.imports[pid] : null;
     if (!i || !i.tokens.some((k) => k.token === tok && k.expires > Date.now())) throw new Error(GENERIC);
@@ -75,6 +79,7 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.agreedOn || '') || d.agreedOn > today) throw new Error('Enter the date they agreed. It cannot be in the future.');
       if (d.agreedPublish !== true || d.agreedEmail !== true) throw new Error('Tick both boxes. Publish only with their agreement.');
       const job = d.kind === 'job';
+      const pay = d.expected === '' || d.expected == null ? 0 : Number(d.expected); if (!Number.isFinite(pay) || pay < 0 || pay > 1e10) throw new Error('Check the expected package.');
       const text = (v, max, label, required = true) => { const s = String(v || '').trim(); if (required && !s) throw new Error(`${label} is required.`); if (s.length > max) throw new Error(`${label} is limited to ${max} characters.`); return s; };
       const ownerName = text(d.ownerName, 60, job ? 'Employer name' : 'Name');
       const fields = job ? { ownerName, title: text(d.title, 80, 'Job title'), location: text(d.location, 80, 'Location'), description: text(d.description, 280, 'Description', false) }
@@ -82,21 +87,22 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
       if (!job && !fields.skills.length) throw new Error('Add at least one skill.');
       const bad = screenPost(ownerName) || screenPost(job ? `${fields.title} ${fields.location} ${fields.description}` : `${fields.headline} ${fields.location} ${fields.about} ${fields.skills.join(' ')}`);
       if (bad) throw new Error(bad);
-      if (db.suppressed[claimEmail(email)]) throw new Error('That address asked us not to email it.');
+      if (db.suppressed[limitEmail(email)]) throw new Error('That address asked us not to email it.');
       const recent = (list) => list.filter((p) => p.owner === u.email && Date.now() - p.created < DAY && (job || p.addedByOwner)).length;
       if (job && recent(db.jobs) >= L.jobsPerDay) throw new Error(`Daily limit reached: ${L.jobsPerDay} job posts.`);
       if (!job && recent(db.talent) >= L.skillsPerDay) throw new Error(`Daily limit reached: ${L.skillsPerDay} skills posts.`);
       takeSlot(db, email);
       const pid = id(); const now = Date.now();
-      const base = { id: pid, owner: u.email, addedByOwner: true, unclaimed: true, ownerFree: true, currency: 'INR', expected: Number(d.expected) || 0, open: false, created: now, expires: now + L.jobDays * DAY };
+      const base = { id: pid, owner: u.email, addedByOwner: true, unclaimed: true, ownerFree: true, currency: 'INR', expected: pay, open: false, created: now, expires: now + L.jobDays * DAY };
       if (job) db.jobs.push({ ...base, ...fields, current: 0, jd: null, reporters: [] }); else db.talent.push({ ...base, ...fields, laidOff: false });
-      db.imports[pid] = { kind: d.kind, status: 'pending', email, emailHash: claimEmail(email), tokens: [], created: now, sends: 0, resends: 0, error: '', stopEmails: false,
+      db.imports[pid] = { kind: d.kind, status: 'pending', email, emailHash: limitEmail(email), claimHash: claimEmail(email), tokens: [], claimEndsAt: now + 90 * DAY, activity: [], created: now, sends: 0, resends: 0, error: '', stopEmails: false,
         consent: { how: d.how, agreedOn: d.agreedOn, agreedPublish: true, agreedEmail: true, agreedAi: false, recordedAt: now } };
       const r = send(db, pid); save(db); return { id: pid, ...r };
     },
-    listImports() {
+    listImports(after) {
       const db = open(); owner(db);
-      return { imports: Object.entries(db.imports).map(([pid, i]) => {
+      const all = Object.entries(db.imports).filter(([, i]) => !Number.isFinite(after) || i.created < after).sort((a, b) => b[1].created - a[1].created); const page = all.slice(0, 50);
+      return { next: all.length > 50 ? page[page.length - 1][1].created : null, imports: page.map(([pid, i]) => {
         const p = postOf(db, i, pid); const gone = i.status === 'removed';
         return { id: pid, kind: i.kind, status: i.status, title: gone || !p ? 'Removed post' : (p.title || p.headline), name: gone || !p ? '' : p.ownerName,
           email: i.email ? `${i.email[0]}***@${i.email.split('@')[1]}` : '', created: i.created, live: !!p && p.open === true && p.expires > Date.now(), error: i.error, stopped: i.stopEmails,
@@ -122,5 +128,47 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
     },
     removeImport(ref) { const db = open(); const { pid } = byLink(db, ref); const r = remove(db, pid, true); save(db); return r; },
     stopImportEmail(ref) { const db = open(); const { i } = byLink(db, ref); i.stopEmails = true; db.suppressed[i.emailHash] = Date.now(); save(db); return { ok: true }; },
+
+    // ---- Claim (part 3): the same rules as the Cloud Functions. Works whatever the switches say. ----
+    myImports() {
+      const db = open(); sweep(db); const u = me(db); const k = cleanAddress(u.email) && claimEmail(u.email); if (!k) return [];
+      return Object.entries(db.imports).filter(([pid, i]) => i.status === 'unclaimed' && i.claimHash === k && Date.now() < i.claimEndsAt && postOf(db, i, pid))
+        .map(([pid, i]) => { const p = postOf(db, i, pid); return { id: pid, kind: i.kind, title: p.title || p.headline, name: p.ownerName, created: i.created }; }).sort((a, b) => b.created - a.created);
+    },
+    claimImport(pid) {
+      const db = open(); const u = me(db); const i = Object.prototype.hasOwnProperty.call(db.imports, pid) ? db.imports[pid] : null;
+      const k = cleanAddress(u.email) && claimEmail(u.email); const NOPE = 'This post is not available to claim.';
+      if (i && i.status === 'claimed' && i.claimedBy === u.email) return { ok: true, id: pid, kind: i.kind, moved: true };
+      if (!i || i.status !== 'unclaimed' || !k || i.claimHash !== k) throw new Error(NOPE);
+      if (!(Date.now() < i.claimEndsAt)) throw new Error('The time to claim this post has passed.');
+      const p = postOf(db, i, pid); if (!p) throw new Error(NOPE);
+      p.owner = u.email; delete p.unclaimed; delete p.addedByOwner;
+      Object.assign(i, { status: 'claimed', claimedBy: u.email }); delete i.email; delete i.claimHash; i.tokens.forEach((t) => { t.scope = 'stop'; });
+      if (i.kind === 'job') {
+        db.apps.filter((a) => a.jobId === pid && a.held && !a.expired).forEach((a) => {
+          if (a.applicant === u.email) { expireHeld(db, a); a.ownClosed = true; return; } // their own application: closed, credit back
+          a.held = false; a.jobOwner = u.email; delete a.refundDueAt;
+        });
+      } else db.invites.filter((x) => x.talentId === pid).forEach((x) => { x.talentOwner = u.email; });
+      save(db); return { ok: true, id: pid, kind: i.kind, moved: true };
+    },
+    rejectImport(pid) {
+      const db = open(); const u = me(db); const i = Object.prototype.hasOwnProperty.call(db.imports, pid) ? db.imports[pid] : null; const k = cleanAddress(u.email) && claimEmail(u.email);
+      if (!i || i.status !== 'unclaimed' || !k || i.claimHash !== k) throw new Error('This post is not available to claim.');
+      const r = remove(db, pid, true); save(db); return r;
+    },
+    // Called by the demo store when a held application or invitation is created: the pretend activity email (1 a day, 5 in all, fixed text).
+    demoActivity(db, kind, pid, dueAt) {
+      const i = (db.imports || {})[pid]; const t = Date.now();
+      if (!i || i.status !== 'unclaimed' || !i.email || i.stopEmails || (db.suppressed || {})[limitEmail(i.email)] || !flags().emailEnabled) return;
+      i.activity = i.activity || [];
+      if (i.activity.length >= 5 || i.activity.some((x) => t - x < DAY)) return;
+      const tok = token(); i.tokens.push({ token: tok, expires: t + 90 * DAY, scope: 'remove' }); i.activity.push(t);
+      db.outbox.push({ at: t, to: i.email, subject: kind === 'application' ? 'Someone applied through SerioHire' : 'You have an invitation on SerioHire',
+        text: `To see it, sign in with this email address and choose "This is mine":\n${location.origin}/#/claim\n\nTo remove the post or stop these emails, open this link:\n${location.origin}/#/remove/${pid}.${tok}`, dueAt });
+    },
+    // The ten-day pass and "closed" handling for the demo. Runs when applications or claims are read.
+    demoSweep(db) { sweep(db); },
+    demoClosed(db, job) { if (job.unclaimed && !job.open) db.apps.filter((a) => a.jobId === job.id).forEach((a) => expireHeld(db, a)); },
   };
 }
