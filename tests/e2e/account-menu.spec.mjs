@@ -68,6 +68,9 @@ test('desktop: account button is the last header item, after the credits pill; T
   await signIn(page);
   for (const w of [1280, 1024, 768]) {
     await page.setViewportSize({ width: w, height: 800 }); await page.goto('/#/');
+    // The block moves when the width crosses 78rem (a media query change event): wait for it, as CI is slower than a laptop.
+    const afterNav = () => page.evaluate(() => !!(document.getElementById('site-nav').compareDocumentPosition(document.getElementById('acct')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    await expect.poll(afterNav, { message: `account block placed for ${w}px` }).toBe(w >= 1248);
     const items = await page.evaluate(() => [...document.querySelectorAll('header.site a, header.site button')].filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return { id: e.id, right: r.right, left: r.left, top: r.top }; }));
     const acct = items.find((i) => i.id === 'acct-btn'); expect(acct, `account button visible at ${w}`).toBeTruthy();
     if (w === 1280) {
@@ -87,6 +90,7 @@ test('small screens: Menu then account button in one row, Tab goes Menu, account
   await signIn(page);
   for (const w of [390, 320]) {
     await page.setViewportSize({ width: w, height: 800 }); await page.goto('/#/');
+    await expect.poll(() => page.evaluate(() => !!(document.getElementById('site-nav').compareDocumentPosition(document.getElementById('acct')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(false);
     const m = await page.locator('#menu-btn').boundingBox(); const a = await btn(page).boundingBox();
     expect(a.x).toBeGreaterThan(m.x + m.width - 1); expect(Math.abs(a.y - m.y)).toBeLessThan(12); expect(a.x + a.width).toBeLessThanOrEqual(w);
     await page.locator('#menu-btn').focus(); await page.keyboard.press('Tab'); await expect(btn(page)).toBeFocused();
