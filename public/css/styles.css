@@ -153,6 +153,9 @@ nav .avatar{display:inline-grid;place-items:center;width:1.9rem;height:1.9rem;ma
 .history .h-main .muted{overflow-wrap:anywhere}
 .history .h-side{display:flex;align-items:center;gap:.7rem}
 .history .h-amt{font-weight:800;white-space:nowrap}
+/* 320px with 200% text: a history row wraps inside the screen. */
+.history{grid-template-columns:minmax(0,1fr)}
+.history .h-side{flex-wrap:wrap;min-width:0}
 .history .chip{font-weight:700;font-size:.85rem;padding:.15rem .7rem;border-radius:999px;background:var(--surface);color:var(--text);border:1px solid var(--border)}
 .history .st-paid,.history .st-done,.history .st-free{color:var(--ok)}
 .history .st-pending{color:var(--warn)}
@@ -267,6 +270,6 @@ label.check span{min-width:0;overflow-wrap:anywhere}
 .imp dl.meta dt{overflow-wrap:anywhere}
 @media(max-width:29.99rem){.imp dl.meta{grid-template-columns:minmax(0,1fr)}.imp fieldset{padding:0 .6rem .75rem}}
 /* The apply heading and button must wrap inside the screen at 320px with 200% text. */
-main h1{overflow-wrap:anywhere}
+main h1,main h2{overflow-wrap:anywhere}
 form.card>.btn{max-width:100%;padding-inline:min(1.4rem,5vw);overflow-wrap:anywhere}
 @media(forced-colors:active){.added{border-left:4px solid CanvasText}}

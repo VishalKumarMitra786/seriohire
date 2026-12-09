@@ -10,7 +10,7 @@ const flags = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(FLAG
 const GENERIC = 'This link does not work.';
 const token = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-export function demoImports({ load, save, me, id, screenPost, cleanSkills }) {
+export function demoImports({ load, save, me, id, screenPost, cleanSkills, assertOpen }) {
   const open = () => { const db = load(); db.imports = db.imports || {}; db.suppressed = db.suppressed || {}; db.addressUse = db.addressUse || {}; db.outbox = db.outbox || []; db.talent = db.talent || []; db.invites = db.invites || []; return db; };
   const owner = (db) => { const u = me(db); if (u.email !== DEMO_OWNER) throw new Error('Owner only.'); return u; };
   const switchedOn = () => { const f = flags(); if (!f.enabled) throw new Error('Import is switched off.'); if (!f.emailEnabled) throw new Error('Email is switched off, so nothing can be published.'); return f; };
@@ -63,7 +63,7 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills }) {
   return {
     importAccess() { const db = load(); const u = db.session && db.users[db.session]; const mine = !!u && u.email === DEMO_OWNER; return { owner: mine, enabled: mine && flags().enabled }; },
     createImport(d) {
-      const db = open(); const u = owner(db); const f = switchedOn();
+      const db = open(); const u = owner(db); assertOpen(); const f = switchedOn();
       if (d.kind !== 'job' && d.kind !== 'talent') throw new Error('Choose a post type.');
       const email = cleanAddress(d.email);
       if (!email) throw new Error('Enter one email address, with no spaces or other characters.');
@@ -104,7 +104,7 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills }) {
       }).sort((a, b) => b.created - a.created) };
     },
     resendImport(pid) {
-      const db = open(); owner(db); const f = switchedOn(); const i = db.imports[pid];
+      const db = open(); owner(db); assertOpen(); const f = switchedOn(); const i = db.imports[pid];
       if (!i || (i.status !== 'pending' && i.status !== 'unclaimed') || !i.email) throw new Error('This post cannot be emailed again.');
       if (!f.anyone && claimEmail(i.email) !== DEMO_OWNER) throw new Error('On this site, email can go only to owner addresses.');
       if (db.suppressed[i.emailHash] || i.stopEmails) throw new Error('That address asked us not to email it.');

@@ -44,7 +44,8 @@ function loadFunctions() {
     'firebase-functions/v2/https': { HttpsError, onCall: (o, f) => f || o, onRequest: (o, f) => f || o },
     'firebase-functions/v2': { setGlobalOptions() {} },
     'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
-    'firebase-functions/v2/firestore': { onDocumentUpdated: (o, f) => f },
+    'firebase-functions/v2/firestore': { onDocumentUpdated: (o, f) => f, onDocumentWritten: (o, f) => f },
+    'firebase-functions/v2/pubsub': { onMessagePublished: (o, f) => f },
     'firebase-functions/params': { defineSecret: (name) => ({ value: () => state.secrets[name] }), defineString: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }), defineBoolean: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }) },
     razorpay: class { constructor() { this.orders = { create: async (o) => { state.razorpayCalls.push(o); return { id: 'order_test1', amount: o.amount }; } }; } },
   };

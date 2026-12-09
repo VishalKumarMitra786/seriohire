@@ -5,7 +5,8 @@ First-time production setup and the go-live smoke test: `docs/sdlc/PRODUCTION.md
 ## Quick checks
 - Payment issue: check the Razorpay dashboard and the `payments` collection; the webhook is idempotent, safe to replay.
 - Cost alert fired: check Firestore reads and Hosting transfer first; check for abuse of search.
-- Budget alerts: Rs 1,000, 3,000 and 5,000 per month on the billing account, plus one budget filtered to production. Alerts only send email.
+- Budget alerts: Rs 1,000, 3,000 and 5,000 per month on the billing account, plus one budget filtered to production. Alerts send email; the account budget also drives the spend pause below.
+- "The site says Paused": see "Spend pause" below.
 
 ## Release (R22)
 Staging first, smoke test, then production. Both deploys are manual GitHub Actions run from `main`; nothing deploys on merge.
@@ -42,7 +43,7 @@ Staging first, smoke test, then production. Both deploys are manual GitHub Actio
 
   ```
   resource.type="cloud_run_revision"
-  ("UNMATCHED PAYMENT" OR "PAYMENT NOT CREDITED" OR "REVERSAL FAILED" OR "REVERSAL BEFORE CAPTURE" OR "USER BLOCKED" OR "REFUND FAILED" OR "PURGE FAILED")
+  ("UNMATCHED PAYMENT" OR "PAYMENT NOT CREDITED" OR "REVERSAL FAILED" OR "REVERSAL BEFORE CAPTURE" OR "USER BLOCKED" OR "REFUND FAILED" OR "PURGE FAILED" OR "SPEND PAUSE" OR "SPEND BUDGET IGNORED" OR "SPEND OVERRIDE")
   ```
 
   Add the `PASSKEY` lines below when passkeys are on. Use one policy, not one per message: alert policies are billed per metric reference.
@@ -50,6 +51,44 @@ Staging first, smoke test, then production. Both deploys are manual GitHub Actio
 - Razorpay: email alerts for failed webhooks.
 - Weekly in the first month: Billing reports, Firestore usage, Authentication usage, the `welcomeDaily` count (cap 200 a day) for farmed accounts.
 - After the first night: check the logs of `purgeExpiredApplications`, `cleanOrphanFiles` and `refundUnanswered` (paused).
+
+## Spend pause (R27, ADR 0005)
+At Rs 5,000 of cost in a month, new posts, applications, invitations, imports, payment orders and AI calls stop. Pages stay readable; the payment webhook, refunds and account deletion keep working. It is not a hard cap: billing data lags, so the bill can pass the limit.
+
+### First deploy (each project, before running the secrets workflow)
+1. Google Cloud console > select the project > APIs and services > enable **Cloud Pub/Sub API** (it may already be on).
+2. The deploy creates the topic `seriohire-budget`, so the deploy service account (`github-deployer` or the staging deployer) needs to create topics. The roles the workflows ask for (Secret Manager Admin, Cloud Functions Admin, Service Account User) are not enough. IAM and admin > IAM > that account > add **Pub/Sub Editor**. You may remove it after the first successful deploy.
+3. A project that has never had an event-triggered function also needs Project IAM Admin for that one deploy (PRODUCTION.md steps 7 and 14). A project that already runs `stampJobClosed` does not.
+4. Run "Set secrets and deploy functions", then deploy rules and the site.
+
+### Connect the budget (once, on the billing account that pays for the projects)
+Do this after the projects have moved to the new billing account and after the first deploy. A budget does not move between billing accounts: make it on the new one. The billing account currency must be INR, or every message is ignored. You need Billing Account Administrator (or Costs Manager) on the account and Owner on the project.
+1. console.cloud.google.com > Billing > choose the **new** billing account > **Budgets and alerts** > **Create budget**.
+2. Name `SerioHire spend pause`. Time range **Monthly** (no other range works). Projects: **all** (so staging cost counts too). Services: all. Leave the savings and credits boxes as they are, so the figure is what you pay.
+3. Amount: **Specified amount**, Rs 5,000. The pause uses `SPEND_LIMIT_INR`, not this amount; keep them equal.
+4. Actions: thresholds 20%, 60% and 100% of actual cost, email alerts on.
+5. In the same section tick **Connect a Pub/Sub topic to this budget** > project `seriohire` > topic `projects/seriohire/topics/seriohire-budget` > **Finish / Save**. The console lets Google's budget service publish to the topic; accept if it asks.
+6. Connect only this one budget to the topic. Other budgets (such as one filtered to a project) stay email only.
+7. Check, within a day: Firebase console (`seriohire`) > Firestore > `spendState/current` exists with this month and a `cost`. If not, look for `SPEND BUDGET IGNORED` in the logs of `spendBudgetAlert` and recheck step 5.
+
+Check again after any billing change, and now and then: `updatedAt` in `spendState/current` should be less than a day old. If it is not, the limit is not being enforced.
+
+### Test (staging only)
+Google Cloud console (staging project) > Pub/Sub > Topics > `seriohire-budget` > Messages > **Publish message**, with the first day of this month:
+`{"costAmount":6000,"costIntervalStart":"YYYY-MM-01T08:00:00Z","currencyCode":"INR"}`
+The site should show "Paused for now" on Post job (allow a minute). Then delete the document `spendState/current` to reset. Do not publish test messages in production.
+
+### Pause or resume by hand
+Firebase console > Firestore > collection `spendState` > document `current` (create both if missing).
+- Force a pause: add field `override`, type string, value `pause`. It stays until you delete the field.
+- Resume although the limit was reached: set `override` to `resume`. It lasts for the rest of that month; costs keep rising, so watch Billing reports.
+- Back to automatic: delete the `override` field.
+
+The functions obey at once; the message on the site follows within a minute or so. Do not edit `siteStatus/public`: it is a copy and is overwritten.
+
+To change the limit: edit `SPEND_LIMIT_INR` in `firebase/functions/env/<environment>.env` (small PR), run the secrets workflow with deploy = `true`; it applies from the next budget message.
+
+Only costs on the billing account with this budget are counted. A key or project billed elsewhere is not covered.
 
 ## Public counters: deploy order and one-time backfill (R23)
 Needed only where data existed before R23 (staging). A new production database needs no backfill.

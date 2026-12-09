@@ -5,7 +5,7 @@ import { getAuth, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEm
 import { getFirestore, collection, doc, getDoc, setDoc, getDocs, updateDoc, query, where, orderBy, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { getStorage, ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js';
-import { RULES } from './store.js';
+import { RULES, PAUSED_MSG } from './store.js';
 
 const FILE_MAX = 2 * 1024 * 1024;
 const TYPES = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
@@ -32,10 +32,21 @@ const PK_FAIL = 'That did not work. Try again, or send yourself a sign-in link.'
 const setBy = (v) => { try { v ? sessionStorage.setItem('jb_by', v) : sessionStorage.removeItem('jb_by'); } catch { /* storage may be blocked */ } };
 export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app, 'asia-south1');
-  let cur = null, statsOnce = null;
+  let cur = null, statsOnce = null, paused = false, pausedAt = 0;
+  // R27: the one public flag, read at most once a minute. A failed or slow read means "not paused": the server still decides.
+  const sitePaused = async () => {
+    if (Date.now() - pausedAt < 60000) return paused;
+    let timer;
+    try {
+      const s = await Promise.race([getDoc(doc(db, 'siteStatus', 'public')), new Promise((_, no) => { timer = setTimeout(() => no(new Error('slow')), 2000); })]);
+      paused = s.exists() && s.data().paused === true; pausedAt = Date.now();
+    } catch { paused = false; } finally { clearTimeout(timer); }
+    return paused;
+  };
+  const assertOpen = async () => { if (await sitePaused()) throw new Error(PAUSED_MSG); }; // checked before any upload
   const uid = () => { if (!auth.currentUser || !cur) throw new Error('Please sign in.'); return auth.currentUser.uid; };
   const isInternal = (e) => !e?.message || /^(functions\/)?(internal|unknown|unavailable)$/.test(e.code || '') || /^(internal|unknown)$/i.test(e.message); // never show SDK internals to users
-  const call = async (name, data) => { try { return (await httpsCallable(fns, name)(data)).data; } catch (e) { throw new Error(isInternal(e) ? 'Something went wrong.' : e.message); } };
+  const call = async (name, data) => { try { return (await httpsCallable(fns, name)(data)).data; } catch (e) { if (e?.message === PAUSED_MSG) { paused = true; pausedAt = Date.now(); } throw new Error(isInternal(e) ? 'Something went wrong.' : e.message); } };
   const fileUrl = (p) => `https://firebasestorage.googleapis.com/v0/b/${cfg.storageBucket}/o/${encodeURIComponent(p)}?alt=media`;
   const jobOf = (d) => ({ id: d.id, ...d.data(), jd: d.data().jdPath ? { data: fileUrl(d.data().jdPath), name: d.data().jdPath.split('/').pop().replace(/^\d+-/, '') } : null });
   const byNewest = (a, b) => b.created - a.created;
@@ -145,6 +156,7 @@ export function createStore(cfg) {
     async listPasskeys() { return (await call('listPasskeys', {})).passkeys; },
     removePasskey: ({ id, signOutEverywhere }) => call('removePasskey', { id, signOutEverywhere: signOutEverywhere === true }),
     // Real payment: server creates the order, Razorpay Checkout collects money, the signed webhook adds credits.
+    sitePaused,
     async checkout(currency, packIndex) {
       const o = await call('createOrder', { currency, packIndex });
       await loadRazorpay();
@@ -176,7 +188,7 @@ export function createStore(cfg) {
     },
     async getJob(id) { try { const d = await getDoc(doc(db, 'jobs', id)); return d.exists() ? jobOf(d) : undefined; } catch { return undefined; } }, // hidden/closed jobs are not readable: treat as not found
     async createJob(data, file) {
-      uid(); await needCredit(); checkFile(file, false);
+      uid(); await assertOpen(); await needCredit(); checkFile(file, false);
       const jdPath = file ? await upload('jd', file) : null;
       const r = await call('createJob', { ...data, jdPath }); await loadProfile(); return r;
     },
@@ -186,7 +198,7 @@ export function createStore(cfg) {
     async reportJob(jobId) { await call('reportJob', { jobId }); },
 
     // Seeker posts ("I am looking for work") and poster invitations.
-    async createTalent(data) { uid(); await needCredit(); const r = await call('createTalent', data); await loadProfile(); return r; },
+    async createTalent(data) { uid(); await assertOpen(); await needCredit(); const r = await call('createTalent', data); await loadProfile(); return r; },
     async listTalent(f = {}) { const r = await call('listTalent', { q: f.q || '', location: f.location || '' }); return r.talent; },
     async myTalent() { const s = await getDocs(query(collection(db, 'talent'), where('owner', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
     async closeTalent(id) { await updateDoc(doc(db, 'talent', id), { open: false }); },
@@ -194,7 +206,7 @@ export function createStore(cfg) {
     async myInvites() { const s = await getDocs(query(collection(db, 'invites'), where('talentOwner', '==', uid()))); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort(byNewest); },
 
     async apply(jobId, file, note = '') {
-      uid();
+      uid(); await assertOpen();
       // An invited application can be free, so it must not need a balance. The server still decides what it costs.
       const free = (cur.freeInvitedApps || 0) < RULES.freeInvitedApps && (await this.myInvites().catch(() => [])).some(i => i.jobId === jobId);
       if (!free) await needCredit();

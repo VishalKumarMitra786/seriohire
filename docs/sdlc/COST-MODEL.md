@@ -11,7 +11,10 @@ Assumptions: ₹88 per $1; 1 paid action = 1 credit = ₹10; Razorpay domestic 2
 The payment gateway is by far the biggest cost; infrastructure is under 0.2% of revenue. AI cost per action is well under ₹0.01, far below the ₹0.5 ceiling.
 
 Main cost drivers to watch: Firestore reads (listing pages), resume storage growth (retention policy R12), Hosting data transfer, embedding calls (cache queries).
-Fixed costs: domain (about a year at a time) and the production items below. Budget alerts: ₹1,000, ₹3,000 and ₹5,000 per month (email only; they do not stop spending).
+Fixed costs: domain (about a year at a time) and the production items below. Budget alerts: ₹1,000, ₹3,000 and ₹5,000 per month (email; Google has no hard cap). At ₹5,000 the site also pauses new activity (R27 below).
+
+## R27 monthly spend pause (ADR 0005)
+The pause costs about Rs 0: a few dozen Pub/Sub messages and function calls a day (inside free tiers), one Firestore read per gated action or search (about Rs 0.00003) and at most one flag read a minute on affected screens. It is not a hard cap: billing data lags by hours or more, and page views, storage, scheduled jobs and secrets go on while paused, so a month can end above Rs 5,000. Every function now has at most 10 instances by default.
 
 ## R22 production environment, fixed monthly cost (ADR 0001; prices checked 2026-12-04, Rs 88 per $1)
 | Item | About, per month |
