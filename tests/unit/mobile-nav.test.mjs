@@ -62,7 +62,8 @@ test('R21 design system documents the header, label and standard', () => {
 
 test('R28 account menu: initials button is a labelled disclosure before the nav; Sign out lives in it; no photo', () => {
   assert.match(html, /<button class="acct-btn" id="acct-btn" type="button" aria-expanded="false" aria-controls="acct-menu"><\/button>/);
-  assert.ok(html.indexOf('id="menu-btn"') < html.indexOf('id="acct-btn"') && html.indexOf('id="acct-btn"') < html.indexOf('id="site-nav"'), 'DOM order');
+  assert.ok(html.indexOf('id="menu-btn"') < html.indexOf('id="site-nav"') && html.indexOf('id="site-nav"') < html.indexOf('id="acct-btn"'), 'DOM order on desktop: nav, then the account button last');
+  assert.match(js, /function placeAcct\(\)[^\n]*siteNav\.after\(acctBox\)[^\n]*menuBtn\.after\(acctBox\)/, 'moves after Menu on small screens');
   assert.match(js, /aria-label', `\$\{initials\(u\.name\)\}, account menu for \$\{u\.name\}`/);
   assert.match(js, /item\('#\/emails', 'Email notifications'\)/); assert.match(js, /pkListed\(\) \? item\('#\/security', 'Security'\)/);
   assert.match(js, /<button id="out" type="button">Sign out<\/button>/);

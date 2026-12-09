@@ -64,6 +64,35 @@ test('Email notifications and Credits open their screens and close the menu; Sig
   await expect(btn(page)).toBeHidden(); await expect(page.locator('h1')).toContainText('Seriously');
 });
 
+test('desktop: account button is the last header item, after the credits pill; Tab follows that order; the open list stays on screen', async ({ page }) => {
+  await signIn(page);
+  for (const w of [1280, 1024, 768]) {
+    await page.setViewportSize({ width: w, height: 800 }); await page.goto('/#/');
+    const items = await page.evaluate(() => [...document.querySelectorAll('header.site a, header.site button')].filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return { id: e.id, right: r.right, left: r.left, top: r.top }; }));
+    const acct = items.find((i) => i.id === 'acct-btn'); expect(acct, `account button visible at ${w}`).toBeTruthy();
+    if (w === 1280) {
+      const pill = await page.locator('#nav-list .credit-pill').boundingBox();
+      expect(acct.right, 'account button is the rightmost header item').toBeGreaterThanOrEqual(Math.max(...items.map((i) => i.right)) - 0.5);
+      expect(acct.left, 'account button is after the credits pill').toBeGreaterThan(pill.x + pill.width);
+      await page.locator('#nav-list a[href="#/wallet"]').focus(); await page.keyboard.press('Tab'); await expect(btn(page)).toBeFocused();
+    }
+    await btn(page).click(); const m = await page.locator('#acct-menu').boundingBox(); const bb = await btn(page).boundingBox();
+    expect(m.x, `list inside left edge at ${w}`).toBeGreaterThanOrEqual(0); expect(m.x + m.width, `list inside right edge at ${w}`).toBeLessThanOrEqual(w);
+    if (w === 1280) { expect(m.y).toBeGreaterThanOrEqual(bb.y + bb.height); expect(Math.abs((m.x + m.width) - (bb.x + bb.width))).toBeLessThan(4); }
+    await btn(page).click();
+  }
+});
+
+test('small screens: Menu then account button in one row, Tab goes Menu, account', async ({ page }) => {
+  await signIn(page);
+  for (const w of [390, 320]) {
+    await page.setViewportSize({ width: w, height: 800 }); await page.goto('/#/');
+    const m = await page.locator('#menu-btn').boundingBox(); const a = await btn(page).boundingBox();
+    expect(a.x).toBeGreaterThan(m.x + m.width - 1); expect(Math.abs(a.y - m.y)).toBeLessThan(12); expect(a.x + a.width).toBeLessThanOrEqual(w);
+    await page.locator('#menu-btn').focus(); await page.keyboard.press('Tab'); await expect(btn(page)).toBeFocused();
+  }
+});
+
 test('the home quick links stay', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 }); await signIn(page); await page.goto('/#/');
   await expect(page.locator('.quick a', { hasText: 'Email updates' })).toBeVisible(); await expect(page.locator('.quick a', { hasText: 'Credits' })).toBeVisible();
@@ -80,7 +109,7 @@ for (const scheme of ['light', 'dark']) {
       await btn(page).click(); await expect(page.locator('#acct-menu')).toBeVisible();
       await axeAll(page, `${scheme} ${w}${big ? ' 200%' : ''} open`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `scroll ${w}${big ? ' 200%' : ''}`).toBeLessThanOrEqual(w);
-      const r = await page.locator('#acct-menu').boundingBox(); if (w >= 1280) { const bb = await btn(page).boundingBox(); expect(Math.abs(r.x - bb.x), 'list sits under its button').toBeLessThan(4); expect(r.y).toBeLessThan(bb.y + bb.height + 12); }
+      const r = await page.locator('#acct-menu').boundingBox(); if (w >= 1280) { const bb = await btn(page).boundingBox(); expect(Math.abs((r.x + r.width) - (bb.x + bb.width)), 'list right edge lines up with its button').toBeLessThan(4); expect(r.y).toBeLessThan(bb.y + bb.height + 12); }
        expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(w + 1);
       await btn(page).click(); // close again: same-hash goto does not reload
     }
