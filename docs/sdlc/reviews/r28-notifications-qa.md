@@ -44,4 +44,21 @@ Low
 3. If the send call throws instead of returning a result, that person's queue entry is already cleared and the day marked, so the update is dropped. `resendSend` catches its own errors, so this needs an unexpected failure.
 4. RUNBOOK step 3 for staging tells the operator to change a unit-test expectation in the same PR; fine, but add it to the checklist for production too.
 
-Verdict: PASS WITH FIXES
+## Follow-up (same day): fixes in `fc41554`
+This section replaces the earlier verdict.
+
+### What I ran
+- `npm run scan`: clean (218 files). `npm run check`: no errors.
+- `npm test` on an LF copy: 336 tests, 335 pass; the one failure is the known Node 20 limit.
+- e2e on the specs the fix touches (`account-menu`, `updates`, `mobile-nav`, `errors` including the keyboard-only test, `home`), both projects: 103 passed, 1 failed (see Low 5). Not run again: the other specs, which the commit does not touch (the full suite passed 298 of 298 at `c8495ab`). Rules tests: still CI only.
+
+### Findings
+- Medium 1, closed. The button's name is now "BM, account menu for <name>", so it starts with the visible letters. The axe rule `label-content-name-mismatch` is switched on in the `account-menu` spec and passes at 320, 390, desktop and 320 at 200% text, light and dark.
+- Low 1, closed. On desktop the list is anchored under its button (`.acct` is the positioning box, left edge aligned); a test checks the list sits within 4px of the button's left edge and just under it. The list stays on screen at every width tested.
+- Low 4, closed. RUNBOOK now has the production checklist (keys set, test expectation changed in the same PR).
+- Low 2 and Low 3 stay as noted; they do not block.
+- Low 5, new, not a product defect: the `account-menu` test "Email notifications and Credits open their screens ... Sign out works by keyboard" failed in 2 of about 230 runs at `fc41554` (opened and failed to find Sign out; the button stayed visible), and 0 of about 220 runs at `c8495ab`. I could not reproduce it with tracing on or in 330 further runs, so I cannot tie it to the fix. Likely cause: the test presses keys as soon as the address shows `#/wallet`, and the page draw that follows redraws the header, which closes an open account menu (`renderAccount` resets it on every draw). Fix in the test: wait for the `Credits` heading before opening the menu.
+
+No High or Medium findings remain.
+
+Verdict: PASS

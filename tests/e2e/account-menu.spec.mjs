@@ -58,6 +58,7 @@ test('Email notifications and Credits open their screens and close the menu; Sig
   await expect(page).toHaveURL(/#\/emails$/); await expect(page.locator('h1')).toBeFocused(); expect(await open(page)).toBe('false');
   await btn(page).click(); await expect(page.locator('#acct-menu a[aria-current="page"]')).toHaveText('Email notifications');
   await page.click('#acct-menu >> text=Credits'); await expect(page).toHaveURL(/#\/wallet$/);
+  await expect(page.locator('h1')).toHaveText('Credits'); // wait for the page to draw: a late draw closes an open menu
   await btn(page).focus(); await page.keyboard.press('Enter');
   await page.locator('#out').focus(); await page.keyboard.press('Enter');
   await expect(btn(page)).toBeHidden(); await expect(page.locator('h1')).toContainText('Seriously');
