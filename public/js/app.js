@@ -86,7 +86,7 @@ function fileLink(f, text) { return f ? `<a href="${f.data}" download="${esc(f.n
 function renderHdrCredits(u, route) {
   const el = $('hdr-credits'); el.hidden = !u;
   if (!u) return;
-  el.innerHTML = `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`;
+  el.innerHTML = `<span class="credit-pill"><span class="credit">${u.credits}</span><span class="cw"> credit${u.credits === 1 ? '' : 's'}</span></span>`;
   if (route.split('?')[0] === '#/wallet') el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
 }
 
