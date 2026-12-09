@@ -6,11 +6,14 @@ const INDEX = path.resolve(__dirname, '../../firebase/functions/index.js');
 
 class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const isInc = (v) => v && typeof v === 'object' && '__inc' in v;
+// Like the real thing, set(..., { merge: true }) merges nested maps while update() replaces a field.
+const isMap = (v) => v && Object.getPrototypeOf(v) === Object.prototype && !('__inc' in v) && !('__del' in v) && !('__vec' in v);
+const merge = (cur, patch) => apply(cur, Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, isMap(v) && isMap(cur[k]) ? merge(cur[k], v) : v])));
 const apply = (cur, patch) => { const o = { ...cur }; for (const [k, v] of Object.entries(patch)) { if (v && v.__del) delete o[k]; else o[k] = isInc(v) ? (o[k] || 0) + v.__inc : v; } return o; };
 
 function makeDb(data, state) {
   const snap = (p) => ({ id: p.split('/').pop(), exists: data.has(p), data: () => (data.has(p) ? data.get(p) : undefined), get ref() { return docRef(p); } });
-  const docRef = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), set: async (v, o) => { data.set(p, o?.merge ? apply(data.get(p) || {}, v) : v); }, update: async (v) => { data.set(p, apply(data.get(p) || {}, v)); }, delete: async () => { data.delete(p); } });
+  const docRef = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), set: async (v, o) => { data.set(p, o?.merge ? merge(data.get(p) || {}, v) : v); }, update: async (v) => { data.set(p, apply(data.get(p) || {}, v)); }, delete: async () => { data.delete(p); } });
   const query = (col, filters = []) => {
     const rows = () => [...data.keys()].filter((k) => k.startsWith(col + '/') && !k.slice(col.length + 1).includes('/'))
       .filter((k) => filters.every(([f, op, v]) => (op === '==' ? data.get(k)[f] === v : op === '<' ? data.get(k)[f] < v : data.get(k)[f] > v))).map(snap);
@@ -26,7 +29,7 @@ function makeDb(data, state) {
     // Like the real Admin SDK, a transaction refuses a read after a write.
     runTransaction: async (fn) => { let wrote = false; return fn({
       get: async (r) => { if (wrote) throw new Error('Firestore transactions require all reads to be executed before all writes.'); return r.get(); },
-      set: (r, v, o) => { wrote = true; data.set(r.path, o?.merge ? apply(data.get(r.path) || {}, v) : v); },
+      set: (r, v, o) => { wrote = true; data.set(r.path, o?.merge ? merge(data.get(r.path) || {}, v) : v); },
       update: (r, v) => { wrote = true; data.set(r.path, apply(data.get(r.path) || {}, v)); },
       delete: (r) => { wrote = true; data.delete(r.path); } }); },
   };

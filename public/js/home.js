@@ -28,7 +28,7 @@ export function welcomeHtml(u, esc, { security = false, nudge = false, totals = 
         <div>
           <h2>What do you want to do?</h2>
           <div class="stack">${paid('#/post', 'Post job', !zero)}${paid('#/looking', 'Post skills')}${btn('#/talent', 'Find people')}</div>
-          <nav class="quick" aria-label="Your pages"><ul><li><a href="#/myjobs">My jobs</a></li><li><a href="#/my">My applications</a></li><li><a href="#/wallet">Credits</a></li>${security ? '<li><a href="#/security">Security</a></li>' : ''}</ul></nav>
+          <nav class="quick" aria-label="Your pages"><ul><li><a href="#/myjobs">My jobs</a></li><li><a href="#/my">My applications</a></li><li><a href="#/wallet">Credits</a></li><li><a href="#/emails">Email updates</a></li>${security ? '<li><a href="#/security">Security</a></li>' : ''}</ul></nav>
           ${totals}
         </div>
       </section>${!zero && nudge ? PASSKEY_NUDGE : ''}${zero && !paused ? '\n      <div class="facts" role="status"><p>You have 0 credits. Buy 1 to post or apply.</p></div>' : ''}`;

@@ -120,7 +120,7 @@ test('a11y: sign in, buy credits, post and apply using the keyboard only', async
   await tabTo(page, '#d'); await page.keyboard.type('Built without a mouse.');
   await tabTo(page, 'button[type=submit]'); await page.keyboard.press('Enter');
   await expect(page.locator('h1')).toHaveText('My jobs');
-  if (await menuVisible(page) && (await page.locator('#menu-btn').getAttribute('aria-expanded')) === 'false') { await tabTo(page, '#menu-btn'); await page.keyboard.press('Enter'); }
+  await tabTo(page, '#acct-btn'); await page.keyboard.press('Enter'); // R28 account menu holds Sign out
   await tabTo(page, '#out'); await page.keyboard.press('Enter');
 
   await kbSignIn(page, 'kb-seeker@x.com', 'seeker');

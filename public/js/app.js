@@ -7,6 +7,7 @@ import * as CFG from './config.js';
 import { passkeyEnabled, webauthnSupported, conditionalAvailable, createPasskey, getPasskey, kindOf } from './passkey.js';
 import { statsView, statsHtml, applyStats } from './stats-cards.js';
 import { addedLabel } from './import-rules.js';
+import { showNews } from './news.js';
 import { ALL_CURRENCIES, viewerCurrency, setViewerCurrency, convert, multiCurrency } from './currency.js';
 
 const $main = document.getElementById('main');
@@ -85,7 +86,7 @@ function fileLink(f, text) { return f ? `<a href="${f.data}" download="${esc(f.n
 function renderHdrCredits(u, route) {
   const el = $('hdr-credits'); el.hidden = !u;
   if (!u) return;
-  el.innerHTML = `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`;
+  el.innerHTML = `<span class="credit-pill"><span class="credit">${u.credits}</span><span class="cw"> credit${u.credits === 1 ? '' : 's'}</span></span>`;
   if (route.split('?')[0] === '#/wallet') el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
 }
 
@@ -94,20 +95,38 @@ function renderNav() {
   const link = (href, text) => `<li><a href="${href}" ${route.split('?')[0] === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
   $nav.innerHTML = link('#/', 'Jobs') +
     (u ? link('#/talent', 'Find people') + link('#/post', 'Post job') + link('#/looking', 'Post skills') + link('#/myjobs', 'My jobs') + link('#/my', 'My applications') +
-      link('#/wallet', `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`) +
-      `<li><button id="out" type="button" title="${esc(u.name)}"><span class="avatar" aria-hidden="true">${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>Sign out</button></li>`
+      link('#/wallet', `<span class="credit-pill"><span class="credit">${u.credits}</span> credit${u.credits === 1 ? '' : 's'}</span>`)
       : link('#/signin', 'Sign in'));
   if (multiCurrency()) $nav.insertAdjacentHTML('beforeend', `<li><label class="sr-only" for="vc">Display currency</label><select id="vc" class="vc">${ALL_CURRENCIES.map(c => `<option ${c === viewerCurrency() ? 'selected' : ''}>${c}</option>`).join('')}</select></li>`);
-  renderHdrCredits(u, route);
+  renderHdrCredits(u, route); renderAccount(u, route);
   document.getElementById('vc')?.addEventListener('change', e => { setViewerCurrency(e.target.value); render(false).then(() => document.getElementById('vc')?.focus()); });
   document.getElementById('out')?.addEventListener('click', async () => { await store.signOut(); go('#/'); });
 }
+
+// R28 account menu: a round initials button opens a disclosure list (Security, Email notifications, Credits, Sign out).
+const initials = (name) => { const w = String(name || '?').trim().split(/\s+/); return ((w[0][0] || '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
+function renderAccount(u, route) {
+  const box = $('acct'); box.hidden = !u; setAcct(false);
+  if (!u) return;
+  const btn = $('acct-btn'); btn.textContent = initials(u.name); btn.setAttribute('aria-label', `${initials(u.name)}, account menu for ${u.name}`);
+  const at = route.split('?')[0], item = (href, text) => `<li><a href="${href}" ${at === href ? 'aria-current="page"' : ''}>${text}</a></li>`;
+  $('acct-menu').innerHTML = (pkListed() ? item('#/security', 'Security') : '') + item('#/emails', 'Email notifications') + item('#/wallet', 'Credits') + '<li><button id="out" type="button">Sign out</button></li>';
+}
+const acctBtn = $('acct-btn'), acctBox = $('acct');
+function setAcct(open) { acctBtn.setAttribute('aria-expanded', String(open)); }
+const acctOpen = () => acctBtn.getAttribute('aria-expanded') === 'true';
+acctBtn.addEventListener('click', () => { const o = !acctOpen(); setAcct(o); if (o) setMenu(false); });
+acctBox.addEventListener('click', e => { if (acctOpen() && e.target.closest('#acct-menu a, #out')) { setAcct(false); acctBtn.focus(); } });
+acctBox.addEventListener('focusout', e => { if (acctOpen() && e.relatedTarget && !acctBox.contains(e.relatedTarget)) setAcct(false); });
+addEventListener('click', e => { if (acctOpen() && !acctBox.contains(e.target)) setAcct(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && acctOpen()) { const inside = acctBox.contains(document.activeElement); setAcct(false); if (inside) acctBtn.focus(); } });
+addEventListener('hashchange', () => setAcct(false));
 
 // R21: Menu disclosure. State is aria-expanded on the button; CSS reads it.
 const menuBtn = $('menu-btn'), siteNav = $('site-nav');
 const setMenu = open => menuBtn.setAttribute('aria-expanded', String(open));
 const menuOpen = () => menuBtn.getAttribute('aria-expanded') === 'true';
-menuBtn.addEventListener('click', () => setMenu(!menuOpen()));
+menuBtn.addEventListener('click', () => { setMenu(!menuOpen()); if (menuOpen()) setAcct(false); });
 siteNav.addEventListener('click', e => { if (menuOpen() && e.target.closest('a,#out')) { setMenu(false); menuBtn.focus(); } });
 addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen()) { const inside = siteNav.contains(document.activeElement); setMenu(false); if (inside) menuBtn.focus(); } });
 addEventListener('hashchange', () => setMenu(false));
@@ -323,6 +342,9 @@ const views = {
   // R26 owner import and the person's remove link (no sign-in). Both screens load only when opened.
   '/import': async () => { if (!store.session()) return redirect('#/signin'); return (await import('./import-ui.js')).importView(importCtx()); },
   '/remove': async (ref) => (await import('./import-ui.js')).removeView(ref, importCtx()),
+  // R28 update emails: the member's setting and the stop link (no sign-in).
+  '/emails': async () => { if (!store.session()) return redirect('#/signin'); return (await import('./updates-ui.js')).settingsView(importCtx()); },
+  '/stop-email': async (ref) => (await import('./updates-ui.js')).stopView(ref, importCtx()),
 
   '/signin': () => { const on = signinMethods(); const pk = pkOn(); const only = on.length === 1 && !pk;
     const sections = [];
@@ -516,6 +538,7 @@ async function render(moveFocus = true) {
   $main.classList.remove('enter'); void $main.offsetWidth; $main.classList.add('enter');
   $main.innerHTML = v.html; document.title = `${v.title} · SerioHire`;
   renderNav(); v.after?.();
+  showNews(store, key, $main); // R28: "new" counts; never awaited, so the page does not wait for it
   const cnt = focusCount && document.getElementById('count'); focusCount = false;
   if (cnt && moveFocus) { cnt.focus(); window.scrollTo(0, 0); } else if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
 }

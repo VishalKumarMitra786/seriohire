@@ -138,6 +138,7 @@ exports.applyToJob = onCall(async (req) => {
       resumePath, note: str(note, 200), status: 'applied', refunded: false, created: Date.now(), updated: Date.now(),
       ...(held ? { refundDueAt: Date.now() + imports.LIMITS.heldDays * DAY } : {}) });
     stats.countApplicantOnce(tx, { userRef: db.doc(`users/${uid}`), statsRef: statsRef(), inc: statInc }, u); // R23: first application only, same transaction
+    news(tx, { to: held ? imports.heldId(jobId) : job.data().owner, kind: 'jobs', actor: uid }); // R28: a held application tells nobody
   });
   return { ok: true };
 });
@@ -149,7 +150,11 @@ exports.setApplicationStatus = onCall({ maxInstances: 10 }, async (req) => {
   if (!stats.validStatus(d.status)) throw new HttpsError('invalid-argument', 'Unknown status.');
   const appRef = db.doc(`applications/${d.applicationId}`);
   const fail = (code, msg) => new HttpsError(code, msg);
-  const r = await db.runTransaction((tx) => stats.changeStatus(tx, { appRef, statsRef: statsRef(), inc: statInc, fail }, { uid, status: d.status }));
+  const r = await db.runTransaction(async (tx) => {
+    const done = await stats.changeStatus(tx, { appRef, statsRef: statsRef(), inc: statInc, fail }, { uid, status: d.status });
+    if (done.changed) news(tx, { to: done.applicant, kind: 'status', actor: uid, id: d.applicationId }); // R28
+    return done;
+  });
   return { ok: true, counted: r.counted };
 });
 
@@ -234,7 +239,9 @@ exports.inviteSeeker = onCall({ maxInstances: 5 }, async (req) => {
     if (job.data().unclaimed === true) throw new HttpsError('failed-precondition', 'You cannot invite from a job added for someone else.');
     if (!t.exists || !t.data().open || t.data().expires < Date.now()) throw new HttpsError('failed-precondition', 'This post is no longer open.');
     if (inv.exists) throw new HttpsError('already-exists', 'You already invited this person to this job.');
-    tx.set(invRef, { jobId, jobTitle: job.data().title, jobOwner: uid, talentId, talentOwner: t.data().unclaimed === true ? imports.heldId(talentId) : t.data().owner, created: Date.now() });
+    const to = t.data().unclaimed === true ? imports.heldId(talentId) : t.data().owner;
+    tx.set(invRef, { jobId, jobTitle: job.data().title, jobOwner: uid, talentId, talentOwner: to, created: Date.now() });
+    news(tx, { to, kind: 'invites', actor: uid }); // R28
   });
   return { ok: true };
 });
@@ -362,7 +369,9 @@ const delFile = (path) => bucket().file(path).delete({ ignoreNotFound: true });
 // R10 (PAUSED by owner decision until there is a strong user base): refund 1 credit when an application sat untouched for 14+ days.
 // Set AUTO_REFUND to true to switch it back on; also restore the policy text in public/js/legal.js. Each refund is its own idempotent transaction.
 const AUTO_REFUND = false;
-exports.refundUnanswered = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540 }, async () => {
+// R28: the daily update emails go out from here too (09:00 India), so there is no extra scheduled job to pay for.
+exports.refundUnanswered = onSchedule({ schedule: 'every day 09:00', timeZone: 'Asia/Kolkata', secrets: [RESEND_KEY, IMPORT_HASH_KEY, OWNER_EMAILS], maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  try { const r = await updates().run(); console.log('update emails sent', r.sent, 'failed', r.failed, 'dropped', r.dropped); } catch (e) { console.error('UPDATE EMAIL FAILED'); }
   if (!AUTO_REFUND) { console.log('refundUnanswered paused'); return; }
   const cutoff = Date.now() - life.POLICY.refundAfterDays * life.DAY; let n = 0;
   const snap = await db.collection('applications').where('status', '==', 'applied').where('created', '<', cutoff).limit(life.POLICY.batch).get();
@@ -449,6 +458,7 @@ exports.deleteMyData = onCall({ maxInstances: 5, timeoutSeconds: 120 }, async (r
   const apps = await db.collection('applications').where('applicant', '==', uid).get();
   for (const d of apps.docs) await purgeApplication(d);
   await passkeys().deleteUserData(uid); // R25: passkeys die with the account
+  for (const col of ['notices', 'emailQueue']) await db.doc(`${col}/${uid}`).delete(); // R28
   for (const col of ['talent', 'invites']) { // my seeker posts, and invitations sent to me
     const mine = await db.collection(col).where(col === 'talent' ? 'owner' : 'talentOwner', '==', uid).get();
     for (const r of mine.docs) await r.ref.delete();
@@ -507,6 +517,21 @@ exports.markImportBounced = onCall(IMPORT_OWNER, async (req) => { needOwner(req)
 exports.previewImport = onCall(IMPORT_LINK, async (req) => importer().preview(req.data?.ref));
 exports.removeImport = onCall(IMPORT_LINK, async (req) => importer().removeByLink(req.data?.ref));
 exports.stopImportEmail = onCall(IMPORT_LINK, async (req) => importer().stopByLink(req.data?.ref));
+
+// ---- R28 updates (ADR 0006). Logic lives in updates.js. Email is off unless UPDATE_EMAIL_ENABLED is true; the counts are always on. ----
+const updatesLib = require('./updates');
+const UPDATE_EMAIL_ENABLED = defineBoolean('UPDATE_EMAIL_ENABLED', { default: false });
+const UPDATE_EMAIL_ANYONE = defineBoolean('UPDATE_EMAIL_ANYONE', { default: false });
+// Adds to the person's count (and, while email is on, to tomorrow's email) inside the caller's transaction.
+const news = (tx, event) => updatesLib.record(tx, { db, inc: statInc, queue: UPDATE_EMAIL_ENABLED.value() === true }, event);
+let updatesInstance = null;
+const updates = () => updatesInstance || (updatesInstance = updatesLib.createUpdates({
+  db, FieldValue: admin.firestore.FieldValue, HttpsError, send: imports.resendSend, getUser: (uid) => admin.auth().getUser(uid),
+  config: () => ({ enabled: UPDATE_EMAIL_ENABLED.value() === true, anyone: UPDATE_EMAIL_ANYONE.value() === true,
+    owners: secretValue(OWNER_EMAILS), resendKey: secretValue(RESEND_KEY), hashKey: secretValue(IMPORT_HASH_KEY), siteUrl: seo.siteOf(SITE_URL.value()) }),
+}));
+// The stop link in every update email: no sign-in.
+exports.stopUpdateEmail = onCall({ secrets: [IMPORT_HASH_KEY], maxInstances: 5 }, async (req) => updates().stopByLink(req.data?.ref));
 
 // Orphans: uploads older than 2 days that no job (jdPath) or application (resumePath) points at.
 exports.cleanOrphanFiles = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540, memory: '512MiB' }, async () => {

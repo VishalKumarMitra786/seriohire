@@ -4,6 +4,7 @@
 'use strict';
 const crypto = require('crypto');
 const { OWNER_POSTS_PER_DAY } = require('./owner');
+const mailcap = require('./mailcap');
 
 const DAY = 864e5;
 const LIMITS = { emailsPerDay: 90, perAddressDays30: 3, resends: 3, skillsPerDay: 10, postDays: 30, pendingDays: 7, claimDays: 90, tokenDays: 90, keepDays: 365, heldDays: 10, reportsToHide: 3, batch: 500 };
@@ -89,12 +90,12 @@ function liveNotice(kind, link) {
 }
 
 // One REST call to Resend (no SDK). definite = the provider certainly did not accept the message.
-async function resendSend({ apiKey, to, subject, text, idempotencyKey, fetchImpl = fetch }) {
+async function resendSend({ apiKey, to, from = FROM, subject, text, idempotencyKey, fetchImpl = fetch }) {
   let res;
   try {
     res = await fetchImpl('https://api.resend.com/emails', { method: 'POST', signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ from: FROM, to: [to], reply_to: REPLY_TO, subject, text }) });
+      body: JSON.stringify({ from, to: [to], reply_to: REPLY_TO, subject, text }) });
   } catch (e) { return { ok: false, code: e && e.name === 'TimeoutError' ? 'timeout' : 'network', definite: false }; }
   if (res.ok) return { ok: true };
   return { ok: false, code: `http_${res.status}`, definite: res.status >= 400 && res.status < 500 && res.status !== 409 };
@@ -129,6 +130,9 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     if (((usage && usage.live) || 0) >= LIMITS.emailsPerDay) throw err('Today’s email limit is used up. Try tomorrow.', 'resource-exhausted');
     return { use: { times: [...times, t], last: t }, live: ((usage && usage.live) || 0) + 1 };
   }
+  // R28: the same free plan carries the update emails, so every send also takes a slot from the shared budget.
+  const budgetRef = () => db.doc(mailcap.BUDGET);
+  const takeBudget = (snap, t) => { const next = mailcap.reserve(snap.data(), t, 'import'); if (!next) throw err('Today’s email limit is used up. Try tomorrow.', 'resource-exhausted'); return next; };
   const newSend = (key, id, t) => {
     const nonce = crypto.randomBytes(24).toString('base64url');
     return { pending: { nonce, at: t, day: dayOf(t) }, token: { hash: sha256(tokenFor(key, id, nonce)), expires: t + LIMITS.tokenDays * DAY, scope: 'remove' } };
@@ -163,12 +167,13 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     const base = { owner: uid, addedByOwner: true, unclaimed: true, ownerFree: true, currency: 'INR', open: false, created: t, expires: t + LIMITS.postDays * DAY };
     const post = kind === 'job' ? { ...base, ...f, current: 0, jdPath: null, reporters: [] } : { ...base, ...f, laidOff: false };
     await db.runTransaction(async (tx) => {
-      const [user, stop, use, usage] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t)))]);
+      const [user, stop, use, usage, mail] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef())]);
       if (!user.exists || user.data().blocked === true || user.data().deleted === true) throw err('Your account cannot publish.', 'permission-denied');
       if (stop.exists) throw err('That address asked us not to email it.');
       const skills = (usage.data() && usage.data().skills) || 0;
       if (kind === 'talent' && skills >= LIMITS.skillsPerDay) throw err(`Daily limit reached: ${LIMITS.skillsPerDay} skills posts.`, 'resource-exhausted');
       const slot = takeSlot(use.data(), usage.data(), t);
+      tx.set(budgetRef(), takeBudget(mail, t));
       tx.set(ref, post);
       tx.set(impRef(id), { kind, status: 'pending', email, emailHash, tokens: [s.token], pendingSend: s.pending, createdBy: uid, created: t, claimEndsAt: t + LIMITS.claimDays * DAY,
         sends: 0, resends: 0, lastSentAt: 0, stopEmails: false, lastEmailError: '', endedAt: 0, nextCheck: t + LIMITS.pendingDays * DAY });
@@ -243,8 +248,9 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       const t = now();
       // A recent unfinished send is retried as it was (same idempotency key; the provider keeps keys for 24 hours).
       if (imp.pendingSend && t - imp.pendingSend.at < 23 * 36e5) { tx.update(impRef(id), { resends: imp.resends + 1 }); return; }
-      const [use, usage] = await Promise.all([tx.get(useRef(imp.emailHash)), tx.get(dayRef(dayOf(t)))]);
+      const [use, usage, mail] = await Promise.all([tx.get(useRef(imp.emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef())]);
       const slot = takeSlot(use.data(), usage.data(), t); const s = newSend(c.hashKey, id, t);
+      tx.set(budgetRef(), takeBudget(mail, t));
       tx.update(impRef(id), { resends: imp.resends + 1, pendingSend: s.pending, tokens: [...(imp.tokens || []).filter((k) => k.expires > t), s.token] });
       tx.set(useRef(imp.emailHash), slot.use);
       tx.set(dayRef(dayOf(t)), { live: slot.live, skills: (usage.data() && usage.data().skills) || 0, at: t });

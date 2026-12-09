@@ -43,7 +43,7 @@ test('R21 CSS: collapse point is consistent; not sticky below it; scroll-padding
   assert.ok(css.includes(`@media(${below}){\n  header.site{position:static`), 'static header under breakpoint');
   assert.ok(css.includes(`@media(min-width:${BP}){html{scroll-padding-top:7.5rem}}`));
   assert.doesNotMatch(css, /48rem\)\{html\{scroll-padding/);
-  assert.match(css, /\.menu-btn\[aria-expanded="true"\]\+nav\{display:block\}/);
+  assert.match(css, /\.menu-btn\[aria-expanded="true"\]~nav\{display:block\}/);
   assert.match(css, /nav li:has\(\.credit-pill\)\{display:none\}/);
   assert.match(css, /\n\.credit-pill\{display:inline-flex/, 'pill rule is not scoped to nav');
   assert.match(css, /\.menu-btn,\.hdr-credits\{display:none\}/);
@@ -58,4 +58,14 @@ test('R21 CSS: targets are 44px or more and the Menu button has a real border', 
 test('R21 design system documents the header, label and standard', () => {
   const ds = fs.readFileSync(new URL('../../docs/design/DESIGN-SYSTEM.md', import.meta.url), 'utf8');
   for (const s of ['**Mobile header**', 'Sticky chrome must never cover a focused item', '"Menu" is the one allowed noun label', 'hamburger icon without the word "Menu"', 'not sticky']) assert.ok(ds.includes(s), s);
+});
+
+test('R28 account menu: initials button is a labelled disclosure before the nav; Sign out lives in it; no photo', () => {
+  assert.match(html, /<button class="acct-btn" id="acct-btn" type="button" aria-expanded="false" aria-controls="acct-menu"><\/button>/);
+  assert.ok(html.indexOf('id="menu-btn"') < html.indexOf('id="acct-btn"') && html.indexOf('id="acct-btn"') < html.indexOf('id="site-nav"'), 'DOM order');
+  assert.match(js, /aria-label', `\$\{initials\(u\.name\)\}, account menu for \$\{u\.name\}`/);
+  assert.match(js, /item\('#\/emails', 'Email notifications'\)/); assert.match(js, /pkListed\(\) \? item\('#\/security', 'Security'\)/);
+  assert.match(js, /<button id="out" type="button">Sign out<\/button>/);
+  assert.match(js, /e\.key === 'Escape' && acctOpen\(\)/);
+  assert.doesNotMatch(html + js, /<img[^>]*acct|role="menu/);
 });
