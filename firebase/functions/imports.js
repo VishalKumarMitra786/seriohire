@@ -107,6 +107,9 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
   const suppressRef = (hash) => db.doc(`emailSuppressions/${hash}`);
   const useRef = (hash) => db.doc(`emailAddressUse/${hash}`);
   const dayRef = (day) => db.doc(`importUsage/${day}`);
+  const aiRef = (id) => db.doc(`importAiRecords/${id}`);
+  const AI_GONE = 'The AI fill is no longer valid for this post. Fill it again or clear it.';
+  const checkAiRecord = (snap, uid, kind, t) => { const r = snap.exists ? snap.data() : null; if (!r || r.ownerUid !== uid || r.kind !== kind || r.used === true || t - r.at > 24 * 36e5) throw err(AI_GONE, 'invalid-argument'); };
   const postRef = (kind, id) => db.doc(`${kind === 'job' ? 'jobs' : 'talent'}/${id}`);
   const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
   const validId = (id) => { if (typeof id !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(id)) throw err('Unknown post.', 'invalid-argument'); return id; };
@@ -158,14 +161,18 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       if (posted >= OWNER_POSTS_PER_DAY) throw err(`Daily limit reached: ${OWNER_POSTS_PER_DAY} job posts per 24 hours.`, 'resource-exhausted');
     }
 
+    // R26 part 2: aiUsed is derived from a server record (same owner and kind, within 24 h, used once), never from a browser flag.
+    const aiId = d.aiRecordId == null || d.aiRecordId === '' ? '' : String(d.aiRecordId);
+    if (aiId && !/^[A-Za-z0-9]{1,40}$/.test(aiId)) throw err(AI_GONE, 'invalid-argument');
     const ref = db.collection(kind === 'job' ? 'jobs' : 'talent').doc();
     const id = ref.id; const emailHash = emailHashOf(c.hashKey, email); const s = newSend(c.hashKey, id, t);
     const base = { owner: uid, addedByOwner: true, unclaimed: true, ownerFree: true, currency: 'INR', open: false, created: t, expires: t + LIMITS.postDays * DAY };
     const post = kind === 'job' ? { ...base, ...f, current: 0, jdPath: null, reporters: [] } : { ...base, ...f, laidOff: false };
     await db.runTransaction(async (tx) => {
-      const [user, stop, use, usage] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t)))]);
+      const [user, stop, use, usage, ai] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t))), aiId ? tx.get(aiRef(aiId)) : null]);
       if (!user.exists || user.data().blocked === true || user.data().deleted === true) throw err('Your account cannot publish.', 'permission-denied');
       if (stop.exists) throw err('That address asked us not to email it.');
+      if (aiId) checkAiRecord(ai, uid, kind, t);
       const skills = (usage.data() && usage.data().skills) || 0;
       if (kind === 'talent' && skills >= LIMITS.skillsPerDay) throw err(`Daily limit reached: ${LIMITS.skillsPerDay} skills posts.`, 'resource-exhausted');
       const slot = takeSlot(use.data(), usage.data(), t);
@@ -173,8 +180,9 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       tx.set(impRef(id), { kind, status: 'pending', email, emailHash, tokens: [s.token], pendingSend: s.pending, createdBy: uid, created: t, claimEndsAt: t + LIMITS.claimDays * DAY,
         sends: 0, resends: 0, lastSentAt: 0, stopEmails: false, lastEmailError: '', endedAt: 0, nextCheck: t + LIMITS.pendingDays * DAY });
       // The consent record is written once; only endedAt is added later.
-      tx.set(consentRef(id), { ownerUid: uid, kind, emailHash, fieldsHash: sha256(JSON.stringify(f, Object.keys(f).sort())), agreedPublish: true, agreedEmail: true, agreedAi: false,
+      tx.set(consentRef(id), { ownerUid: uid, kind, emailHash, fieldsHash: sha256(JSON.stringify(f, Object.keys(f).sort())), agreedPublish: true, agreedEmail: true, agreedAi: !!aiId,
         how: d.how, agreedOn: d.agreedOn, statementVersion: STATEMENT_VERSION, recordedAt: t });
+      if (aiId) tx.update(aiRef(aiId), { used: true, postId: id }); // R26 part 2: an AI record is used once
       tx.set(useRef(emailHash), slot.use);
       tx.set(dayRef(dayOf(t)), { live: slot.live, skills: kind === 'talent' ? skills + 1 : skills, at: t });
     });

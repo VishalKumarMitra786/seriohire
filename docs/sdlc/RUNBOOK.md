@@ -223,3 +223,22 @@ Running it:
 - Turn off in a hurry: set `IMPORT_EMAIL_ENABLED=false` and redeploy functions, or revoke the key in Resend.
 - If Resend is dropped, delete both CNAMEs and the DKIM record.
 - Deleting by hand an account that added posts: first remove every "Not live" and "Live" post on `#/import`.
+
+### AI fill (R26 part 2: paste or upload a job post)
+**Owner decision: at launch import is for job posts only.** Reading a resume (the people path) has its own switch and stays off in production until legal advice arrives.
+
+| Switch | Default | Means |
+|---|---|---|
+| `IMPORT_AI_ENABLED` | false | the owner sees "Fill it from a document" on the job post form (needs `OWNER_IMPORT_ENABLED` too) |
+| `IMPORT_AI_PEOPLE_ENABLED` | false | shows the people path on `#/import` and lets AI read a resume for a skills post. **Leave false in production until legal advice arrives** |
+
+Secret `GEMINI_IMPORT_API_KEY` (already in the GitHub staging and production environments): the workflow stores `unset-placeholder` when empty, and AI fill then says "not set up" and the form works by hand. It must be a key from a Google Cloud project with **active billing** (paid tier). Google's terms (checked 2026-12-08) say unpaid use may be used to improve products and read by reviewers; paid use is not. The code cannot tell the tier, so check it yourself.
+
+Turn it on in staging:
+1. Confirm in Google AI Studio that the key's project is on the paid tier, restricted to the Generative Language API, with a budget alert.
+2. In `staging.env` set `IMPORT_AI_ENABLED=true` (small PR), run the secrets workflow with deploy = `true`, then deploy the site.
+3. On `#/import`: paste a job post, tick the box, choose how and when they agreed, press "Fill the form". Check every field filled, then publish by hand to your own address.
+4. Try a PDF and a DOCX. **First real check of three things the unit tests cannot prove**: Gemini accepts a DOCX inline; the `thinkingLevel: minimal` setting is accepted by `gemini-3.5-flash-lite`; the token count call shape works. If one fails the owner sees "AI fill did not work this time" and fills by hand; report it and the fix is one line in `import-ai.js`.
+5. Check the cost line in Cloud Billing after a week (about Rs 0.15 a fill).
+
+Limits (server, transactional, failures count): 25 fills a day per owner, 50 a day for everyone. While the monthly spend pause (R27) is on, no call goes to Google and the form works by hand. Turn off: set `IMPORT_AI_ENABLED=false` and redeploy functions, or revoke the key. The pasted text and the file are never stored or logged; a record without content (who, when, how they agreed) is kept 12 months and deleted by the daily task.

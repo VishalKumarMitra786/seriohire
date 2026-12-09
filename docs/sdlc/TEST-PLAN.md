@@ -38,6 +38,11 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Owner import rules (R26): six server-only collections; the browser cannot set import marks, open a pending post or read a held application | `tests/rules/firestore.rules.test.mjs` | 2 added | CI only (needs the emulator) |
 | Owner import screens (R26): link and form for the owner only, switched off, publish and confirm, send failure, label, held application, invite refusal, remove page, bad link, 320px with 200% text, light and dark, axe AAA | `tests/e2e/import.spec.mjs` | 11 (x2 projects; 2 desktop only) | Demo store |
 
+| Owner import AI fill (R26 part 2): owner only, three switches default off (AI, people, key placeholder), no call to Google when off or paused (R27), server-required consent with how and date, 25 a day per owner and 50 a day cap with failures counted, 7,000 token limit, file type by content (PDF, DOCX; renamed text, zip, exe, html, .doc refused), delimiter break-out, output whitelist (laidOff, owner, flags dropped), links, HTML, contact details, scam wording, injected phrases, long values and bad skills screened, bad JSON and errors fall back to hand, aiUsed derived from a single-use 24 hour record, nothing stored or logged, housekeeping, secrets and env files | `tests/unit/import-ai.test.mjs` | 25 | Real functions on the in-memory database; global `fetch` replaced, so Google is never called |
+| Owner import AI screens (R26 part 2): job-only form with the people path hidden, paste and PDF file fill, refusals with focus (no tick, no how or date, bad file, 2 MB), unsafe result left out and named, no result, daily cap, AI off, paused, nothing published until Publish now, 320px with 200% text, light and dark, axe AAA | `tests/e2e/import-ai.spec.mjs` | 8 (x2 projects) | Demo store with a fake extractor |
+
+Not covered for R26 part 2: a real Gemini call (DOCX inline, `thinkingLevel`, token count shape: staging step in the RUNBOOK).
+
 Not covered for R26: real Resend delivery, DNS and spam placement (staging step in the RUNBOOK).
 
 | Area | Where | Tests | Notes |

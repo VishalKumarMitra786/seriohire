@@ -6,7 +6,7 @@ export const DEMO_OWNER = 'owner@example.com';
 const L = { jobsPerDay: 50, skillsPerDay: 10, emailsPerDay: 90, resends: 3, jobDays: 30, heldDays: 10 };
 const FLAG_KEY = 'jb_demo_import';
 // On in the demo only (real projects default to off); a test can switch parts off through localStorage.
-const flags = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(FLAG_KEY) || '{}'); } catch { /* ignore */ } return { enabled: true, emailEnabled: true, anyone: true, ...o }; };
+const flags = () => { let o = {}; try { o = JSON.parse(localStorage.getItem(FLAG_KEY) || '{}'); } catch { /* ignore */ } return { enabled: true, emailEnabled: true, anyone: true, ai: true, people: true, ...o }; };
 const GENERIC = 'This link does not work.';
 const token = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -61,7 +61,43 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
   };
 
   return {
-    importAccess() { const db = load(); const u = db.session && db.users[db.session]; const mine = !!u && u.email === DEMO_OWNER; return { owner: mine, enabled: mine && flags().enabled }; },
+    importAccess() { const db = load(); const u = db.session && db.users[db.session]; const mine = !!u && u.email === DEMO_OWNER; const f = flags(); return { owner: mine, enabled: mine && f.enabled, aiEnabled: mine && f.enabled && f.ai, peopleEnabled: mine && f.enabled && f.people }; },
+    // R26 part 2 fake extractor: reads "Key: value" lines, never calls Gemini. Same rules as the server: consent, caps, known keys only, screened, nothing published.
+    extractImport(d) {
+      const db = open(); const u = owner(db); assertOpen(); const f = flags();
+      if (!f.enabled || !f.ai) throw new Error('AI fill is switched off. Fill the form by hand.');
+      if (d.kind !== 'job' && d.kind !== 'talent') throw new Error('Choose a post type.');
+      if (d.kind === 'talent' && !f.people) throw new Error('AI fill for people is switched off. Fill the form by hand.');
+      if (d.aiConsent !== true) throw new Error('Tick the box to say they agreed to an AI service reading their document.');
+      if (!HOW.some(([v]) => v === d.how)) throw new Error('Choose how they agreed.');
+      const today = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.agreedOn || '') || d.agreedOn > today) throw new Error('Enter the date they agreed. It cannot be in the future.');
+      const hasText = typeof d.text === 'string' && d.text.trim() !== '';
+      if (hasText === (d.file != null)) throw new Error('Paste text or choose one file, not both.');
+      let text = d.text || '';
+      if (text.length > 12000) throw new Error('Paste at most 12000 characters.');
+      if (d.file) {
+        let bin = ''; try { bin = atob(String(d.file.data || '')); } catch { bin = ''; }
+        if (bin.length > 2 * 1024 * 1024) throw new Error('The file is over 2 MB.');
+        const pdf = bin.startsWith('%PDF-'); const docx = bin.startsWith('PK') && bin.includes('word/document.xml');
+        if (!pdf && !docx) throw new Error('Only a PDF or DOCX file can be read. Paste the text instead.');
+        text = bin.replace(/[^\x20-\x7e\n]/g, ' ');
+      }
+      const day = new Date().toISOString().slice(0, 10); const use = (db.aiUse = db.aiUse || {}); const row = (use[day] = use[day] || { n: 0, by: {} });
+      if (row.n >= 50) throw new Error('AI fill is used up for today (50 a day). Fill the form by hand.');
+      if ((row.by[u.email] || 0) >= 25) throw new Error('You used your 25 AI fills for today. Fill the form by hand.');
+      row.n += 1; row.by[u.email] = (row.by[u.email] || 0) + 1;
+      const rid = id(); (db.aiRecords = db.aiRecords || {})[rid] = { owner: u.email, kind: d.kind, at: Date.now(), used: false };
+      const kv = {}; for (const line of text.split('\n')) { const m = /^\s*([A-Za-z ]{2,20}):\s*(.+)$/.exec(line); if (m) kv[m[1].trim().toLowerCase()] = m[2].trim(); }
+      const job = d.kind === 'job'; const skipped = []; const fields = {};
+      const keep = (key, label, v, max) => { v = String(v || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max); if (v && screenPost(v)) { skipped.push(label); v = ''; } fields[key] = v; };
+      keep('ownerName', 'name', kv.company || kv.employer || kv.name, 60); keep(job ? 'title' : 'headline', job ? 'job title' : 'role wanted', kv.title || kv.role, 80);
+      keep('location', 'location', kv.location, 80); keep(job ? 'description' : 'about', job ? 'description' : 'about', kv.description || kv.about, 280);
+      if (!job) fields.skills = cleanSkills(kv.skills || '');
+      const pay = Number(String(kv.pay || '').replace(/,/g, '')); fields.expected = Number.isFinite(pay) && pay > 0 && pay <= 1e10 ? Math.round(pay) : 0;
+      if (!Object.values(fields).some((v) => (Array.isArray(v) ? v.length : v && v !== 0))) { save(db); throw new Error('The AI could not find anything to use. Fill the form by hand.'); }
+      save(db); return { recordId: rid, fields, skipped: [...new Set(skipped)] };
+    },
     createImport(d) {
       const db = open(); const u = owner(db); assertOpen(); const f = switchedOn();
       if (d.kind !== 'job' && d.kind !== 'talent') throw new Error('Choose a post type.');
@@ -74,6 +110,8 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
       const today = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.agreedOn || '') || d.agreedOn > today) throw new Error('Enter the date they agreed. It cannot be in the future.');
       if (d.agreedPublish !== true || d.agreedEmail !== true) throw new Error('Tick both boxes. Publish only with their agreement.');
+      const rec = d.aiRecordId ? (db.aiRecords || {})[d.aiRecordId] : null;
+      if (d.aiRecordId && (!rec || rec.owner !== u.email || rec.kind !== d.kind || rec.used || Date.now() - rec.at > DAY)) throw new Error('The AI fill is no longer valid for this post. Fill it again or clear it.');
       const job = d.kind === 'job';
       const text = (v, max, label, required = true) => { const s = String(v || '').trim(); if (required && !s) throw new Error(`${label} is required.`); if (s.length > max) throw new Error(`${label} is limited to ${max} characters.`); return s; };
       const ownerName = text(d.ownerName, 60, job ? 'Employer name' : 'Name');
@@ -91,7 +129,8 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
       const base = { id: pid, owner: u.email, addedByOwner: true, unclaimed: true, ownerFree: true, currency: 'INR', expected: Number(d.expected) || 0, open: false, created: now, expires: now + L.jobDays * DAY };
       if (job) db.jobs.push({ ...base, ...fields, current: 0, jd: null, reporters: [] }); else db.talent.push({ ...base, ...fields, laidOff: false });
       db.imports[pid] = { kind: d.kind, status: 'pending', email, emailHash: claimEmail(email), tokens: [], created: now, sends: 0, resends: 0, error: '', stopEmails: false,
-        consent: { how: d.how, agreedOn: d.agreedOn, agreedPublish: true, agreedEmail: true, agreedAi: false, recordedAt: now } };
+        consent: { how: d.how, agreedOn: d.agreedOn, agreedPublish: true, agreedEmail: true, agreedAi: !!rec, recordedAt: now } };
+      if (rec) rec.used = true;
       const r = send(db, pid); save(db); return { id: pid, ...r };
     },
     listImports() {

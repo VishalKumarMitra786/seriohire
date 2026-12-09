@@ -235,12 +235,13 @@ export function createStore(cfg) {
       const key = `jb_imp_${u.uid}`;
       try { const hit = JSON.parse(sessionStorage.getItem(key) || 'null'); if (hit) return hit; } catch { /* storage may be blocked */ }
       let r; try { r = await call('ownerCheck', {}); } catch { return { owner: false, enabled: false }; }
-      const v = { owner: r.owner === true, enabled: r.importEnabled === true };
+      const v = { owner: r.owner === true, enabled: r.importEnabled === true, aiEnabled: r.aiEnabled === true, peopleEnabled: r.peopleEnabled === true };
       // An owner with import off is asked again next time, so turning the switch on shows at once.
       if (!v.owner || v.enabled) { try { sessionStorage.setItem(key, JSON.stringify(v)); } catch { /* storage may be blocked */ } }
       return v;
     },
     createImport: (data) => call('createImport', data),
+    extractImport: (data) => call('extractImport', data), // R26 part 2: pre-fills the form; publishes nothing
     listImports: () => call('listImports', {}),
     resendImport: (id) => call('resendImportEmail', { id }),
     revokeImport: (id, suppress) => call('revokeImport', { id, suppress: suppress === true }),
