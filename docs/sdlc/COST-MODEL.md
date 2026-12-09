@@ -37,6 +37,16 @@ Added cost per paid action is under Rs 0.0002, below 0.05% of the Rs 0.5 guardra
 ## R26 owner import (ADR 0004; prices checked 2026-12-08, Rs 88 per $1, 18% GST assumed)
 One AI-filled import: about Rs 0.15 typical, Rs 0.48 worst case allowed by the token limits; at most about Rs 730 a month if the 50 a day cap were hit daily with worst-case inputs. New processor for email: Resend free plan (3,000 a month, 100 a day), Rs 0; the next plan is $20 a month and needs the owner's approval. Three new secrets, about Rs 15 a month. The claim check on each signed-in app load is under Rs 0.001.
 
+## R28 updates (ADR 0006; same unit prices as R23, upper bounds)
+| Item | Cost |
+|---|---|
+| An application, invitation or status change: one blind write to the count (two while email is on) | about Rs 0.00016 |
+| Counts: one read at most once a minute per open tab, one on opening My jobs or My applications, one write to clear | about Rs 0.000026 a read; Rs 0 inside the free daily quota at launch scale |
+| One update email: about 4 reads and 3 writes; Resend free plan, shared with R26, capped at 95 a day and 2,900 in 31 days | Rs 0 |
+| Scheduled job: none added | Rs 0 |
+
+Why no new scheduled job: the daily send runs inside `refundUnanswered`, which is already billed and, while refunds are paused, does nothing else. A fourth job would cost about Rs 9 a month in each environment. No new secret. The next Resend plan ($20 a month) needs the owner's approval.
+
 ## R25 passkey sign-in (ADR 0003; prices checked 2026-12-07, Rs 88 per $1, upper bounds; off at launch)
 | Item | Cost |
 |---|---|

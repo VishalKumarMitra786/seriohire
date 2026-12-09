@@ -38,6 +38,13 @@ Traceability: each test names its requirement ID (for example "R6 blocks links")
 | Owner import rules (R26): six server-only collections; the browser cannot set import marks, open a pending post or read a held application | `tests/rules/firestore.rules.test.mjs` | 2 added | CI only (needs the emulator) |
 | Owner import screens (R26): link and form for the owner only, switched off, publish and confirm, send failure, label, held application, invite refusal, remove page, bad link, 320px with 200% text, light and dark, axe AAA | `tests/e2e/import.spec.mjs` | 11 (x2 projects; 2 desktop only) | Demo store |
 
+| Updates (R28): counts per action, held posts tell nobody, switches off by default, one grouped email a day with fixed text, who is skipped, shared budget and R26, send failures, stop link, account deletion, demo parity | `tests/unit/updates.test.mjs` | 27 | Real functions on the in-memory database; `fetch` replaced by a fake provider, so no email is sent |
+| Updates rules (R28): own count read and clear only, queue and budget server only, email setting true or false only | `tests/rules/firestore.rules.test.mjs` | 2 added | CI only (needs the emulator) |
+| Updates screens (R28): counts in menu and quick links and clearing, no email while off, stop link and setting, bad link, 320px with 200% text, light and dark, desktop header height, axe AAA | `tests/e2e/updates.spec.mjs` | 7 (x2 projects) | Demo store with a pretend mailer |
+
+| Account menu (R28): initials button, Enter and Space, Escape and focus, outside click, exclusive with Menu, Security only with passkeys, items navigate, Sign out, 320px with 200% text, axe AAA light and dark | `tests/e2e/account-menu.spec.mjs`, `tests/e2e/mobile-nav.spec.mjs`, `tests/unit/mobile-nav.test.mjs` | 8 (x2 projects), 1 unit | Demo store |
+Not covered for R28: real Resend delivery, Auth lookups and the Cloud Scheduler run (staging steps in the RUNBOOK).
+
 Not covered for R26: real Resend delivery, DNS and spam placement (staging step in the RUNBOOK).
 
 Not covered: real Firestore queries and `findNearest` (fake in-memory DB ignores ordering and vector distance), real Razorpay and Gemini calls, Storage uploads. These need the emulator or staging.

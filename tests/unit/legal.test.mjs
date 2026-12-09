@@ -33,7 +33,7 @@ const fns = read('firebase/functions/index.js');
 const num = (src, name) => Number(src.match(new RegExp(`\\b${name}\\s*[:=]\\s*(\\d+)`))[1]);
 
 test('R22 date, business details and the agreed refund sentence', () => {
-  assert.equal(UPDATED, '8 December 2026');
+  assert.equal(UPDATED, '9 December 2026');
   assert.equal(OPERATOR, 'SerioHire, operated by Vishal Kumar Mitra (B-6 Parshwanagar Society, Saiyed Vasna Road, Vadodara, Gujarat 390007, India; not registered for GST)');
   assert.ok(LEGAL.refunds.sections.some((s) => s.body.includes('Unused purchased credits can be refunded within 7 days of purchase, on request. Free credits are not refundable.')));
   assert.match(text('terms'), /no cash value, except for refunds/);

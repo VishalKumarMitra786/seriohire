@@ -1,6 +1,7 @@
 // Demo data layer (localStorage). Same method names as the Firebase version so the UI does not change.
 // Every paid action spends 1 credit, atomically with the write (server-side in production).
 import { demoImports } from './store-import-demo.js';
+import { demoUpdates, record as news } from './store-updates-demo.js';
 const KEY = 'jb_demo_v1';
 export const STATUSES = ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
 export const LIMITS = { descMax: 280, fileMaxBytes: 700 * 1024 }; // demo cap; production cap is 2 MB in storage.rules
@@ -223,7 +224,9 @@ export const store = {
     if (db.invites.some(i => i.jobId === jobId && i.talentId === talentId)) throw new Error('You already invited this person to this job.');
     if (job.unclaimed) throw new Error('You cannot invite from a job added for someone else.');
     if (db.invites.filter(i => i.jobOwner === u.email && Date.now() - i.created < DAY).length >= RULES.invitesPerDay) throw new Error(`Daily limit reached: ${RULES.invitesPerDay} invitations per 24 hours.`);
-    db.invites.push({ id: id(), jobId, jobTitle: job.title, jobOwner: u.email, talentId, talentOwner: t.unclaimed ? `unclaimed:${talentId}` : t.owner, created: Date.now() }); save(db);
+    const to = t.unclaimed ? `unclaimed:${talentId}` : t.owner;
+    db.invites.push({ id: id(), jobId, jobTitle: job.title, jobOwner: u.email, talentId, talentOwner: to, created: Date.now() });
+    news(db, { to, kind: 'invites', actor: u.email }); save(db);
   },
   myInvites() { const db = load(); const u = me(db); return (db.invites || []).filter(i => i.talentOwner === u.email).sort((a, b) => b.created - a.created); },
 
@@ -244,6 +247,7 @@ export const store = {
     // R26: an application to an unclaimed imported job is held; the account that added the job cannot open it.
     if (job.unclaimed) Object.assign(app, { held: true, jobOwner: `unclaimed:${jobId}`, refundDueAt: Date.now() + 10 * DAY });
     db.apps.push(app);
+    news(db, { to: app.jobOwner || job.owner, kind: 'jobs', actor: u.email }); // R28: a held application tells nobody
     if (u.applicantCounted !== true) { u.applicantCounted = true; db.stats.applicants += 1; } // R23: once per person, in the same save
     save(db); return app;
   },
@@ -265,10 +269,13 @@ export const store = {
     const a = db.apps.find(x => x.id === appId);
     const j = a && !a.held && db.jobs.find(x => x.id === a.jobId && x.owner === u.email);
     if (!j) throw new Error('Not allowed.');
+    if (a.status !== status) news(db, { to: a.applicant, kind: 'status', actor: u.email, id: a.id }); // R28
     a.status = status; a.updated = Date.now();
     if (status === 'offered' && a.offerCounted !== true) { a.offerCounted = true; a.offeredAt = a.updated; db.stats.offersMade += 1; } // once per application, never decremented
     save(db);
   },
 };
+// R28 demo updates: counts, the email setting and a pretend daily email.
+Object.assign(store, demoUpdates({ load, save, me }));
 // R26 demo owner import (no real email).
 Object.assign(store, demoImports({ load, save, me, id, screenPost, cleanSkills }));

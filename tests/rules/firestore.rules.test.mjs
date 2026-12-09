@@ -223,3 +223,34 @@ test('R26 the browser cannot set the import marks or open a pending post; a held
   await assertFails(getDoc(doc(as('bob'), 'invites/j_t')));
   await assertSucceeds(updateDoc(doc(as('bob'), 'jobs/live'), { open: false }));
 });
+
+test('R28 counts: a member reads their own and may only clear them; nobody else, and no adding', async () => {
+  await seed(async (db) => { await setDoc(doc(db, 'notices/alice'), { jobs: 2, invites: 1, status: { j1_alice: true } }); });
+  await assertSucceeds(getDoc(doc(as('alice'), 'notices/alice')));
+  await assertFails(getDoc(doc(as('bob'), 'notices/alice')));
+  await assertFails(getDocs(collection(as('alice'), 'notices')));
+  await assertFails(updateDoc(doc(as('bob'), 'notices/alice'), { jobs: 0 }));
+  await assertFails(updateDoc(doc(as('alice'), 'notices/alice'), { jobs: 9 }));
+  await assertFails(updateDoc(doc(as('alice'), 'notices/alice'), { status: { other: true } }));
+  await assertFails(updateDoc(doc(as('alice'), 'notices/alice'), { extra: 1 }));
+  await assertFails(setDoc(doc(as('carol'), 'notices/carol'), { jobs: 1 }));
+  await assertFails(deleteDoc(doc(as('alice'), 'notices/alice')));
+  await assertSucceeds(updateDoc(doc(as('alice'), 'notices/alice'), { jobs: 0 }));
+  await assertSucceeds(updateDoc(doc(as('alice'), 'notices/alice'), { status: {}, invites: 0 }));
+});
+
+test('R28 email queue and budget are server only; a member may set only a true or false email setting', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'users/alice'), { name: 'A', role: 'member', credits: 0, currency: 'INR' });
+    await setDoc(doc(db, 'emailQueue/alice'), { jobs: true, at: now });
+  });
+  for (const path of ['emailQueue/alice', 'mailBudget/shared']) {
+    await assertFails(getDoc(doc(as('alice'), path)));
+    await assertFails(setDoc(doc(as('alice'), path), { x: 1 }));
+  }
+  await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: true }));
+  await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: false }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: 'yes' }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: true, credits: 9 }));
+  await assertFails(updateDoc(doc(as('bob'), 'users/alice'), { emailOff: true }));
+});
