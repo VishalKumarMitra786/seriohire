@@ -254,3 +254,24 @@ test('R28 email queue and budget are server only; a member may set only a true o
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: true, credits: 9 }));
   await assertFails(updateDoc(doc(as('bob'), 'users/alice'), { emailOff: true }));
 });
+
+test('R27 spend pause: anyone may get the paused flag and nothing else; no browser can write it or read the cost state', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'siteStatus/public'), { paused: true });
+    await setDoc(doc(db, 'siteStatus/other'), { paused: false });
+    await setDoc(doc(db, 'spendState/current'), { month: '2026-12', cost: 5100, auto: true });
+  });
+  for (const db of [env.unauthenticatedContext().firestore(), as('alice')]) {
+    await assertSucceeds(getDoc(doc(db, 'siteStatus/public')));
+    await assertFails(getDoc(doc(db, 'siteStatus/other')));
+    await assertFails(getDocs(collection(db, 'siteStatus')));
+    await assertFails(setDoc(doc(db, 'siteStatus/public'), { paused: false }));
+    await assertFails(updateDoc(doc(db, 'siteStatus/public'), { paused: false }));
+    await assertFails(deleteDoc(doc(db, 'siteStatus/public')));
+    await assertFails(getDoc(doc(db, 'spendState/current')));
+    await assertFails(getDocs(collection(db, 'spendState')));
+    await assertFails(setDoc(doc(db, 'spendState/current'), { override: 'resume' }));
+    await assertFails(updateDoc(doc(db, 'spendState/current'), { override: 'resume' }));
+    await assertFails(deleteDoc(doc(db, 'spendState/current')));
+  }
+});

@@ -39,3 +39,5 @@ Members only learn of a new application, invitation or status change by opening 
 
 ## Alternatives rejected
 Realtime listeners (cost); counting by querying applications on each page load (reads grow with use); an email per event (breaks the free plan and annoys); a new scheduled job (about Rs 9 a month per environment for no gain); a callable to clear counts (a rule does it for less).
+
+Spend pause (R27, ADR 0005): the digest and the stop link keep working while the site is paused, because email is not a paid Google action and R28 adds no paid action. Counts only change inside actions that the pause already refuses, so nothing new is counted while paused.

@@ -7,6 +7,11 @@ export const STATUSES = ['applied', 'shortlisted', 'interview', 'offered', 'reje
 export const LIMITS = { descMax: 280, fileMaxBytes: 700 * 1024 }; // demo cap; production cap is 2 MB in storage.rules
 export const RULES = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3, freeInvitedApps: 2, talentPerDay: 2, talentDays: 30, invitesPerDay: 20, skillsMax: 10 };
 const DAY = 864e5;
+// R27 spend pause. Same text as firebase/functions/spend.js (a test enforces it).
+export const PAUSED_MSG = 'Paused for now: no new posts, applications, invitations or payments. Nothing was charged. Please try again later.';
+// The demo mirrors the server's paused flag from its own key, so a test can set it.
+const demoPaused = () => { try { return localStorage.getItem('jb_demo_paused') === '1'; } catch { return false; } };
+const assertOpen = () => { if (demoPaused()) throw new Error(PAUSED_MSG); };
 // Keeps conversations and payments on the platform: no links, emails or phone numbers in free text.
 export function screenText(t) {
   t = String(t).slice(0, 2000);
@@ -151,7 +156,8 @@ export const store = {
   setCurrency(c) { const db = load(); me(db).currency = c; save(db); },
 
   // Wallet. In production the credit is added by the payment webhook, never by the browser.
-  testCheckout(credits) { const db = load(); const u = me(db); u.credits += credits; (db.purchases = db.purchases || []).push({ owner: u.email, credits, created: Date.now() }); save(db); return u.credits; },
+  sitePaused() { return demoPaused(); },
+  testCheckout(credits) { assertOpen(); const db = load(); const u = me(db); u.credits += credits; (db.purchases = db.purchases || []).push({ owner: u.email, credits, created: Date.now() }); save(db); return u.credits; },
   history() { const db = load(); const u = me(db); const mine = (a, f) => (a || []).filter((x) => x[f] === u.email);
     return [...mine(db.purchases, 'owner').map((p) => ({ at: p.created, title: `Bought ${p.credits} credit${p.credits === 1 ? '' : 's'}`, detail: '', credits: p.credits, status: 'Paid' })),
       ...mine(db.jobs, 'owner').map((j) => ({ at: j.created, title: 'Posted a job', detail: j.title, credits: j.ownerFree ? 0 : -1, status: j.ownerFree ? 'Free' : 'Done' })),
@@ -171,7 +177,7 @@ export const store = {
   siteStats() { return this.publicStats(); },
   getJob(jid) { return load().jobs.find(j => j.id === jid); },
   async createJob({ title, location, currency, current, expected, description }, file) {
-    const db = load(); const u = me(db);
+    const db = load(); const u = me(db); assertOpen();
     if (!title.trim() || !location.trim()) throw new Error('Title and location are required.');
     if (description.length > LIMITS.descMax) throw new Error(`Description is limited to ${LIMITS.descMax} characters.`);
     const bad = screenPost(`${title} ${location} ${description}`); if (bad) throw new Error(bad);
@@ -195,7 +201,7 @@ export const store = {
 
   // "I am looking for work" posts (1 credit). Posters browse them and invite people to a job; contact happens through an application.
   createTalent({ headline, location, skills, about = '', currency, expected, laidOff }) {
-    const db = load(); const u = me(db); db.talent = db.talent || [];
+    const db = load(); const u = me(db); assertOpen(); db.talent = db.talent || [];
     const sk = cleanSkills(skills);
     if (!String(headline).trim() || !String(location).trim()) throw new Error('Role wanted and location are required.');
     if (!sk.length) throw new Error('Add at least one skill.');
@@ -218,7 +224,7 @@ export const store = {
   myTalent() { const db = load(); const u = me(db); return (db.talent || []).filter(t => t.owner === u.email).sort((a, b) => b.created - a.created); },
   closeTalent(tid) { const db = load(); const t = (db.talent || []).find(x => x.id === tid && x.owner === me(db).email); if (t) { t.open = false; save(db); } },
   invite(talentId, jobId) {
-    const db = load(); const u = me(db); db.invites = db.invites || [];
+    const db = load(); const u = me(db); assertOpen(); db.invites = db.invites || [];
     const job = db.jobs.find(j => j.id === jobId && j.owner === u.email && j.open && j.expires > Date.now()); if (!job) throw new Error('Choose one of your open jobs.');
     const t = (db.talent || []).find(x => x.id === talentId && x.open && x.expires > Date.now()); if (!t) throw new Error('This post is no longer open.');
     if (db.invites.some(i => i.jobId === jobId && i.talentId === talentId)) throw new Error('You already invited this person to this job.');
@@ -231,7 +237,7 @@ export const store = {
   myInvites() { const db = load(); const u = me(db); return (db.invites || []).filter(i => i.talentOwner === u.email).sort((a, b) => b.created - a.created); },
 
   async apply(jobId, file, note = '') {
-    const db = load(); const u = me(db);
+    const db = load(); const u = me(db); assertOpen();
     const job = db.jobs.find(j => j.id === jobId);
     if (!job || !job.open) throw new Error('This job is no longer open.');
     if (job.owner === u.email) throw new Error('You cannot apply to your own job.');
@@ -278,4 +284,4 @@ export const store = {
 // R28 demo updates: counts, the email setting and a pretend daily email.
 Object.assign(store, demoUpdates({ load, save, me }));
 // R26 demo owner import (no real email).
-Object.assign(store, demoImports({ load, save, me, id, screenPost, cleanSkills }));
+Object.assign(store, demoImports({ load, save, me, id, screenPost, cleanSkills, assertOpen }));

@@ -35,8 +35,8 @@ test('Enter and Space open and close; items are Email notifications, Credits, Si
 test('Security appears when passkeys are listed (demo mode lists them)', async ({ page, context }) => {
   await context.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const FIREBASE_CONFIG = null; export const INTERNATIONAL_PAYMENTS = false; export const SIGNIN_METHODS = ['email', 'passkey'];" }));
   await page.setViewportSize({ width: 390, height: 800 }); await signIn(page); await btn(page).click();
-  const items = await page.locator('#acct-menu a, #acct-menu button').allInnerTexts();
-  expect(items[items.length - 1]).toBe('Sign out'); expect(items.slice(-3)).toEqual(['Email notifications', 'Credits', 'Sign out']);
+  await expect(page.locator('#acct-menu a, #acct-menu button')).toHaveText(['Security', 'Email notifications', 'Credits', 'Sign out']);
+  await expect(page.locator('#acct-menu a[href="#/security"]')).toBeVisible();
 });
 
 test('Escape closes and returns focus to the button; outside click and Tab-away close; Menu and account are exclusive', async ({ page }) => {

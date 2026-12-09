@@ -1,6 +1,7 @@
 // R26 screens (docs/design/owner-import.md): #/import (owner) and #/remove/<ref> (the person, no sign-in). Loaded on demand.
 import { cleanAddress, suggestAddress, addedLabel, HOW } from './import-rules.js';
 import { money } from './pricing.js';
+import { PAUSED_NOTE } from './home.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUS = { pending: 'Not live', unclaimed: 'Live', claimed: 'Taken over', removing: 'Removing', removed: 'Removed' };
@@ -23,7 +24,9 @@ export async function importView({ store, esc, render }) {
   const access = await store.importAccess();
   if (!access.owner) return { title: 'Add a post', html: '<div class="imp"><h1 id="h">Add a post</h1><p>This page is not available.</p><p><a href="#/">Go to jobs</a></p></div>' };
   let rows = null; try { rows = (await store.listImports()).imports; } catch { rows = null; }
-  const form = access.enabled ? `
+  // R27: paused means no new or re-sent posts. Removing still works.
+  const paused = await Promise.resolve(store.sitePaused?.()).then((p) => p === true, () => false);
+  const form = paused ? PAUSED_NOTE : access.enabled ? `
     <form class="card" id="imf" novalidate>
       <label for="ik">Post type</label><select id="ik"><option value="job">Job post</option><option value="talent">Person looking for work</option></select>
       <label for="in" id="inl">Employer name</label><input id="in" maxlength="60" autocomplete="off">
@@ -50,9 +53,9 @@ export async function importView({ store, esc, render }) {
       <div class="actions"><button class="btn secondary" type="button" id="edit">Edit</button><button class="btn" type="button" id="pub">Publish now</button></div></section>`
     : '<div class="facts"><p>Import is switched off. You can still remove posts below.</p></div>';
   const list = rows === null ? '<p role="alert">We could not load the list. Reload the page to try again.</p>'
-    : rows.length ? `<div class="cards">${rows.map((r) => card(r, esc, access.enabled)).join('')}</div>` : '<p>No posts added yet.</p>';
+    : rows.length ? `<div class="cards">${rows.map((r) => card(r, esc, access.enabled && !paused)).join('')}</div>` : '<p>No posts added yet.</p>';
 
-  return { title: 'Add a post', html: `<div class="imp"><h1 id="h">Add a post</h1><p class="lead">Only with the person’s agreement.</p>
+  return { title: 'Add a post', html: `<div class="imp"><h1 id="h"${paused ? ' aria-describedby="paused-note"' : ''}>Add a post</h1><p class="lead">Only with the person’s agreement.</p>
     <p id="imp-msg" role="status" tabindex="-1"></p>${form}
     <h2 id="imp-list" tabindex="-1">Added posts</h2>${list}</div>`,
   after() {
