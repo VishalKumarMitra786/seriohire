@@ -27,7 +27,7 @@ const aiBox = () => `<fieldset id="ai"><legend>Fill it from a document (optional
       <p class="hint">Paste the text, or choose one PDF or DOCX file up to 2 MB. The form below is filled in for you to check. Nothing is published until you press Publish now.</p>
       <label for="at">Paste the text <span class="hint">(up to 12,000 characters)</span></label><textarea id="at" maxlength="12000" rows="6" autocomplete="off"></textarea>
       <label for="af">Or choose a file <span class="hint">(PDF or DOCX)</span></label><input id="af" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-      <label class="check"><input type="checkbox" id="c3"> <span>They agreed that this text is sent to Google?s Gemini AI service to be read. We do not keep the document. Fill in how and when they agreed below.</span></label>
+      <label class="check"><input type="checkbox" id="c3"> <span>They agreed that this text is sent to Google's Gemini AI service to be read. We do not keep the document. Fill in how and when they agreed below.</span></label>
       <button class="btn secondary" type="button" id="aigo">Fill the form</button>
       <p id="aierr" class="error" role="alert" tabindex="-1"></p><p id="aimsg" role="status" tabindex="-1"></p></fieldset>`;
 
