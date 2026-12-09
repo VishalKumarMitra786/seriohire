@@ -497,7 +497,7 @@ const importer = () => importerInstance || (importerInstance = imports.createImp
   db, FieldValue: admin.firestore.FieldValue, HttpsError, screenPost, cleanSkills: tal.cleanSkills,
   deleteFile: (path) => delFile(path), countJob: (tx) => stats.countJob(tx, statsRef(), statInc), afterLive: embedJob, send: imports.resendSend,
   config: () => ({ enabled: IMPORT_ENABLED.value() === true, emailEnabled: IMPORT_EMAIL_ENABLED.value() === true, anyone: IMPORT_EMAIL_ANYONE.value() === true,
-    owners: secretValue(OWNER_EMAILS), resendKey: secretValue(RESEND_KEY), hashKey: secretValue(IMPORT_HASH_KEY), siteUrl: seo.siteOf(SITE_URL.value()) }),
+    peopleEnabled: IMPORT_AI_PEOPLE_ENABLED.value() === true, owners: secretValue(OWNER_EMAILS), resendKey: secretValue(RESEND_KEY), hashKey: secretValue(IMPORT_HASH_KEY), siteUrl: seo.siteOf(SITE_URL.value()) }),
 }));
 let importAiInstance = null;
 const importAi = () => importAiInstance || (importAiInstance = require('./import-ai').createImportAi({

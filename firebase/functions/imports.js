@@ -141,6 +141,8 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     const c = switchedOn();
     const kind = d.kind;
     if (kind !== 'job' && kind !== 'talent') throw err('Choose a post type.', 'invalid-argument');
+    // Owner decision 2026-12-09: launch is job posts only. A skills post for a person needs its own switch, checked here so a changed client cannot bypass the screen.
+    if (kind === 'talent' && c.peopleEnabled !== true) throw err('Posts for people are switched off. Only job posts can be added.');
     const email = cleanAddress(d.email);
     if (!email) throw err('Enter one email address, with no spaces or other characters.', 'invalid-argument');
     if (cleanAddress(d.emailAgain) !== email) throw err('The two email addresses do not match.', 'invalid-argument');

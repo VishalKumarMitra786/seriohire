@@ -101,6 +101,7 @@ export function demoImports({ load, save, me, id, screenPost, cleanSkills, asser
     createImport(d) {
       const db = open(); const u = owner(db); assertOpen(); const f = switchedOn();
       if (d.kind !== 'job' && d.kind !== 'talent') throw new Error('Choose a post type.');
+      if (d.kind === 'talent' && !f.people) throw new Error('Posts for people are switched off. Only job posts can be added.');
       const email = cleanAddress(d.email);
       if (!email) throw new Error('Enter one email address, with no spaces or other characters.');
       if (cleanAddress(d.emailAgain) !== email) throw new Error('The two email addresses do not match.');

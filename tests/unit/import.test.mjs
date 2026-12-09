@@ -31,7 +31,7 @@ const env = (fn, { params = {}, secrets = {} } = {}) => async () => {
   };
   e.search.geminiEmbed = async () => [1, 2, 3];
   Object.assign(e.state.secrets, { OWNER_EMAILS: OWNER, RESEND_API_KEY: MAIL_KEY, IMPORT_HASH_KEY: HASH_KEY, ...secrets });
-  e.state.params = { OWNER_IMPORT_ENABLED: true, IMPORT_EMAIL_ENABLED: true, IMPORT_EMAIL_ANYONE: true, SITE_URL: 'https://site.invalid', ...params };
+  e.state.params = { OWNER_IMPORT_ENABLED: true, IMPORT_EMAIL_ENABLED: true, IMPORT_EMAIL_ANYONE: true, IMPORT_AI_PEOPLE_ENABLED: true, SITE_URL: 'https://site.invalid', ...params };
   e.state.data.set('users/o', { name: 'Boss', credits: 0 });
   e.get = (p) => e.state.data.get(p);
   e.set = (p, v) => e.state.data.set(p, v);
@@ -410,7 +410,7 @@ test('R26 housekeeping: stale pending posts go after 7 days; the address after 9
 }));
 
 test('R26 owner check tells only an owner that import is on', env(async (e) => {
-  assert.deepEqual(await e.call('ownerCheck', asOwner), { owner: true, importEnabled: true, aiEnabled: false, peopleEnabled: false }); // R26 part 2 switches default off
+  assert.deepEqual(await e.call('ownerCheck', asOwner), { owner: true, importEnabled: true, aiEnabled: false, peopleEnabled: true }); // R26 part 2: AI off by default; this env turns the people switch on
   assert.deepEqual(await e.call('ownerCheck', asUser('s1')), { owner: false });
   e.state.params.OWNER_IMPORT_ENABLED = false;
   assert.deepEqual(await e.call('ownerCheck', asOwner), { owner: true });

@@ -11,10 +11,10 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 const LIMITS = { textChars: 12000, fileBytes: 2 * 1024 * 1024, inputTokens: 7000, outputTokens: 1024, globalPerDay: 50, ownerPerDay: 25, recordHours: 24, keepDays: 365, timeoutMs: 25000, answerChars: 20000, batch: 500 };
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const MANUAL = 'Fill the form by hand.';
-const STR = { type: 'STRING' };
+const STR = { type: 'string' };
 const SCHEMA = {
-  job: { type: 'OBJECT', properties: { ownerName: STR, title: STR, location: STR, description: STR, expected: { type: 'INTEGER' } }, required: ['ownerName', 'title', 'location', 'description', 'expected'] },
-  talent: { type: 'OBJECT', properties: { ownerName: STR, headline: STR, location: STR, skills: { type: 'ARRAY', items: STR }, about: STR, expected: { type: 'INTEGER' } }, required: ['ownerName', 'headline', 'location', 'skills', 'about', 'expected'] },
+  job: { type: 'object', properties: { ownerName: STR, title: STR, location: STR, description: STR, expected: { type: 'integer' } }, required: ['ownerName', 'title', 'location', 'description', 'expected'] },
+  talent: { type: 'object', properties: { ownerName: STR, headline: STR, location: STR, skills: { type: 'array', items: STR }, about: STR, expected: { type: 'integer' } }, required: ['ownerName', 'headline', 'location', 'skills', 'about', 'expected'] },
 };
 const INSTRUCTION = (kind) => [
   `You read one ${kind === 'job' ? 'job post' : 'resume or profile'} and fill a short form from it. Reply only with the JSON the schema asks for.`,
@@ -135,7 +135,7 @@ function createImportAi({ db, HttpsError, assertOpen, screenPost, cleanSkills, c
       const counted = await post('countTokens', c.aiKey, { generateContentRequest: { model: `models/${MODEL}`, ...body } });
       if (!Number.isFinite(counted.totalTokens)) throw Object.assign(new Error('count'), { code: 'no_count' });
       if (counted.totalTokens > LIMITS.inputTokens) throw err(`That is too long to read (over ${LIMITS.inputTokens} tokens). Paste less, or ${MANUAL.toLowerCase()}`, 'invalid-argument');
-      answer = await post('generateContent', c.aiKey, { ...body, generationConfig: { maxOutputTokens: LIMITS.outputTokens, temperature: 0, responseMimeType: 'application/json', responseSchema: SCHEMA[kind], thinkingConfig: { thinkingLevel: 'minimal' } } });
+      answer = await post('generateContent', c.aiKey, { ...body, generationConfig: { maxOutputTokens: LIMITS.outputTokens, temperature: 0, responseMimeType: 'application/json', responseJsonSchema: SCHEMA[kind], thinkingConfig: { thinkingLevel: 'MINIMAL' } } });
     } catch (e) {
       if (e instanceof HttpsError) throw e;
       console.warn('import ai failed', recordId, (e && (e.name === 'TimeoutError' ? 'timeout' : e.code)) || 'error'); // a short code only

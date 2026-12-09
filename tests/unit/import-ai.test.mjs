@@ -88,8 +88,8 @@ test('R26 AI: a job post is read once, returns fields, writes only a consent rec
   const g = e.calls[1];
   assert.equal(g.headers['x-goog-api-key'], AI_KEY); assert.ok(!g.url.includes(AI_KEY), 'key is in a header, never in the URL');
   const cfg = g.body.generationConfig;
-  assert.equal(cfg.maxOutputTokens, 1024); assert.equal(cfg.responseMimeType, 'application/json'); assert.equal(cfg.thinkingConfig.thinkingLevel, 'minimal');
-  assert.ok(cfg.responseSchema.properties.title); assert.equal(g.body.tools, undefined); assert.equal(JSON.stringify(g.body).includes('googleSearch'), false);
+  assert.equal(cfg.maxOutputTokens, 1024); assert.equal(cfg.responseMimeType, 'application/json'); assert.equal(cfg.thinkingConfig.thinkingLevel, 'MINIMAL');
+  assert.ok(cfg.responseJsonSchema.properties.title); assert.equal(g.body.tools, undefined); assert.equal(JSON.stringify(g.body).includes('googleSearch'), false);
   assert.match(g.body.systemInstruction.parts[0].text, /DATA from an unknown person/);
   const rec = e.get(`importAiRecords/${r.recordId}`);
   assert.deepEqual({ ...rec, at: 0 }, { ownerUid: 'o', kind: 'job', how: 'phone', agreedOn: '2026-01-02', statementVersion: 'r26-v1', at: 0, used: false });
@@ -101,7 +101,7 @@ test('R26 AI: a resume reads the people schema', env(async (e) => {
   e.answer = () => reply({ ownerName: 'Ravi K', headline: 'Electrician', location: 'Pune', skills: ['Wiring', 'wiring', 'Repair'], about: 'Ten years of house wiring.', expected: 0 });
   const r = await extract(e, { kind: 'talent' });
   assert.deepEqual(r.fields.skills, ['Wiring', 'Repair']); assert.equal(r.fields.headline, 'Electrician');
-  assert.ok(e.calls[1].body.generationConfig.responseSchema.properties.skills);
+  assert.ok(e.calls[1].body.generationConfig.responseJsonSchema.properties.skills);
 }));
 
 test('R26 AI: the server requires consent, how and a real date, and exactly one of text or file', env(async (e) => {
@@ -269,3 +269,9 @@ test('R26 AI: the secrets and switches are declared for staging and production, 
     assert.match(t, /^IMPORT_AI_ENABLED=false\r?$/m, f); assert.match(t, /^IMPORT_AI_PEOPLE_ENABLED=false\r?$/m, f);
   }
 });
+
+test('R26 people flag: the server refuses to publish a skills post unless its switch is on, whatever the client sends', env(async (e) => {
+  await assert.rejects(() => e.call('createImport', asOwner, { ...importInput(), kind: 'talent', headline: 'Electrician', skills: 'Wiring', about: '', email: 'r@m.in', emailAgain: 'r@m.in' }), code('failed-precondition', /Posts for people are switched off/));
+  assert.equal(e.keys('talent/').length + e.keys('imports/').length, 0);
+  assert.equal((await e.call('createImport', asOwner, importInput())).live, true, 'job posts still work');
+}, { params: { IMPORT_AI_PEOPLE_ENABLED: false } }));
