@@ -91,14 +91,14 @@ test('wallet shows a transaction history with status, accessible', async ({ page
 test('R18 sign in with Google, and with a phone code, in demo mode (all methods enabled by flag)', async ({ page, context }) => {
   await withSigninMethods(context, ['email', 'google', 'phone']);
   await page.goto('/#/signin'); await page.click('button:has-text("Use Google")');
-  await openMenu(page); await expect(page.locator('nav >> text=Sign out')).toBeVisible();
+  await expect(page.locator('#acct-btn')).toBeVisible();
   await signOut(page);
   await page.goto('/#/signin'); await page.fill('#tel', '9876543210'); await page.click('button:has-text("Send code")');
   await expect(page.locator('#code')).toBeVisible();
   await page.fill('#code', '000000'); await page.click('button:has-text("Verify")');
   await expect(page.locator('#err')).toContainText('not right');
   await page.fill('#code', '123456'); await page.fill('#pname', 'Ravi'); await page.click('button:has-text("Verify")');
-  await openMenu(page); await expect(page.locator('nav >> text=Sign out')).toBeVisible();
+  await expect(page.locator('#acct-btn')).toBeVisible();
 });
 
 test('R19: scam wording is rejected with a visible message on the job and skills forms, nothing is charged; honest wording posts', async ({ page }) => {

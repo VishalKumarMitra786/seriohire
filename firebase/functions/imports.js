@@ -7,7 +7,7 @@ const { OWNER_POSTS_PER_DAY } = require('./owner');
 const mailcap = require('./mailcap');
 
 const DAY = 864e5;
-const LIMITS = { emailsPerDay: 90, perAddressDays30: 3, resends: 3, skillsPerDay: 10, postDays: 30, pendingDays: 7, claimDays: 90, tokenDays: 90, keepDays: 365, heldDays: 10, reportsToHide: 3, batch: 500, listPage: 50, activityPerDay: 1, activityPerPost: 5, activityBudgetDay: 50 };
+const LIMITS = { emailsPerDay: 90, perAddressDays30: 3, resends: 3, skillsPerDay: 10, postDays: 30, pendingDays: 7, claimDays: 90, tokenDays: 90, keepDays: 365, heldDays: 10, reportsToHide: 3, batch: 500, listPage: 50, activityPerDay: 1, activityPerPost: 5, activityBudgetDay: 50, claimCallsPerDay: 60 };
 const HOW = ['email', 'message', 'phone', 'in-person'];
 const STATEMENT_VERSION = 'r26-v1';
 const REMOVED = 'Removed post';
@@ -115,12 +115,12 @@ function activityNotice(kind, { claimLink, removeLink, date }) {
 }
 
 // One REST call to Resend (no SDK). definite = the provider certainly did not accept the message.
-async function resendSend({ apiKey, to, subject, text, idempotencyKey, fetchImpl = fetch }) {
+async function resendSend({ apiKey, to, from = FROM, subject, text, idempotencyKey, fetchImpl = fetch }) {
   let res;
   try {
     res = await fetchImpl('https://api.resend.com/emails', { method: 'POST', signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ from: FROM, to: [to], reply_to: REPLY_TO, subject, text }) });
+      body: JSON.stringify({ from, to: [to], reply_to: REPLY_TO, subject, text }) });
   } catch (e) { return { ok: false, code: e && e.name === 'TimeoutError' ? 'timeout' : 'network', definite: false }; }
   if (res.ok) return { ok: true };
   return { ok: false, code: `http_${res.status}`, definite: res.status >= 400 && res.status < 500 && res.status !== 409 };
@@ -148,13 +148,16 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
   const NOT_ALLOWED = 'On this site, email can go only to owner addresses.';
 
   // Email limits: 90 a day in total, and per address 1 a day and 3 in 30 days. Resends count (N5).
-  function takeSlot(use, usage, t) {
+  function takeSlot(use, usage, t, act) {
     const times = ((use && use.times) || []).filter((x) => t - x < 30 * DAY);
     if (times.some((x) => t - x < DAY)) throw err('Only one notice a day can go to this address. Try tomorrow.', 'resource-exhausted');
     if (times.length >= LIMITS.perAddressDays30) throw err('This address already had 3 notices in 30 days.', 'resource-exhausted');
-    if (((usage && usage.live) || 0) >= LIMITS.emailsPerDay) throw err('Today’s email limit is used up. Try tomorrow.', 'resource-exhausted');
+    if (((usage && usage.live) || 0) + ((act && act.n) || 0) >= LIMITS.emailsPerDay) throw err('Today’s email limit is used up. Try tomorrow.', 'resource-exhausted');
     return { use: { times: [...times, t], last: t }, live: ((usage && usage.live) || 0) + 1 };
   }
+  // R28: the same free plan carries the update emails, so every send also takes a slot from the shared budget.
+  const budgetRef = () => db.doc(mailcap.BUDGET);
+  const takeBudget = (snap, t) => { const next = mailcap.reserve(snap.data(), t, 'import'); if (!next) throw err('Today’s email limit is used up. Try tomorrow.', 'resource-exhausted'); return next; };
   const newSend = (key, id, t) => {
     const nonce = crypto.randomBytes(24).toString('base64url');
     return { pending: { nonce, at: t, day: dayOf(t) }, token: { hash: sha256(tokenFor(key, id, nonce)), expires: t + LIMITS.tokenDays * DAY, scope: 'remove' } };
@@ -189,12 +192,13 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     const base = { owner: uid, addedByOwner: true, unclaimed: true, ownerFree: true, currency: 'INR', open: false, created: t, expires: t + LIMITS.postDays * DAY };
     const post = kind === 'job' ? { ...base, ...f, current: 0, jdPath: null, reporters: [] } : { ...base, ...f, laidOff: false };
     await db.runTransaction(async (tx) => {
-      const [user, stop, use, usage] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t)))]);
+      const [user, stop, use, usage, mail, act] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef()), tx.get(dayRef(`a-${dayOf(t)}`))]);
       if (!user.exists || user.data().blocked === true || user.data().deleted === true) throw err('Your account cannot publish.', 'permission-denied');
       if (stop.exists) throw err('That address asked us not to email it.');
       const skills = (usage.data() && usage.data().skills) || 0;
       if (kind === 'talent' && skills >= LIMITS.skillsPerDay) throw err(`Daily limit reached: ${LIMITS.skillsPerDay} skills posts.`, 'resource-exhausted');
-      const slot = takeSlot(use.data(), usage.data(), t);
+      const slot = takeSlot(use.data(), usage.data(), t, act.data());
+      tx.set(budgetRef(), takeBudget(mail, t));
       tx.set(ref, post);
       tx.set(impRef(id), { kind, status: 'pending', email, emailHash, claimHash: claimHashOf(c.hashKey, email), tokens: [s.token], pendingSend: s.pending, createdBy: uid, created: t, claimEndsAt: t + LIMITS.claimDays * DAY,
         sends: 0, resends: 0, lastSentAt: 0, stopEmails: false, lastEmailError: '', endedAt: 0, nextCheck: t + LIMITS.pendingDays * DAY });
@@ -269,8 +273,9 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       const t = now();
       // A recent unfinished send is retried as it was (same idempotency key; the provider keeps keys for 24 hours).
       if (imp.pendingSend && t - imp.pendingSend.at < 23 * 36e5) { tx.update(impRef(id), { resends: imp.resends + 1 }); return; }
-      const [use, usage] = await Promise.all([tx.get(useRef(imp.emailHash)), tx.get(dayRef(dayOf(t)))]);
-      const slot = takeSlot(use.data(), usage.data(), t); const s = newSend(c.hashKey, id, t);
+      const [use, usage, mail, act] = await Promise.all([tx.get(useRef(imp.emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef()), tx.get(dayRef(`a-${dayOf(t)}`))]);
+      const slot = takeSlot(use.data(), usage.data(), t, act.data()); const s = newSend(c.hashKey, id, t);
+      tx.set(budgetRef(), takeBudget(mail, t));
       tx.update(impRef(id), { resends: imp.resends + 1, pendingSend: s.pending, tokens: [...(imp.tokens || []).filter((k) => k.expires > t), s.token] });
       tx.set(useRef(imp.emailHash), slot.use);
       tx.set(dayRef(dayOf(t)), { live: slot.live, skills: (usage.data() && usage.data().skills) || 0, at: t });
@@ -470,13 +475,18 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     return email ? claimHashOf(c.hashKey, email) : null;
   }
   // Claim and "Not mine" need a real account that is neither deleted nor blocked (the welcome gift and refunds use the same test).
+  // A small daily cap per member on the three claim calls (R26 review L4). Only counted once the address check passes, so a default deploy writes nothing.
+  async function capMember(uid) {
+    const ref = dayRef(`m-${uid}-${dayOf(now())}`);
+    await db.runTransaction(async (tx) => { const s = await tx.get(ref); const n = ((s.data() || {}).n || 0) + 1; if (n > LIMITS.claimCallsPerDay) throw err('Too many tries today. Try tomorrow.', 'resource-exhausted'); tx.set(ref, { n, at: now() }); });
+  }
   const active = (u) => !!u && u.deleted !== true && u.blocked !== true;
   const needActive = async (uid) => { if (!active((await db.doc(`users/${uid}`).get()).data())) throw err('Your account cannot do this.', 'permission-denied'); };
 
   // Check at sign-in: posts added for the signed-in, verified address that are still waiting. One query by hash. Nothing but the title and name is returned:
   // no application, resume or invitation is shown before the person chooses "This is mine".
   async function listMine(uid, token) {
-    const h = claimerHash(token); if (!h) return { imports: [] };
+    const h = claimerHash(token); if (!h) return { imports: [] }; await capMember(uid);
     if (!active((await db.doc(`users/${uid}`).get()).data())) return { imports: [] };
     const t = now(); const snap = await db.collection('imports').where('claimHash', '==', h).get();
     const rows = [];
@@ -490,7 +500,7 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
 
   // "This is mine". One transaction moves the post and turns the remove tokens into stop-email-only tokens; the held rows follow in batches.
   async function claim(uid, token, id) {
-    validId(id); const h = claimerHash(token); if (!h) throw err(NOT_YOURS);
+    validId(id); const h = claimerHash(token); if (!h) throw err(NOT_YOURS); await capMember(uid);
     const done = await db.runTransaction(async (tx) => {
       const [imp, user] = await Promise.all([tx.get(impRef(id)), tx.get(db.doc(`users/${uid}`))]);
       const i = imp.data(); if (!i) throw err(NOT_YOURS);
@@ -513,7 +523,7 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
 
   // "Not mine": the same removal as the person's own remove link (a claimed post can never be removed this way), and the address is suppressed.
   async function reject(uid, token, id) {
-    validId(id); const h = claimerHash(token); if (!h) throw err(NOT_YOURS);
+    validId(id); const h = claimerHash(token); if (!h) throw err(NOT_YOURS); await capMember(uid);
     await needActive(uid);
     const i = (await impRef(id).get()).data();
     if (!i || i.status !== 'unclaimed' || !sameHash(i.claimHash, h)) throw err(NOT_YOURS);

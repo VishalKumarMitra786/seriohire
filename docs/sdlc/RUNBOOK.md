@@ -140,7 +140,7 @@ Delete and anonymise (filter each collection in the Firestore console by the fie
 
 6. `applications` where `applicant` = `<uid>`: delete the file named in `resumePath` from Storage, then delete the document. (Every resume of this member is under `resumes/<uid>/`.)
 7. `passkeys` where `uid` = `<uid>`: delete. Delete `passkeyUsers/<uid>` if it exists.
-8. `talent` where `owner` = `<uid>`: delete. `invites` where `talentOwner` = `<uid>`: delete.
+8. `talent` where `owner` = `<uid>`: delete. `invites` where `talentOwner` = `<uid>`: delete. Delete `notices/<uid>` and `emailQueue/<uid>` if they exist (R28).
 9. `ledger`, `payments` and `orders` where `uid` = `<uid>`: change `uid` to the text `deleted`. Do not delete these rows.
 10. `users/<uid>`: set `deleted` = true (boolean), `deletedAt` = current time in ms (number), `name` = empty text, `credits` = 0 (number). Keep the document.
 11. Authentication > Users: delete the account.
@@ -190,6 +190,33 @@ GO / NO-GO check on staging before anything else (ADR 0003 section 15, item 1). 
 5. Also confirm on staging: the real client address header (the passkey rate limit uses the LAST `x-forwarded-for` entry; check it is the caller and not a Google address, otherwise all members share one limit), and test on a real phone and a laptop (Touch ID or Windows Hello, a synced passkey, a phone by QR code), the autofill suggestion in Chrome and Safari, and an in-app browser (it should simply hide the passkey button).
 
 Turning it off again: set `PASSKEY_ENABLED=false` in the env file and redeploy functions (callables refuse at once), and remove `'passkey'` from `SIGNIN_METHODS` in the deployed config. Passkey records stay in Firestore and work again when turned back on. Account deletion removes a member's passkeys.
+
+## Update emails (R28, ADR 0006)
+**State: the "new" counts are on; email is off in staging and production.**
+
+| Switch (`firebase/functions/env/<environment>.env`) | Default | Means |
+|---|---|---|
+| `UPDATE_EMAIL_ENABLED` | false | updates are queued and sent once a day. Off: nothing is queued or sent |
+| `UPDATE_EMAIL_ANYONE` | false | false: only `OWNER_EMAILS` addresses get them. True in production only |
+
+Deploying R28 (switches off): run the secrets workflow (functions) first, then the deploy workflow for rules and site together. The secrets workflow moves the `refundUnanswered` schedule to 09:00 India time; that task also sends the update emails.
+
+Turn email on in staging:
+1. Check the sending domain `notify.seriohire.com` is verified in Resend with open and click tracking OFF (steps 1 and 2 under Owner import).
+2. In the GitHub `staging` environment check the secrets `RESEND_API_KEY`, `OWNER_EMAILS` and `IMPORT_HASH_KEY`. The last one signs the stop link: a long random value, at least 32 characters (command under Owner import). Empty means nothing is ever sent.
+3. In a small PR set `UPDATE_EMAIL_ENABLED=true` in `firebase/functions/env/staging.env` (leave `UPDATE_EMAIL_ANYONE=false`) and change the matching expectation in `tests/unit/updates.test.mjs`.
+4. Run "Set secrets and deploy functions (staging)" with deploy = `true`.
+5. Test: sign in with an owner address and post a job; from a second account apply to it. Do this after step 4: only updates made while the switch is on are queued. Do not open My jobs before the next step, or there is nothing new to send.
+6. Google Cloud console > Cloud Scheduler > `firebase-schedule-refundUnanswered-asia-south1` > Force run. The log says `update emails sent 1`.
+7. Check the email at the owner address (SPF, DKIM and DMARC pass), open the stop link signed out, press "Stop emails", then turn it back on at `#/emails`. A second Force run the same day sends nothing to that person.
+
+Production: only after staging passes, set both switches true in `production.env` by the same steps. Checklist for production: (1) `RESEND_API_KEY`, `OWNER_EMAILS` and a real `IMPORT_HASH_KEY` (32+ characters) are set in the GitHub `production` environment; (2) in the same PR, change the matching expectation in `tests/unit/updates.test.mjs` for `production.env`; (3) run the production secrets workflow with deploy = `true`; (4) repeat the test in steps 5 to 7 with an owner address before opening it to everyone with `UPDATE_EMAIL_ANYONE=true`.
+
+Running it:
+- Add `UPDATE EMAIL FAILED` to the log alert.
+- Weekly: bounces and complaints in the Resend dashboard (complaints under 0.08%, bounces under 4%).
+- The code counts per project (`mailBudget/shared`: 95 a day, 2,900 in 31 days), but the Resend free quota is per account, shared by staging and production.
+- Turn off in a hurry: set `UPDATE_EMAIL_ENABLED=false` and redeploy functions, or revoke the key in Resend. Stop links keep working.
 
 ## Owner import (R26, ADR 0004)
 **State: publish, notice, removal, claim (parts 1 and 3) and the 10-day return (part 4) are built; AI fill is a separate change. All switches are off in staging and production. Keep them off in production until the staging checks below pass, the legal advice named in ADR 0004 is in, and the production go-live steps below are done.** A held application is delivered when the person claims, returned and its resume deleted 10 days after it was made, or returned at once if the post is removed, closed or hidden by reports.

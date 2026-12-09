@@ -15,6 +15,7 @@ Flow: user -> Hosting/CDN -> Functions -> Firestore + Storage. Payment: Razorpay
 - `stats/public`: `jobsPosted`, `applicants`, `offersMade` (integers; `offersMade` is not shown), `updated` (ms). `users/{uid}.applicantCounted` (Functions only) makes each person count once. The only publicly readable stats document (`get` only, no list); written only by Functions with blind increments inside the createJob / applyToJob / setApplicationStatus transactions; counters only ever increase (R23, ADR-007)
 - `statsMeta/{id}`: server-only; `backfill` marker `{done, cutoff, jobs, offers, applicants, at}` so the one-time backfill runs once
 - `applications/{id}` also gains `offerCounted` (true after the first Offered) and `offeredAt`, written only by Functions; the browser cannot write an application at all (status changes use the `setApplicationStatus` callable)
+- `notices/{uid}` (R28): `jobs`, `invites`, `status{applicationId: true}`; Functions add, the member reads and clears their own. `emailQueue/{uid}` and `mailBudget/shared` are server only. `users/{uid}.emailOff` is the member's email setting
 Indexes: jobs(open, expires), applications(applicant, created), applications(jobOwner, created), jobs(owner, created); vector index on jobs.embedding.
 
 ## ADRs
@@ -36,6 +37,8 @@ Indexes: jobs(open, expires), applications(applicant, created), applications(job
 
 **ADR-009 Owner import (first slice built, switched off).** Owner publishes labelled posts with a consent record; the person is emailed (Resend, recommended) and takes ownership by signing in with that address and confirming "This is mine"; applications and invitations are held until then; after 10 days unclaimed, a job application's credit returns and its resume is deleted; optional Gemini filling with a separate billed key; no source resume storage. Full text: `docs/sdlc/adr/0004-owner-import.md`.
 **ADR-010 Monthly spend pause.** Cloud Billing budget to Pub/Sub to a function that writes `spendState/current` (server only) and `siteStatus/public` (`paused` only); the functions refuse new paid actions and AI calls while paused; not a hard cap. Full text: `docs/sdlc/adr/0005-spend-pause.md`.
+
+**ADR-011 Updates (R28; email switched off).** Per-member "new" counts written with the action; one grouped email a day inside an existing scheduled function; fixed text, stop link, one shared email budget. Full text: `docs/sdlc/adr/0006-updates.md`.
 
 ## Threat model (summary)
 Fake credits (blocked by server-only writes + signed webhook); spam and scams (fees, caps, content screening, reports); resume leakage (private bucket, signed links, retention); XSS (escape all output, JSON-LD escaped); abuse of search (rate limit, cache); account takeover (verified email link, App Check planned).

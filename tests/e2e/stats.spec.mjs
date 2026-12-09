@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { openMenu } from './nav.mjs';
+import { openMenu, openAccount } from './nav.mjs';
 // R23 home page totals: two calendar cards, Jobs and Applicants (docs/design/DESIGN-SYSTEM.md). Demo mode. One project: viewports are set inside.
 const demoOnly = (ctx) => ctx.route('**/js/config.local.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export default {};' }));
 test.beforeEach(async ({ context }, info) => { test.skip(info.project.name !== 'desktop', 'sets its own viewports'); await demoOnly(context); });
@@ -36,7 +36,7 @@ test('member home has the cards under the quick links; other pages and search re
   await seed(page, MANY); await quick(page, 'asha@x.com', 'Asha Rao');
   await page.goto('/#/'); await expect(page.locator('.welcome nav.quick + section.stats')).toBeVisible();
   for (const r of ['#/wallet', '#/post', '#/my', '#/terms', '#/privacy', '#/?q=cook&loc=']) { await page.goto('/' + r); await expect(page.locator('h1')).toBeVisible(); await expect(box(page), r).toHaveCount(0); }
-  await openMenu(page); await page.click('#out'); await page.goto('/#/signin'); await expect(page.locator('#email')).toBeVisible(); await expect(box(page)).toHaveCount(0);
+  await openAccount(page); await page.click('#out'); await page.goto('/#/signin'); await expect(page.locator('#email')).toBeVisible(); await expect(box(page)).toHaveCount(0);
 });
 
 test('nothing yet: the invitation and no zero; 1 shows as 1; a zero card is not shown', async ({ page }) => {
@@ -99,7 +99,7 @@ for (const width of [320, 390, 1280]) {
 
 test('end to end counting: a post and a first application change the numbers on reload; a second application does not', async ({ page }) => {
   const pdf = { name: 'cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') };
-  const out = async () => { await openMenu(page); await page.click('#out'); };
+  const out = async () => { await openAccount(page); await page.click('#out'); };
   const post = async (title) => { await page.goto('/#/post'); await page.fill('#t', title); await page.fill('#l', 'Pune'); await page.fill('#d', 'Cook lunch for ten people.'); await page.click('button:has-text("Post job")'); await expect(page.locator('h1')).toHaveText('My jobs'); };
   const applyNth = async (n) => { await page.goto('/#/'); await page.locator('.cards .btn:has-text("Apply")').nth(n).click(); await page.setInputFiles('#r', pdf); await page.click('button:has-text("Submit application")'); await expect(page.locator('h1')).toHaveText('My applications'); };
   const home = async () => { await page.goto('/#/'); await page.reload(); await expect(box(page)).toBeVisible(); };

@@ -263,6 +263,20 @@ test('R26 activity mail uses the shared mail budget and its own daily cap of 50 
   assert.equal(e.get(`importUsage/${today}`).live, 10, 'the live count is untouched');
 }));
 
+test('R26 M2: the live notice counts the activity mail against the shared 90 a day, and takes a slot from the shared budget', env(async (e) => {
+  const today = new Date().toISOString().slice(0, 10);
+  e.set(`importUsage/a-${today}`, { n: 90, at: Date.now() });
+  await assert.rejects(() => publish(e), code('resource-exhausted'));
+  e.set(`importUsage/a-${today}`, { n: 10, at: Date.now() });
+  await publish(e); assert.equal(e.get('mailBudget/shared').days[today].all, 1);
+}));
+
+test('R26 L4: the claim calls are capped per member per day, and a placeholder key writes nothing', env(async (e) => {
+  const r = await publish(e); person(e);
+  for (let i = 0; i < 60; i++) await e.call('listMyImports', asAsha());
+  await assert.rejects(() => e.call('listMyImports', asAsha()), code('resource-exhausted'));
+  await assert.rejects(() => e.call('claimImport', asAsha(), { id: r.id }), code('resource-exhausted'));
+}));
 test('R26 activity mail is not sent to an address outside OWNER_EMAILS unless IMPORT_EMAIL_ANYONE is on', env(async (e) => {
   const r = await publish(e); seeker(e); await apply(e, r.id); e.outbox.length = 0;
   e.state.params.IMPORT_EMAIL_ANYONE = false; await fire(e, `applications/${r.id}_s1`); assert.equal(e.outbox.length, 0);

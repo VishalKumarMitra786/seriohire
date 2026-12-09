@@ -32,7 +32,7 @@ const PK_FAIL = 'That did not work. Try again, or send yourself a sign-in link.'
 const setBy = (v) => { try { v ? sessionStorage.setItem('jb_by', v) : sessionStorage.removeItem('jb_by'); } catch { /* storage may be blocked */ } };
 export function createStore(cfg) {
   const app = initializeApp(cfg), auth = getAuth(app), db = getFirestore(app), storage = getStorage(app), fns = getFunctions(app, 'asia-south1');
-  let cur = null, statsOnce = null, paused = false, pausedAt = 0, mineOnce = null, mineUid = '';
+  let cur = null, statsOnce = null, newsAt = null, paused = false, pausedAt = 0, mineOnce = null, mineUid = ''; // newsAt: R28 counts, { uid, at, v }
   // R27: the one public flag, read at most once a minute. A failed or slow read means "not paused": the server still decides.
   const sitePaused = async () => {
     if (Date.now() - pausedAt < 60000) return paused;
@@ -256,6 +256,23 @@ export function createStore(cfg) {
     previewImport: (ref) => call('previewImport', { ref }),
     removeImport: (ref) => call('removeImport', { ref }),
     stopImportEmail: (ref) => call('stopImportEmail', { ref }),
+    // R28: one small document, read at most once a minute (and when My jobs or My applications opens). No listener.
+    async newCounts(fresh) {
+      const u = auth.currentUser; if (!u || !cur) return null;
+      if (!fresh && newsAt && newsAt.uid === u.uid && Date.now() - newsAt.at < 60000) return { ...newsAt.v };
+      try {
+        const d = (await getDoc(doc(db, 'notices', u.uid))).data() || {};
+        newsAt = { uid: u.uid, at: Date.now(), v: { jobs: Number(d.jobs) || 0, invites: Number(d.invites) || 0, status: Object.keys(d.status || {}).length } };
+        return { ...newsAt.v };
+      } catch { return null; }
+    },
+    async seenNews(kinds) {
+      const id = uid();
+      await updateDoc(doc(db, 'notices', id), Object.fromEntries(kinds.map((k) => [k, k === 'status' ? {} : 0])));
+      if (newsAt && newsAt.uid === id) kinds.forEach((k) => { newsAt.v[k] = 0; });
+    },
+    async setEmailUpdates(on) { await updateDoc(doc(db, 'users', uid()), { emailOff: on !== true }); cur.emailOff = on !== true; },
+    stopUpdateEmail: (ref) => call('stopUpdateEmail', { ref }),
     async resumeFile(applicationId) { const r = await call('getFileUrl', { applicationId }); return { url: r.url, name: 'resume' }; },
   };
 }

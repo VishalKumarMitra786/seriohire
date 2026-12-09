@@ -78,8 +78,8 @@ test('keyboard order follows the screen; card titles are h3; search moves focus 
   await signIn(page); await post(page, 'Welder');
   await page.focus('h1');
   const order = []; const name = () => page.evaluate(() => document.activeElement.id || document.activeElement.textContent.trim());
-  for (let i = 0; i < 9; i++) { await page.keyboard.press('Tab'); order.push(await name()); }
-  expect(order).toEqual(['Buy credits', 'Post job', 'Post skills', 'Find people', 'My jobs', 'My applications', 'Credits', 'q', 'loc']);
+  for (let i = 0; i < 10; i++) { await page.keyboard.press('Tab'); order.push(await name()); }
+  expect(order).toEqual(['Buy credits', 'Post job', 'Post skills', 'Find people', 'My jobs', 'My applications', 'Credits', 'Email updates', 'q', 'loc']);
   await page.keyboard.press('Tab'); expect(await name()).toBe('go');
   await expect(page.locator('.cards h3.ct').first()).toHaveText('Welder');
   await page.fill('#q', 'Welder'); await page.keyboard.press('Enter');
