@@ -1,8 +1,36 @@
-# Production launch checklist (R22)
+﻿# Production launch checklist (R22)
 
 Design and cost: `docs/sdlc/adr/0001-production-environment.md`. Operating procedures: `docs/sdlc/RUNBOOK.md`. Staging project: `seriohire-staging`. Production project: `seriohire` (the id is written into the workflows, `.firebaserc`, `scripts/render-firebase-config.mjs` and the CSP). Site: `https://seriohire.com` (apex is canonical; `www` redirects to it).
 
 Never paste real keys, secrets or the service-account file into chat, git, docs or PR text. They go only into GitHub environment secrets and the Razorpay/Firebase/Google consoles.
+
+## Launch board (update the status as each line is done; nothing is skipped)
+Order matters. "Clock" marks the long waits to start early. Status: DONE, DOING, TODO, WAIT.
+
+| # | Step | Who | Status |
+|---|---|---|---|
+| A1 | Project `seriohire`, Blaze, Firestore, Storage (Mumbai), email-link sign-in, web app, `github-deployer` | Owner | DONE (8 Dec 2026) |
+| A2 | GitHub `production` environment with reviewer = owner, main only, and all secrets: FIREBASE_SERVICE_ACCOUNT, FIREBASE_WEB_CONFIG, RAZORPAY_KEY_ID/SECRET/WEBHOOK_SECRET (live), GEMINI_API_KEY, GEMINI_IMPORT_API_KEY, RESEND_API_KEY, OWNER_EMAILS, IMPORT_HASH_KEY (own value, never the staging one) | Owner | DONE |
+| A3 | Enable these Google APIs in `seriohire` before the first functions deploy (the deploy account cannot enable them): Secret Manager, Cloud Build, Cloud Functions, Artifact Registry, Cloud Run Admin, Eventarc, Pub/Sub, Cloud Scheduler, Cloud Billing (the spend pause), IAM Service Account Credentials. Link pattern: `https://console.cloud.google.com/apis/library/<name>.googleapis.com?project=seriohire` with names secretmanager, cloudbuild, cloudfunctions, artifactregistry, run, eventarc, pubsub, cloudscheduler, cloudbilling, iamcredentials | Owner | DONE 10 Dec 2026 (a missing one stops the deploy with "Permissions denied enabling <name>"; add it here) |
+| A3b | Give the default compute service account (`<project number>-compute@developer.gserviceaccount.com`, project number 791984012716) the role Artifact Registry Writer. Without it every function build fails with "failed to ensure registry read/write access to asia-south1-docker.pkg.dev". Two other first-deploy errors need only a rerun a few minutes later: "Permission denied while using the Eventarc Service Agent" and "Could not create bucket gcf-v2-sources" | Owner | DONE 10 Dec 2026 |
+| A4 | `github-deployer` also needs Pub/Sub Editor (without it only `spendBudgetAlert` fails: "Unexpected error creating Pub/Sub topic") and, only for the first functions deploy, Project IAM Admin | Owner | DONE 10 Dec 2026 |
+| A5 | Run "Set secrets and deploy functions (production)", approve. If it fails on an API or a role, fix it and rerun the failed job ("Re-run failed jobs" keeps the same run page) | Owner | DONE 10 Dec 2026 (6 reruns) |
+| A6 | IAM Service Account Credentials API on, and Service Account Token Creator for the compute account on itself (signed resume links) | Owner | DONE 10 Dec 2026 |
+| A7 | Razorpay live webhook (URL copied from Firebase, never typed) with events payment.captured, refund.processed, payment.dispute.created, payment.dispute.lost; failure emails on. The webhook secret is a string the owner makes up and stores in both GitHub (production) and Razorpay; if lost, make a new one, update both, and rerun the production secrets workflow | Owner | DONE 10 Dec 2026 |
+| A8 | "Deploy production" (rules and site), check indexes Enabled (`/jobs` and `/sitemap.xml` answer 500 until the indexes finish building, a few minutes). If the approval page shows a GitHub 500 error, start a fresh run | Owner | DONE 10 Dec 2026 |
+| A9 | Remove Project IAM Admin and Pub/Sub Editor from `github-deployer`; run both production workflows once more | Owner | DONE 10 Dec 2026 (secrets run passed without them) |
+| A10 | Domain `seriohire.com` in Firebase Hosting + GoDaddy records, `www` redirect, Auth authorized domains. GoDaddy: edit the `@` A record "Parked" to 199.36.158.100, add TXT `@` `hosting-site=seriohire`, keep NS, SOA, MX (ImprovMX), SPF, `notify` and DMARC records. | Owner | DOING. DNS verified from outside 10 Dec 2026; certificate pending (up to 24 h) |
+| A11 | Add `seriohire.com` as the website in Razorpay and wait for approval | Owner | TODO. Clock: 24 to 48 h, start the moment A10 shows Connected |
+| A12 | Restrict the Firebase browser API key to the site addresses | Owner | TODO |
+| A13 | Budget: Rs 5,000 per month, counting usage BEFORE credits, connected to Pub/Sub topic `seriohire-budget` in project `seriohire`; check `spendState/current` appears within a day | Owner | TODO |
+| A14 | Monitoring: log alert (RUNBOOK query), uptime check on `https://seriohire.com/robots.txt`, Razorpay failed-webhook emails; add `IMPORT MOVE FAILED` and `HELD REFUND FAILED` to the log alert | Owner | TODO |
+| A15 | Security: 2-step verification on Gmail, GoDaddy, ImprovMX, GitHub; delete the ImprovMX catch-all; `support@` not in OWNER_EMAILS | Owner | TODO |
+| A16 | Import for production: owner decides the switches; real Resend sending domain checked, open and click tracking stay off (no tracking subdomain), real IMPORT_HASH_KEY set once and never changed; staging import test passed first | Owner + Claude | TODO |
+| A17 | Smoke test below with a real Rs 10 payment and refund; release note by the release-engineer | Claude + Owner | TODO |
+| A18 | Search Console, sitemap, announce | Owner | TODO |
+| A19 | February 2027: move both projects to the "SerioHire Individual" billing account, before 3 March 2027 | Owner | WAIT |
+
+Rule for this board: each line changes only when the owner or Claude has seen the result, not when it was started.
 
 ## Where the code stands
 | Item | State |
@@ -88,3 +116,4 @@ Same steps as RUNBOOK "Rollback", repeated here for launch day.
 - The exact role list of the staging deploy account.
 - Whether the GitHub plan allows required reviewers on the `production` environment.
 - GoDaddy email forwarding price; Razorpay activation time and what it asks to see on the site.
+
