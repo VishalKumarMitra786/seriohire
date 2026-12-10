@@ -37,4 +37,31 @@ Low
 ## Before turning it on
 Staging: confirm the paid tier and a budget alert on the key's project, enable `IMPORT_AI_ENABLED` with owner addresses only, run the RUNBOOK checks (pasted job post, PDF, DOCX, an injection test document). Watch the first real response shape (`responseJsonSchema`, `thinkingLevel`), as the ADR says. Production: job posts only, people flag false.
 
+## Follow-up after merge with claim (c78d84a)
+
+Merge commit c78d84a joins origin/main ff31246 (R26 parts 3 and 4 claim and refund, R28) into the AI fill branch. Both sides were compared with git diff origin/main HEAD and git diff c78d84a^2 c78d84a, not only the three-dot form.
+
+### What I compared
+- git diff origin/main HEAD over irebase, public/js and 	ests/unit/claim.test.mjs shows only the AI additions. The main-side comparison lists the same 24 AI files and nothing else, so the merge added nothing beyond the two sides. No claim, refund, R28 or R27 line is removed.
+- irebase/firestore.rules, public/js/claim-ui.js, public/js/import-rules.js: identical to origin/main (empty diff).
+
+### Protections still present
+- imports.js publish transaction: one Promise.all reads user, suppression, address use, day usage, the shared mail budget (udgetRef), the daily activity doc (-<day>) and the AI record (only when an id is sent). 	akeSlot, 	akeBudget and 	x.set(budgetRef(), ...) are intact in both create and esend. checkAiRecord still demands same owner, same kind, used !== true and under 24 hours, and the record is marked used with postId in the same transaction (single use). greedAi comes from the record. The people gate sits before any write.
+- index.js: extractImport sits beside listMyImports, claimImport, ejectImport, the activity triggers, previewImport, emoveImport, stopImportEmail and efundUnanswered; none was lost. listImports still takes fter (paged, startAfter). ownerCheck returns the AI flags only to an owner with import on. AI housekeeping runs in its own try before the claim housekeeping.
+- import-ai.js (unchanged by the merge): key only in the x-goog-api-key header; caps 25 per owner and 50 global, read and written in one transaction before any call; consent record holds no content; nothing from the document is stored or logged; output screened; 7,000 token limit.
+- store-firebase.js and store-import-demo.js: only the AI additions. legal.js: the Gemini processor paragraph is present and the claim and refund wording from main is untouched.
+- 	ests/unit/claim.test.mjs: the one change adds IMPORT_AI_PEOPLE_ENABLED: true to the params so its skills-post cases still run under the new people gate. No assertion is weakened; the gate itself is covered by import-ai.test.mjs.
+- Env files (local, staging, production): IMPORT_AI_ENABLED=false and IMPORT_AI_PEOPLE_ENABLED=false in all three; existing import switches unchanged.
+
+### What I ran
+- 
+ode scripts/secret-scan.mjs: 231 files clean.
+- import-ai, import and claim unit files: 90 of 90 pass.
+- All unit files with 
+ode --test tests/unit/: 345 of 355 pass. Failures are the known local ones (R5 currency, R21 CSS, R25 env hosts, R22 SITE_URL) plus five files that import the Firebase web SDK from an https URL and cannot load under plain 
+ode --test here (ERR_UNSUPPORTED_ESM_URL_SCHEME; passkey-client, qa-r16-r18, stats-client, store-firebase, R27 web store). None touch the merged server code. CI must be green. Not run: rules tests, e2e, any real Gemini call.
+
+### New findings
+None. M1 and L1 to L5 above stand unchanged. M1 must still be closed (paid tier confirmed) before the AI switch is turned on anywhere with real data.
+
 Verdict: PASS
