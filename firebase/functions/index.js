@@ -21,6 +21,10 @@ const IMPORT_ENABLED = defineBoolean('OWNER_IMPORT_ENABLED', { default: false })
 const IMPORT_EMAIL_ENABLED = defineBoolean('IMPORT_EMAIL_ENABLED', { default: false });
 const IMPORT_EMAIL_ANYONE = defineBoolean('IMPORT_EMAIL_ANYONE', { default: false });
 const imports = require('./imports');
+// R26 part 2: AI fill. Two more switches, both off by default: IMPORT_AI_ENABLED (job posts) and IMPORT_AI_PEOPLE_ENABLED (resumes, until legal advice).
+const GEMINI_IMPORT_KEY = defineSecret('GEMINI_IMPORT_API_KEY'); // billed-tier key, separate from GEMINI_API_KEY; a placeholder counts as missing
+const IMPORT_AI_ENABLED = defineBoolean('IMPORT_AI_ENABLED', { default: false });
+const IMPORT_AI_PEOPLE_ENABLED = defineBoolean('IMPORT_AI_PEOPLE_ENABLED', { default: false });
 const owner = require('./owner');
 const ownerOf = (req) => { try { return owner.isOwner(req.auth && req.auth.token, OWNER_EMAILS.value()); } catch { return false; } };
 
@@ -441,7 +445,8 @@ exports.claimWelcomeCredits = onCall({ maxInstances: 5 }, async (req) => {
 // importEnabled (R26) is told to owners only, and only while the switch is on; it decides whether the import link shows.
 exports.ownerCheck = onCall({ secrets: [OWNER_EMAILS], maxInstances: 5 }, async (req) => {
   need(req); const isOwner = ownerOf(req);
-  return isOwner && IMPORT_ENABLED.value() === true ? { owner: true, importEnabled: true } : { owner: isOwner };
+  if (!(isOwner && IMPORT_ENABLED.value() === true)) return { owner: isOwner };
+  return { owner: true, importEnabled: true, aiEnabled: IMPORT_AI_ENABLED.value() === true, peopleEnabled: IMPORT_AI_PEOPLE_ENABLED.value() === true };
 });
 
 // My transaction history: purchases (paid, pending, not completed), credit use, refunds. Built only from my own records.
@@ -505,7 +510,12 @@ const importer = () => importerInstance || (importerInstance = imports.createImp
   db, FieldValue: admin.firestore.FieldValue, HttpsError, screenPost, cleanSkills: tal.cleanSkills,
   deleteFile: (path) => delFile(path), countJob: (tx) => stats.countJob(tx, statsRef(), statInc), afterLive: embedJob, send: imports.resendSend,
   config: () => ({ enabled: IMPORT_ENABLED.value() === true, emailEnabled: IMPORT_EMAIL_ENABLED.value() === true, anyone: IMPORT_EMAIL_ANYONE.value() === true,
-    owners: secretValue(OWNER_EMAILS), resendKey: secretValue(RESEND_KEY), hashKey: secretValue(IMPORT_HASH_KEY), siteUrl: seo.siteOf(SITE_URL.value()) }),
+    peopleEnabled: IMPORT_AI_PEOPLE_ENABLED.value() === true, owners: secretValue(OWNER_EMAILS), resendKey: secretValue(RESEND_KEY), hashKey: secretValue(IMPORT_HASH_KEY), siteUrl: seo.siteOf(SITE_URL.value()) }),
+}));
+let importAiInstance = null;
+const importAi = () => importAiInstance || (importAiInstance = require('./import-ai').createImportAi({
+  db, HttpsError, assertOpen: () => spend.assertOpen(), screenPost, cleanSkills: tal.cleanSkills,
+  config: () => ({ enabled: IMPORT_ENABLED.value() === true, aiEnabled: IMPORT_AI_ENABLED.value() === true, peopleEnabled: IMPORT_AI_PEOPLE_ENABLED.value() === true, aiKey: secretValue(GEMINI_IMPORT_KEY) }),
 }));
 const needOwner = (req) => { const uid = need(req); if (!ownerOf(req)) throw new HttpsError('permission-denied', 'Owner only.'); return uid; };
 const IMPORT_SEND = { secrets: [OWNER_EMAILS, RESEND_KEY, IMPORT_HASH_KEY, GEMINI_KEY], maxInstances: 5 };
@@ -513,6 +523,7 @@ const IMPORT_OWNER = { secrets: [OWNER_EMAILS], maxInstances: 5, timeoutSeconds:
 const IMPORT_LINK = { maxInstances: 5, timeoutSeconds: 120 };
 exports.createImport = onCall(IMPORT_SEND, async (req) => { const uid = needOwner(req); await spend.assertOpen(); return importer().create(uid, req.data || {}); });
 exports.resendImportEmail = onCall(IMPORT_SEND, async (req) => { needOwner(req); await spend.assertOpen(); return importer().resend(req.data?.id); }); // can publish a post
+exports.extractImport = onCall({ secrets: [OWNER_EMAILS, GEMINI_IMPORT_KEY], maxInstances: 3, timeoutSeconds: 90 }, async (req) => { const uid = needOwner(req); return importAi().extract(uid, req.data || {}); });
 exports.listImports = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().list(req.data || {}); });
 exports.revokeImport = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().revoke(req.data?.id, { suppress: req.data?.suppress === true }); });
 exports.markImportBounced = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().bounced(req.data?.id); });
@@ -553,6 +564,7 @@ exports.stopUpdateEmail = onCall({ secrets: [IMPORT_HASH_KEY], maxInstances: 5 }
 // Orphans: uploads older than 2 days that no job (jdPath) or application (resumePath) points at.
 exports.cleanOrphanFiles = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540, memory: '512MiB' }, async () => {
   // R26 housekeeping: stale pending posts, interrupted removals, addresses past 90 days, records past 12 months.
+  try { await importAi().housekeeping(); } catch (e) { console.error('IMPORT AI HOUSEKEEPING FAILED'); } // AI records past 12 months
   try { const r = await importer().housekeeping(); console.log('import housekeeping', r.done, 'failed', r.failures); } catch (e) { console.error('IMPORT HOUSEKEEPING FAILED'); }
   const ref = new Set();
   (await db.collection('jobs').select('jdPath').get()).forEach((d) => d.data().jdPath && ref.add(d.data().jdPath));

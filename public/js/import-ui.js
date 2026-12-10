@@ -6,6 +6,8 @@ import { PAUSED_NOTE } from './home.js';
 const $ = (id) => document.getElementById(id);
 const STATUS = { pending: 'Not live', unclaimed: 'Live', claimed: 'Taken over', removing: 'Removing', removed: 'Removed' };
 const SEND_FAILED = 'The email was not sent, so the post is not live. Choose Send again.';
+const MAX_FILE = 2 * 1024 * 1024;
+const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const busy = (b, on) => { b.disabled = on; on ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'); };
 
@@ -20,7 +22,17 @@ function card(r, esc, canSend) {
       <button class="btn secondary" type="button" data-rm aria-label="Remove ${esc(r.title)}">Remove</button></div>` : ''}</article>`;
 }
 
+// R26 part 2: paste or upload, and an AI service pre-fills the form below. The owner checks it; nothing is published from here.
+const aiBox = () => `<fieldset id="ai"><legend>Fill it from a document (optional)</legend>
+      <p class="hint">Paste the text, or choose one PDF or DOCX file up to 2 MB. The form below is filled in for you to check. Nothing is published until you press Publish now.</p>
+      <label for="at">Paste the text <span class="hint">(up to 12,000 characters)</span></label><textarea id="at" maxlength="12000" rows="6" autocomplete="off"></textarea>
+      <label for="af">Or choose a file <span class="hint">(PDF or DOCX)</span></label><input id="af" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <label class="check"><input type="checkbox" id="c3"> <span>They agreed that this text is sent to Google's Gemini AI service to be read. We do not keep the document. Fill in how and when they agreed below.</span></label>
+      <button class="btn secondary" type="button" id="aigo">Fill the form</button>
+      <p id="aierr" class="error" role="alert" tabindex="-1"></p><p id="aimsg" role="status" tabindex="-1"></p></fieldset>`;
+
 export async function importView({ store, esc, render }) {
+  let aiId = ''; // record of the last AI fill (the server checks it again; it only says AI was used)
   const access = await store.importAccess();
   if (!access.owner) return { title: 'Add a post', html: '<div class="imp"><h1 id="h">Add a post</h1><p>This page is not available.</p><p><a href="#/">Go to jobs</a></p></div>' };
   let rows = null, next = null; try { const page = await store.listImports(); rows = page.imports; next = page.next ?? null; } catch { rows = null; }
@@ -28,7 +40,9 @@ export async function importView({ store, esc, render }) {
   const paused = await Promise.resolve(store.sitePaused?.()).then((p) => p === true, () => false);
   const form = paused ? PAUSED_NOTE : access.enabled ? `
     <form class="card" id="imf" novalidate>
-      <label for="ik">Post type</label><select id="ik"><option value="job">Job post</option><option value="talent">Person looking for work</option></select>
+      ${access.peopleEnabled ? '<label for="ik">Post type</label><select id="ik"><option value="job">Job post</option><option value="talent">Person looking for work</option></select>'
+        : '<h2 id="fh">Add a job post</h2><input type="hidden" id="ik" value="job">'}
+      ${access.aiEnabled ? aiBox() : ''}
       <label for="in" id="inl">Employer name</label><input id="in" maxlength="60" autocomplete="off">
       <label for="it" id="itl">Job title</label><input id="it" maxlength="80" autocomplete="off">
       <label for="il">Location <span class="hint">(city, country, or Remote)</span></label><input id="il" maxlength="80" autocomplete="off">
@@ -81,7 +95,7 @@ export async function importView({ store, esc, render }) {
     const kind = $('ik').value; const job = kind === 'job';
     return { kind, ownerName: $('in').value.trim(), location: $('il').value.trim(), expected: $('ie').value,
       ...(job ? { title: $('it').value.trim(), description: $('id').value.trim() } : { headline: $('it').value.trim(), about: $('id').value.trim(), skills: $('is').value }),
-      email: $('m1').value.trim(), emailAgain: $('m2').value.trim(), how: $('how').value, agreedOn: $('on').value, agreedPublish: $('c1').checked, agreedEmail: $('c2').checked };
+      ...(aiId ? { aiRecordId: aiId } : {}), email: $('m1').value.trim(), emailAgain: $('m2').value.trim(), how: $('how').value, agreedOn: $('on').value, agreedPublish: $('c1').checked, agreedEmail: $('c2').checked };
   }
   // The first thing wrong, and the field to fix. The server checks everything again.
   function problem(v) {
@@ -105,7 +119,9 @@ export async function importView({ store, esc, render }) {
       $('itl').textContent = job ? 'Job title' : 'Role wanted';
       $('idl').firstChild.textContent = job ? 'Short description ' : 'About them ';
       $('isbox').hidden = job;
+      aiId = ''; // an AI fill belongs to one post type
     });
+    wireAi();
     let pending = null;
     f.addEventListener('submit', (e) => {
       e.preventDefault(); const v = values(); const bad = problem(v);
@@ -127,6 +143,34 @@ export async function importView({ store, esc, render }) {
       const b = $('pub'); if (b.disabled || !pending) return; busy(b, true); $('edit').disabled = true; $('cerr').textContent = ''; $('imp-msg').textContent = 'Publishing. Sending the email.';
       try { const r = await store.createImport(pending); await done(r.live ? 'Published. The post is live and the email is on its way.' : SEND_FAILED); }
       catch (x) { busy(b, false); $('edit').disabled = false; $('imp-msg').textContent = ''; $('cerr').textContent = x.message; $('cerr').focus(); }
+    });
+  }
+  function wireAi() {
+    const go = $('aigo'); if (!go) return;
+    const fail = (m, focus) => { $('aimsg').textContent = ''; $('aierr').textContent = m; (focus ? $(focus) : $('aierr')).focus(); };
+    go.addEventListener('click', async () => {
+      if (go.disabled) return; $('aierr').textContent = ''; $('aimsg').textContent = '';
+      const text = $('at').value.trim(); const file = $('af').files[0];
+      if (!text && !file) return fail('Paste the text or choose a file first.', 'at');
+      if (text && file) return fail('Use the pasted text or the file, not both.', 'at');
+      if (file && file.size > MAX_FILE) return fail('The file is over 2 MB. Paste the text instead.', 'af');
+      if (!$('c3').checked) return fail('Tick the box to say they agreed to an AI service reading their document.', 'c3');
+      if (!$('how').value) return fail('Choose how they agreed, below, first.', 'how');
+      const on = $('on').value; if (!on || on > localToday()) return fail('Enter the date they agreed, below, first. It cannot be in the future.', 'on');
+      busy(go, true); $('aimsg').textContent = 'Reading the document. This takes a few seconds.';
+      try {
+        const data = { kind: $('ik').value, aiConsent: true, how: $('how').value, agreedOn: on, ...(file ? { file: { data: b64(new Uint8Array(await file.arrayBuffer())) } } : { text }) };
+        const r = await store.extractImport(data);
+        const set = (id, v) => { if (v) $(id).value = v; };
+        const x = r.fields || {}; const job = data.kind === 'job';
+        set('in', x.ownerName); set('it', job ? x.title : x.headline); set('il', x.location); set('id', job ? x.description : x.about);
+        if (!job) set('is', (x.skills || []).join(', '));
+        if (x.expected) $('ie').value = String(x.expected);
+        aiId = r.recordId || ''; $('at').value = ''; $('af').value = ''; // the document is not kept
+        const left = (r.skipped || []).length ? ` We left out ${r.skipped.join(', ')} because it did not pass our checks. Type it yourself.` : '';
+        $('aimsg').textContent = `The form is filled in. Check every field and fix anything wrong before you publish. Nothing is published yet.${left}`; $('aimsg').focus();
+      } catch (e) { fail(`${e.message || 'AI fill did not work.'}`.replace(/\s*$/, ''), null); }
+      finally { busy(go, false); }
     });
   }
   function wireCard(el, done) {

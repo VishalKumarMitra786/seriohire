@@ -26,7 +26,7 @@ const env = (fn, { params = {}, secrets = {} } = {}) => async () => {
   globalThis.fetch = async (url, o) => { assert.equal(url, 'https://api.resend.com/emails'); const mail = { ...JSON.parse(o.body), key: o.headers['Idempotency-Key'] }; e.outbox.push(mail); return e.reply(mail); };
   e.search.geminiEmbed = async () => [1, 2, 3];
   Object.assign(e.state.secrets, { OWNER_EMAILS: OWNER, RESEND_API_KEY: ['fake', 'mail', 'key'].join('-'), IMPORT_HASH_KEY: 'k'.repeat(48), ...secrets });
-  e.state.params = { OWNER_IMPORT_ENABLED: true, IMPORT_EMAIL_ENABLED: true, IMPORT_EMAIL_ANYONE: true, SITE_URL: 'https://site.invalid', ...params };
+  e.state.params = { OWNER_IMPORT_ENABLED: true, IMPORT_EMAIL_ENABLED: true, IMPORT_EMAIL_ANYONE: true, IMPORT_AI_PEOPLE_ENABLED: true, SITE_URL: 'https://site.invalid', ...params };
   e.state.data.set('users/o', { name: 'Boss', credits: 0 });
   e.get = (p) => e.state.data.get(p); e.set = (p, v) => e.state.data.set(p, v);
   e.keys = (prefix) => [...e.state.data.keys()].filter((k) => k.startsWith(prefix));

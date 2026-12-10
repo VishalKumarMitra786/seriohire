@@ -261,3 +261,22 @@ What runs, and what to check on staging with a second Google or email account th
 5. **Production go-live**, after staging passes and legal advice is in: switch on `OWNER_IMPORT_ENABLED` and `IMPORT_EMAIL_ENABLED` first (`IMPORT_EMAIL_ANYONE` stays false for the first imports, which go to your own addresses), publish one post to a second address, claim it, apply from another account and check the credit and resume rules above, then set `IMPORT_EMAIL_ANYONE=true` in a separate small change.
 
 Notes: imports made before this change (staging test data) cannot be claimed (they have no claim hash); remove them from `#/import`. The stop-email hash now drops a `+tag` on every domain, so stop records and limits made earlier for non-Gmail `+tag` addresses do not match.
+
+### AI fill (R26 part 2: paste or upload a job post)
+**Owner decision: at launch import is for job posts only.** Reading a resume (the people path) has its own switch and stays off in production until legal advice arrives.
+
+| Switch | Default | Means |
+|---|---|---|
+| `IMPORT_AI_ENABLED` | false | the owner sees "Fill it from a document" on the job post form (needs `OWNER_IMPORT_ENABLED` too) |
+| `IMPORT_AI_PEOPLE_ENABLED` | false | shows the people path on `#/import` and lets AI read a resume for a skills post. **Leave false in production until legal advice arrives** |
+
+Secret `GEMINI_IMPORT_API_KEY` (already in the GitHub staging and production environments): the workflow stores `unset-placeholder` when empty, and AI fill then says "not set up" and the form works by hand. It must be a key from a Google Cloud project with **active billing** (paid tier). Google's terms (checked 2026-12-08) say unpaid use may be used to improve products and read by reviewers; paid use is not. The code cannot tell the tier, so check it yourself.
+
+Turn it on in staging:
+1. Confirm in Google AI Studio that the key's project is on the paid tier, restricted to the Generative Language API, with a budget alert.
+2. In `staging.env` set `IMPORT_AI_ENABLED=true` (small PR), run the secrets workflow with deploy = `true`, then deploy the site.
+3. On `#/import`: paste a job post, tick the box, choose how and when they agreed, press "Fill the form". Check every field filled, then publish by hand to your own address.
+4. Try a PDF and a DOCX. **First real check** (checked against Google's docs on 2026-12-09: the model id, `countTokens` body, DOCX support and `thinkingLevel` MINIMAL for this model are documented, but the docs are moving to a new Interactions API and no real call has been made): the request uses `generateContent` with `responseJsonSchema` and `thinkingConfig.thinkingLevel: "MINIMAL"`. If one fails the owner sees "AI fill did not work this time" and fills by hand; report it and the fix is one line in `import-ai.js`.
+5. Check the cost line in Cloud Billing after a week (about Rs 0.15 a fill).
+
+Limits (server, transactional, failures count): 25 fills a day per owner, 50 a day for everyone. While the monthly spend pause (R27) is on, no call goes to Google and the form works by hand. Turn off: set `IMPORT_AI_ENABLED=false` and redeploy functions, or revoke the key. The pasted text and the file are never stored or logged; a record without content (who, when, how they agreed) is kept 12 months and deleted by the daily task.

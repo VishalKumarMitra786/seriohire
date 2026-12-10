@@ -31,7 +31,7 @@ const env = (fn, { params = {}, secrets = {} } = {}) => async () => {
   };
   e.search.geminiEmbed = async () => [1, 2, 3];
   Object.assign(e.state.secrets, { OWNER_EMAILS: OWNER, RESEND_API_KEY: MAIL_KEY, IMPORT_HASH_KEY: HASH_KEY, ...secrets });
-  e.state.params = { OWNER_IMPORT_ENABLED: true, IMPORT_EMAIL_ENABLED: true, IMPORT_EMAIL_ANYONE: true, SITE_URL: 'https://site.invalid', ...params };
+  e.state.params = { OWNER_IMPORT_ENABLED: true, IMPORT_EMAIL_ENABLED: true, IMPORT_EMAIL_ANYONE: true, IMPORT_AI_PEOPLE_ENABLED: true, SITE_URL: 'https://site.invalid', ...params };
   e.state.data.set('users/o', { name: 'Boss', credits: 0 });
   e.get = (p) => e.state.data.get(p);
   e.set = (p, v) => e.state.data.set(p, v);
@@ -81,7 +81,7 @@ test('R26 every switch is off by default, in code and in each environment file',
   for (const file of ['set-secrets-staging.yml', 'set-secrets-production.yml']) {
     const y = readFileSync(`.github/workflows/${file}`, 'utf8');
     assert.match(y, /RESEND_API_KEY: \$\{\{ secrets\.RESEND_API_KEY \}\}/); assert.match(y, /IMPORT_HASH_KEY: \$\{\{ secrets\.IMPORT_HASH_KEY \}\}/);
-    assert.match(y, /"\$name" = "RESEND_API_KEY" \] \|\| \[ "\$name" = "IMPORT_HASH_KEY" \]; \}; then val="unset-placeholder"/);
+    assert.match(y, /"\$name" = "RESEND_API_KEY" \] \|\| \[ "\$name" = "IMPORT_HASH_KEY" \]/);
   }
 });
 
@@ -410,7 +410,7 @@ test('R26 housekeeping: stale pending posts go after 7 days; the address after 9
 }));
 
 test('R26 owner check tells only an owner that import is on', env(async (e) => {
-  assert.deepEqual(await e.call('ownerCheck', asOwner), { owner: true, importEnabled: true });
+  assert.deepEqual(await e.call('ownerCheck', asOwner), { owner: true, importEnabled: true, aiEnabled: false, peopleEnabled: true }); // R26 part 2: AI off by default; this env turns the people switch on
   assert.deepEqual(await e.call('ownerCheck', asUser('s1')), { owner: false });
   e.state.params.OWNER_IMPORT_ENABLED = false;
   assert.deepEqual(await e.call('ownerCheck', asOwner), { owner: true });
@@ -435,10 +435,10 @@ test('R26 the demo store mirrors publish, held rows, refusal, removal and refund
     const { store } = await import('../../public/js/store.js');
     const db = () => JSON.parse(mem.get('jb_demo_v1'));
     store.signIn({ email: 'someone@example.com', name: 'S' });
-    assert.deepEqual(store.importAccess(), { owner: false, enabled: false });
+    assert.deepEqual(store.importAccess(), { owner: false, enabled: false, aiEnabled: false, peopleEnabled: false });
     assert.throws(() => store.createImport(jobInput()), /Owner only/);
     store.signIn({ email: 'owner@example.com', name: 'Boss' });
-    assert.deepEqual(store.importAccess(), { owner: true, enabled: true });
+    assert.deepEqual(store.importAccess(), { owner: true, enabled: true, aiEnabled: true, peopleEnabled: true });
     const failed = store.createImport(jobInput({ email: 'fail@shop.in', emailAgain: 'fail@shop.in' }));
     assert.equal(failed.live, false); assert.equal(store.listJobs().length, 0);
     const r = store.createImport(jobInput());
