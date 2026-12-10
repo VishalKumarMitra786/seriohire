@@ -242,6 +242,8 @@ test('R26 claim: after the move the claimant (and only the claimant and the appl
   await assertFails(updateDoc(doc(as('carol'), 'applications/live_alice'), { jobOwner: 'carol', expired: false })); // no client write of any kind
   await assertFails(updateDoc(doc(as('carol'), 'jobs/live'), { unclaimed: true }));
   await assertSucceeds(updateDoc(doc(as('carol'), 'jobs/live'), { open: false }));
+});
+
 test('R28 counts: a member reads their own and may only clear them; nobody else, and no adding', async () => {
   await seed(async (db) => { await setDoc(doc(db, 'notices/alice'), { jobs: 2, invites: 1, status: { j1_alice: true } }); });
   await assertSucceeds(getDoc(doc(as('alice'), 'notices/alice')));
