@@ -38,4 +38,13 @@ Low
 ## Before turning it on
 Staging, owner addresses only (RUNBOOK): add, claim, "Not mine", the 10-day pass with a back-dated row, close and report-hide, the stop link after claim, a forced second trigger. Production stays off until legal advice and these checks pass.
 
-Verdict: PASS WITH FIXES
+## Follow-up: HEAD 7b7f613 (1138337 and the R28 merge)
+Re-read the diff against origin/main 2aad51d (R28 merged). Only `imports.js` and `index.js` differ from main in `firebase/`; `mailcap.js`, `updates.js`, the rules and the env files are identical to main.
+- M1 closed. `moveRow` refuses a row whose `refundDueAt` is at or before now, so a late claim never receives it. `refundHeld` now returns every past-due held row (claimed since or not), and a moved row has no date left, so nothing is double handled. The overdue row keeps `movePending` true until the pass drops it, and the test "never handed to a late claimant" checks it. The legal text now matches the code.
+- M2 closed. `create` and `resend` take the shared budget (`takeBudget`, R28's code kept) and read the activity count, so live notices stop at `live + activity` of 90 a day. Activity mail also takes a shared slot. One `mailcap.js`, byte-identical to main, with 95 a day and 2,900 in 31 days; updates keep their own 60 and 2,000. The R28 `from` parameter of `resendSend`, the 09:00 India schedule with its three secrets, and `updates()` are intact. Tests cover the shared day cap blocking activity, live notices counting activity, and a placeholder key writing nothing.
+- L1 closed: `claimHash` is deleted with the address when the window ends.
+- L4 closed: the three claim calls take a per-member daily counter (60) in a transaction, after the address check, so a default deploy writes nothing; counters are removed after a week by the existing usage clean-up. Two small notes: the automatic check on each page load counts towards the 60, so a member who reloads more than 60 times in a day loses the banner and cannot claim until tomorrow (fails closed, the error is plain); and each check is now one write as well as reads (about Rs 0.0003 a page load with a real key, nothing while the key is a placeholder).
+- Re-run: scan 223 files clean; `npm run check` pass; `claim.test.mjs`, `updates.test.mjs` and `import.test.mjs` 91 of 91; `npm test` 362 of 366 (R5 currency and the three CRLF-checkout tests, as before). Rules tests, e2e and axe not run; CI must be green.
+- Still open from above (low, unchanged): L2, L3, L5, L6. The staging checks above remain the gate to turn the switches on.
+
+Verdict: PASS

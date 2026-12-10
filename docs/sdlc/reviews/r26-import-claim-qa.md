@@ -36,4 +36,13 @@ None.
 3. Legacy staging imports made before this change cannot be claimed (no `claimHash`); documented in the RUNBOOK. Note only.
 4. Not verified here: the rules test and the first deploy of the two Firestore triggers (Eventarc permission, per the RUNBOOK). CI and the staging checks in the RUNBOOK cover them.
 
+## Follow-up at 7b7f613 (fixes, origin/main with R28 merged)
+Re-ran on an LF copy: secret scan clean (223 files); unit 365 of 366 pass (same single local-environment failure, `R5 detected currency is a known code`); full e2e 312 passed, 20 skipped, 0 failed, 0 flaky (desktop and mobile, includes the R28 account-menu, updates and news specs and the R26 claim spec with axe AAA).
+- Finding 1 (late claim) fixed: `moveRow` now returns without moving when `refundDueAt <= now`, and `refundHeld` returns every past-due row whether or not the post was claimed since. A late claim never receives an overdue application. The legal text ("within 10 days") now matches.
+- M2 (shared mail budget) fixed: resends and the first send now take a slot from `mailBudget/shared`, and the live-notice daily limit counts activity mail too (`live + activity < 90`).
+- Claim hash is deleted when the window ends; a unit test covers it.
+- Legal text: regenerated pages in sync (the sync unit test passes); the 10-day, 1 a day, 5 per post and 90-day numbers still match `LIMITS`.
+- Coexistence: the R28 account menu, update counts and the claim banner share the header and h1 area; the full suite passes with all of them present. No spec shows all three on one screen at once, which I note as a Low gap (the banner is inserted after the h1 and the menu is in the header, so they do not overlap).
+- New Low: the per-member cap (`claimCallsPerDay` 60) counts the sign-in check (`listMine`) too, and it is counted for every verified member, not only those with a matching post (the address check happens before the cap, but it only tests that the email is verified). So with the switches off each signed-in page load by a verified member writes one small `m-<uid>-<day>` counter document, which contradicts the code comment "a default deploy writes nothing". The cost is negligible. Also, a member who reloads more than 60 times a day gets "Too many tries today" on the next claim call, and the screen hides it (the check returns an empty list), so a heavy user could be unable to press "This is mine" until tomorrow. Suggest counting only calls where a post matched, or only `claim` and `reject`, and fixing the comment. Not blocking.
+
 Verdict: PASS
