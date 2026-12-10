@@ -135,6 +135,11 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen()) { const
 addEventListener('hashchange', () => setMenu(false));
 matchMedia('(min-width:78rem)').addEventListener('change', e => { if (e.matches) setMenu(false); });
 
+// Account button position: last in the header on desktop (after the credits pill); right after Menu on small screens, where it sits above the opened Menu panel. Moving the node keeps Tab order equal to visual order in both layouts.
+const wideHdr = matchMedia('(min-width:78rem)');
+function placeAcct() { if (wideHdr.matches) { if (acctBox.previousElementSibling !== siteNav) siteNav.after(acctBox); } else if (acctBox.previousElementSibling !== menuBtn) menuBtn.after(acctBox); }
+wideHdr.addEventListener('change', placeAcct); placeAcct();
+
 // R25 sign-in: the Use passkey button (modal prompt) and, when the browser offers it, the autofill suggestion on the email field.
 function pkSignInMessage(x) {
   const k = kindOf(x);
