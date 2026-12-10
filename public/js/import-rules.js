@@ -10,14 +10,22 @@ function cleanAddress(v) {
   const s = t.toLowerCase();
   if (!ADDRESS.test(s)) return null;
   const local = s.split('@')[0];
-  if (local.startsWith('.') || local.endsWith('.') || local.includes('..') || !claimEmail(s).split('@')[0]) return null;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..') || !claimEmail(s).split('@')[0] || !limitEmail(s).split('@')[0]) return null;
   return s;
 }
-// The one canonical form for claim, suppression and email limits.
+// The canonical form for claim: strict, so a +tag is kept outside Gmail (a different address can be a different person).
 function claimEmail(address) {
   let [local, domain] = String(address).trim().toLowerCase().split('@');
   if (domain === 'googlemail.com') domain = 'gmail.com';
   if (domain === 'gmail.com') local = local.split('+')[0].replace(/\./g, '');
+  return `${local}@${domain}`;
+}
+// The wider form for suppression and email limits: +tag is dropped on every domain, so a stop request or a limit cannot be dodged with a tag.
+function limitEmail(address) {
+  let [local, domain] = String(address).trim().toLowerCase().split('@');
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  local = local.split('+')[0];
+  if (domain === 'gmail.com') local = local.replace(/\./g, '');
   return `${local}@${domain}`;
 }
 const TYPOS = { 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gamil.com': 'gmail.com', 'gnail.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.cm': 'gmail.com',
@@ -28,6 +36,6 @@ function suggestAddress(address) {
   return Object.prototype.hasOwnProperty.call(TYPOS, domain) ? `${local}@${TYPOS[domain]}` : '';
 }
 // --- end address rules ---
-export { cleanAddress, claimEmail, suggestAddress };
+export { cleanAddress, claimEmail, limitEmail, suggestAddress };
 export const addedLabel = (name) => `Added by SerioHire for ${name}, with their permission`;
 export const HOW = [['email', 'Email'], ['message', 'Message'], ['phone', 'Phone call'], ['in-person', 'In person']];

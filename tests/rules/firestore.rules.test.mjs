@@ -224,6 +224,57 @@ test('R26 the browser cannot set the import marks or open a pending post; a held
   await assertSucceeds(updateDoc(doc(as('bob'), 'jobs/live'), { open: false }));
 });
 
+test('R26 claim: after the move the claimant (and only the claimant and the applicant) reads the application and the invitation; the account that added the post reads neither; no new rule is needed', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'jobs/live'), job({ owner: 'carol', ownerFree: true }));
+    await setDoc(doc(db, 'applications/live_alice'), app({ jobId: 'live', jobOwner: 'carol' }));
+    await setDoc(doc(db, 'applications/live_dan'), app({ jobId: 'live', jobOwner: 'unclaimed:live', applicant: 'dan', refundDueAt: now, expired: true, ownClosed: true }));
+    await setDoc(doc(db, 'talent/t'), { owner: 'carol', open: true });
+    await setDoc(doc(db, 'invites/j_t'), { jobId: 'j', jobOwner: 'erin', talentId: 't', talentOwner: 'carol' });
+  });
+  await assertSucceeds(getDoc(doc(as('carol'), 'applications/live_alice')));
+  await assertSucceeds(getDoc(doc(as('alice'), 'applications/live_alice')));
+  await assertFails(getDoc(doc(as('bob'), 'applications/live_alice')));            // bob added the post and has no claim on it
+  await assertFails(getDoc(doc(as('carol'), 'applications/live_dan')));            // a closed, still-held own application is the applicant's alone
+  await assertSucceeds(getDoc(doc(as('dan'), 'applications/live_dan')));
+  await assertSucceeds(getDoc(doc(as('carol'), 'invites/j_t')));
+  await assertFails(getDoc(doc(as('bob'), 'invites/j_t')));
+  await assertFails(updateDoc(doc(as('carol'), 'applications/live_alice'), { jobOwner: 'carol', expired: false })); // no client write of any kind
+  await assertFails(updateDoc(doc(as('carol'), 'jobs/live'), { unclaimed: true }));
+  await assertSucceeds(updateDoc(doc(as('carol'), 'jobs/live'), { open: false }));
+});
+
+test('R28 counts: a member reads their own and may only clear them; nobody else, and no adding', async () => {
+  await seed(async (db) => { await setDoc(doc(db, 'notices/alice'), { jobs: 2, invites: 1, status: { j1_alice: true } }); });
+  await assertSucceeds(getDoc(doc(as('alice'), 'notices/alice')));
+  await assertFails(getDoc(doc(as('bob'), 'notices/alice')));
+  await assertFails(getDocs(collection(as('alice'), 'notices')));
+  await assertFails(updateDoc(doc(as('bob'), 'notices/alice'), { jobs: 0 }));
+  await assertFails(updateDoc(doc(as('alice'), 'notices/alice'), { jobs: 9 }));
+  await assertFails(updateDoc(doc(as('alice'), 'notices/alice'), { status: { other: true } }));
+  await assertFails(updateDoc(doc(as('alice'), 'notices/alice'), { extra: 1 }));
+  await assertFails(setDoc(doc(as('carol'), 'notices/carol'), { jobs: 1 }));
+  await assertFails(deleteDoc(doc(as('alice'), 'notices/alice')));
+  await assertSucceeds(updateDoc(doc(as('alice'), 'notices/alice'), { jobs: 0 }));
+  await assertSucceeds(updateDoc(doc(as('alice'), 'notices/alice'), { status: {}, invites: 0 }));
+});
+
+test('R28 email queue and budget are server only; a member may set only a true or false email setting', async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, 'users/alice'), { name: 'A', role: 'member', credits: 0, currency: 'INR' });
+    await setDoc(doc(db, 'emailQueue/alice'), { jobs: true, at: now });
+  });
+  for (const path of ['emailQueue/alice', 'mailBudget/shared']) {
+    await assertFails(getDoc(doc(as('alice'), path)));
+    await assertFails(setDoc(doc(as('alice'), path), { x: 1 }));
+  }
+  await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: true }));
+  await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: false }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: 'yes' }));
+  await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { emailOff: true, credits: 9 }));
+  await assertFails(updateDoc(doc(as('bob'), 'users/alice'), { emailOff: true }));
+});
+
 test('R27 spend pause: anyone may get the paused flag and nothing else; no browser can write it or read the cost state', async () => {
   await seed(async (db) => {
     await setDoc(doc(db, 'siteStatus/public'), { paused: true });

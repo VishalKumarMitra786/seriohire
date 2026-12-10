@@ -16,6 +16,13 @@
 | COST-1 | Monthly spend pause (small; branch `feat/r27-spend-pause`; design `docs/sdlc/adr/0005-spend-pause.md`; before the production launch) | R27 | At Rs 5,000 of month cost the functions refuse new posts, applications, invitations, imports and orders and make no AI call; webhook, refunds and deletion keep working; resumes next month; owner can override; budget connected on the new billing account and tested on staging; unit, rules and e2e tests with zero axe violations; QA and security records `Verdict: PASS` |
 | 5 | Launch hardening | Security review, load test, privacy/terms pages, SEO submit, budget alerts | Production go-live checklist done |
 
+## R28 updates: before the production launch
+| Step | Contents | Exit |
+|---|---|---|
+| PR `feat/r28-notifications` | "New" counts, daily update email (switched off), stop link and setting, shared email budget; design `docs/sdlc/adr/0006-updates.md` | QA and security records `Verdict: PASS`; rules tests green in CI |
+| Staging | Turn email on for owner addresses (RUNBOOK, "Update emails") | One email arrives at Gmail and Outlook with SPF, DKIM and DMARC pass; the stop link works |
+| Production | `UPDATE_EMAIL_ENABLED` and `UPDATE_EMAIL_ANYONE` on, by the owner's decision | First week: bounce and complaint rates checked in Resend |
+
 ## R26 owner import: before the production launch
 The PROD-1 go-live now follows these. Design `docs/sdlc/adr/0004-owner-import.md`. Build in this order; each PR needs QA and security records `Verdict: PASS` and zero axe violations on changed screens. `OWNER_IMPORT_ENABLED` is on in staging from PR 1 and stays off in production until PR 4 is verified.
 

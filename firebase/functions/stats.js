@@ -39,7 +39,7 @@ async function changeStatus(tx, { appRef, statsRef, inc, fail }, { uid, status }
   const app = snap.data();
   tx.update(appRef, { status, updated: now });
   const counted = status === 'offered' ? countOfferOnce(tx, { appRef, statsRef, inc }, app, now) : false;
-  return { counted };
+  return { counted, changed: app.status !== status, applicant: app.applicant }; // R28: who to tell, and only when it moved
 }
 
 // Backfill: one small transaction per application, still offered and not yet counted. Does not touch status.

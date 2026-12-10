@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { openMenu, withSigninMethods } from './nav.mjs';
+import { openMenu, openAccount, withSigninMethods } from './nav.mjs';
 // QA for R18 (email-only launch): link flow states with a stubbed Firebase-like store, entry points, 320px, flag edge cases.
 test.beforeEach(async ({ context }) => { await context.route('**/js/config.local.js', (r) => r.fulfill({ contentType: 'text/javascript', body: 'export default {};' })); });
 const axeAll = async (page, label) => {
@@ -63,7 +63,7 @@ test('R18 entry points all land on one "Sign in or sign up" page with the email 
 test('R18 new account with a name greets by first name; existing account keeps credits and gets no second bonus', async ({ page }) => {
   await page.goto('/#/signin'); await page.fill('#email', 'asha@x.com'); await page.click('.newname summary'); await page.fill('#name', 'Asha Rao'); await page.click('button:has-text("Send link")');
   await expect(page.locator('h1')).toHaveText('Hi, Asha'); await expect(page.locator('header.site .credit:visible')).toHaveText('2');
-  await openMenu(page); await page.click('#out');
+  await openAccount(page); await page.click('#out');
   await page.goto('/#/signin'); await page.fill('#email', 'ASHA@x.com'); await page.click('button:has-text("Send link")');
   await expect(page.locator('h1')).toHaveText('Hi, Asha'); await expect(page.locator('header.site .credit:visible')).toHaveText('2');
 });

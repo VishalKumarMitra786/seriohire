@@ -33,7 +33,7 @@ const fns = read('firebase/functions/index.js');
 const num = (src, name) => Number(src.match(new RegExp(`\\b${name}\\s*[:=]\\s*(\\d+)`))[1]);
 
 test('R22 date, business details and the agreed refund sentence', () => {
-  assert.equal(UPDATED, '8 December 2026');
+  assert.equal(UPDATED, '9 December 2026');
   assert.equal(OPERATOR, 'SerioHire, operated by Vishal Kumar Mitra (B-6 Parshwanagar Society, Saiyed Vasna Road, Vadodara, Gujarat 390007, India; not registered for GST)');
   assert.ok(LEGAL.refunds.sections.some((s) => s.body.includes('Unused purchased credits can be refunded within 7 days of purchase, on request. Free credits are not refundable.')));
   assert.match(text('terms'), /no cash value, except for refunds/);
@@ -85,4 +85,17 @@ test('R22 support address is on the domain and its mail processors are disclosed
   assert.match(text('contact'), /Email: support@seriohire\.com\./);
   assert.doesNotMatch(all() + text('contact'), /@gmail\.com/);
   assert.match(text('privacy'), /ImprovMX forwards mail sent to our support address/);
+});
+
+// R26 parts 3 and 4: the apply screen, terms, privacy and refunds say what the code does (10 days, 5 emails, 1 a day, 90 days).
+test('R26 the held-application wording matches the numbers in the code', () => {
+  const { LIMITS } = require('../../firebase/functions/imports.js');
+  const t = text('terms'), p = text('privacy'), r = text('refunds');
+  assert.equal(LIMITS.heldDays, 10); assert.equal(LIMITS.activityPerPost, 5); assert.equal(LIMITS.activityPerDay, 1); assert.equal(LIMITS.claimDays, 90);
+  for (const [name, s] of [['terms', t], ['privacy', p], ['refunds', r]]) assert.match(s, /within 10 days|in 10 days|after 10 days|after about 90 days|10 days/, name);
+  assert.match(t, /at most once a day and 5 times for one post/); assert.match(p, /at most once a day and 5 times for one post/);
+  assert.match(t, /"This is mine"/); assert.match(t, /"Not mine"/); assert.match(p, /"This is mine"/);
+  assert.match(r, /by itself, once, and needs no request/); assert.match(r, /removed, closed or hidden after reports/);
+  assert.match(read('public/js/app.js'), /If they have not within 10 days, we delete your resume/);
+  assert.match(read('public/js/app.js'), /your 1 credit goes back to your wallet/);
 });

@@ -42,6 +42,16 @@ One AI-filled import: about Rs 0.15 typical, Rs 0.48 worst case allowed by the t
 
 AI fill as built (part 2): one `countTokens` call (free) and one `generateContent` call per fill; input limited to 12,000 pasted characters or a 2 MB PDF or DOCX and refused above 7,000 tokens, output limited to 1,024 tokens, lowest thinking level. Caps: 25 fills a day per owner and 50 a day overall, failures counted, so the AI bill cannot pass about Rs 730 a month even if every call were the worst case. Firestore cost of a fill: 2 reads, 3 writes, under Rs 0.001. No Gemini call while the R27 spend pause is on. The job-post path only is expected at launch; the people path is off.
 
+## R28 updates (ADR 0006; same unit prices as R23, upper bounds)
+| Item | Cost |
+|---|---|
+| An application, invitation or status change: one blind write to the count (two while email is on) | about Rs 0.00016 |
+| Counts: one read at most once a minute per open tab, one on opening My jobs or My applications, one write to clear | about Rs 0.000026 a read; Rs 0 inside the free daily quota at launch scale |
+| One update email: about 4 reads and 3 writes; Resend free plan, shared with R26, capped at 95 a day and 2,900 in 31 days | Rs 0 |
+| Scheduled job: none added | Rs 0 |
+
+Why no new scheduled job: the daily send runs inside `refundUnanswered`, which is already billed and, while refunds are paused, does nothing else. A fourth job would cost about Rs 9 a month in each environment. No new secret. The next Resend plan ($20 a month) needs the owner's approval.
+
 ## R25 passkey sign-in (ADR 0003; prices checked 2026-12-07, Rs 88 per $1, upper bounds; off at launch)
 | Item | Cost |
 |---|---|

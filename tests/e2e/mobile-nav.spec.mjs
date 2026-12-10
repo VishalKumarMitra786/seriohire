@@ -9,7 +9,7 @@ const axeAll = async (page, label) => {
 };
 const signIn = async (page) => {
   await page.goto('/#/signin'); await page.fill('#email', 'nav@x.com'); await page.click('.newname summary'); await page.fill('#name', 'Nia Vee'); await page.click('button:has-text("Send link")');
-  await expect(page.locator('#hdr-credits')).toHaveCount(1); await page.waitForSelector('#out', { state: 'attached' });
+  await expect(page.locator('#hdr-credits')).toHaveCount(1); await page.waitForSelector('#acct-btn', { state: 'visible' });
 };
 const menu = (page) => page.locator('#menu-btn');
 const expanded = (page) => menu(page).getAttribute('aria-expanded');
@@ -33,7 +33,7 @@ test('open and close with click, Enter and Space; label never changes; links pus
   await menu(page).click(); expect(await expanded(page)).toBe('true'); await expect(menu(page)).toHaveText('Menu');
   expect(await mainTop()).toBeGreaterThan(closedTop + 200);
   for (const name of SIGNED_IN) await expect(page.locator('#site-nav').getByText(name, { exact: true })).toBeVisible();
-  await expect(page.locator('#out')).toBeVisible(); await expect(page.locator('#out')).toContainText('Sign out');
+  await expect(page.locator('#out')).toBeHidden(); // R28: Sign out lives in the account menu
   await expect(page.locator('#site-nav select')).toHaveCount(0); // R24: no Display currency
   await menu(page).click(); expect(await expanded(page)).toBe('false');
   await menu(page).focus(); await page.keyboard.press('Enter'); expect(await expanded(page)).toBe('true');
@@ -68,7 +68,7 @@ test('choosing a link closes the panel and puts focus on Menu (also for the curr
   await menu(page).click(); await page.locator('#site-nav a[aria-current="page"]').first().focus();
   await page.locator('#site-nav a', { hasText: 'Post job' }).click(); // same page: no hashchange
   expect(await expanded(page)).toBe('false'); await expect(menu(page)).toBeFocused();
-  await menu(page).click(); await page.click('#out');
+  await page.click('#acct-btn'); await page.click('#out');
   expect(await expanded(page)).toBe('false'); await expect(page.locator('#hdr-credits')).toBeHidden();
   await expect(page.locator('h1')).toContainText('Seriously');
 });
@@ -92,7 +92,7 @@ test('R24 no currency select or "Display currency" at 390px or desktop, signed i
     await page.setViewportSize({ width: w, height: 800 }); await page.goto('/#/');
     if (w < 1248) await menu(page).click();
     await expect(page.locator('select#vc, select.vc')).toHaveCount(0); await expect(page.getByText('Display currency')).toHaveCount(0);
-    await expect(page.locator('#site-nav li')).toHaveCount(8);
+    await expect(page.locator('#site-nav li')).toHaveCount(7);
   }
 });
 
@@ -101,8 +101,8 @@ test('R24 keyboard order has no gap where the dropdown was (desktop, signed in)'
   await page.locator('#site-nav a').first().focus();
   const seen = [];
   for (let i = 0; i < 9; i++) { seen.push(await page.evaluate(() => document.activeElement.textContent.trim().replace(/\s+/g, ' '))); await page.keyboard.press('Tab'); }
-  const out = seen.findIndex(t => /Sign out/.test(t)); expect(out).toBeGreaterThan(0);
-  expect(await page.evaluate(() => document.activeElement.tagName), 'next stop after Sign out is page content, not a select').not.toBe('SELECT');
+  const out = seen.findIndex(t => /My applications/.test(t)); expect(out).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.activeElement.tagName), 'no select in the tab order').not.toBe('SELECT');
   expect(seen.slice(0, out + 1).every(t => t.length > 0), 'no empty stop').toBe(true);
 });
 
@@ -173,12 +173,12 @@ test('desktop: focused element is never under the sticky header while tabbing a 
 test('keyboard tab order on narrow: brand, credits, Menu, then panel links when open', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 }); await signIn(page); await page.goto('/#/'); await page.reload(); await expect(page.locator('h1')).toBeVisible();
   const seq = async (n) => { const out = []; for (let i = 0; i < n; i++) { await page.keyboard.press('Tab'); out.push(await page.evaluate(() => document.activeElement.id || document.activeElement.className || document.activeElement.textContent.trim())); } return out; };
-  await page.locator('a.skip').focus(); expect(await seq(3)).toEqual(['brand', 'hdr-credits', 'menu-btn']);
-  await page.keyboard.press('Enter');
-  expect(await seq(3)).toEqual(['Jobs', 'Find people', 'Post job']);
+  await page.locator('a.skip').focus(); expect(await seq(4)).toEqual(['brand', 'hdr-credits', 'menu-btn', 'acct-btn']);
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Enter'); // R28: the account button sits between Menu and the panel
+  expect(await seq(4)).toEqual(['acct-btn', 'Jobs', 'Find people', 'Post job']);
   // closed: after Menu the next stop is in main, not the panel
   await menu(page).focus(); await page.keyboard.press('Enter'); expect(await expanded(page)).toBe('false');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   expect(await page.evaluate(() => !!document.activeElement.closest('#site-nav'))).toBe(false);
 });
 
