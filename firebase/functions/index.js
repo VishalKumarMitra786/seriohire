@@ -36,7 +36,7 @@ const stats = require('./stats');
 const statsRef = () => db.doc('stats/public');
 const statInc = (n) => admin.firestore.FieldValue.increment(n);
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onDocumentUpdated, onDocumentWritten, onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { onMessagePublished } = require('firebase-functions/v2/pubsub');
 const { currencyAllowed, packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
@@ -387,6 +387,9 @@ exports.refundUnanswered = onSchedule({ schedule: 'every day 09:00', timeZone: '
 // Stamp closedAt when a job closes (owner, reports or admin) so retention can count 90 days from closure.
 exports.stampJobClosed = onDocumentUpdated({ document: 'jobs/{id}', maxInstances: 5 }, async (e) => {
   if (life.shouldStampClosed(e.data.before.data(), e.data.after.data())) await e.data.after.ref.update({ closedAt: Date.now() });
+  // R26: a job added for someone else that is closed, report-hidden or removed returns its held applications at once (nothing else reads the job).
+  const after = e.data.after.data();
+  if (after && after.unclaimed === true && e.data.before.data().open === true && after.open === false) await importer().closeHeld(e.params.id);
 });
 
 async function purgeApplication(d) {
@@ -510,9 +513,23 @@ const IMPORT_OWNER = { secrets: [OWNER_EMAILS], maxInstances: 5, timeoutSeconds:
 const IMPORT_LINK = { maxInstances: 5, timeoutSeconds: 120 };
 exports.createImport = onCall(IMPORT_SEND, async (req) => { const uid = needOwner(req); await spend.assertOpen(); return importer().create(uid, req.data || {}); });
 exports.resendImportEmail = onCall(IMPORT_SEND, async (req) => { needOwner(req); await spend.assertOpen(); return importer().resend(req.data?.id); }); // can publish a post
-exports.listImports = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().list(); });
+exports.listImports = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().list(req.data || {}); });
 exports.revokeImport = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().revoke(req.data?.id, { suppress: req.data?.suppress === true }); });
 exports.markImportBounced = onCall(IMPORT_OWNER, async (req) => { needOwner(req); return importer().bounced(req.data?.id); });
+// Part 3 (claim): any signed-in member with a verified email and an active account. Works whatever the switches say; never checks the spend pause.
+const IMPORT_CLAIM = { secrets: [IMPORT_HASH_KEY], maxInstances: 5, timeoutSeconds: 120 };
+exports.listMyImports = onCall(IMPORT_CLAIM, async (req) => importer().listMine(need(req), req.auth.token));
+exports.claimImport = onCall(IMPORT_CLAIM, async (req) => importer().claim(need(req), req.auth.token, req.data?.id));
+exports.rejectImport = onCall(IMPORT_CLAIM, async (req) => importer().reject(need(req), req.auth.token, req.data?.id));
+// Activity mail to the person a held application or invitation is waiting for. Both exit without a read unless the new row is held, so applying
+// and inviting never depend on email. Sent only while IMPORT_EMAIL_ENABLED is true.
+const IMPORT_ACTIVITY = { secrets: [OWNER_EMAILS, RESEND_KEY, IMPORT_HASH_KEY], maxInstances: 5 };
+exports.notifyImportApplication = onDocumentCreated({ ...IMPORT_ACTIVITY, document: 'applications/{id}' }, async (e) => {
+  const a = e.data && e.data.data(); if (a && imports.isHeld(a.jobOwner)) await importer().notifyActivity({ kind: 'application', held: a.jobOwner, dueAt: a.refundDueAt });
+});
+exports.notifyImportInvite = onDocumentCreated({ ...IMPORT_ACTIVITY, document: 'invites/{id}' }, async (e) => {
+  const a = e.data && e.data.data(); if (a && imports.isHeld(a.talentOwner)) await importer().notifyActivity({ kind: 'invitation', held: a.talentOwner });
+});
 // The remove link: no sign-in, the token is the proof. These work whatever the switches say.
 exports.previewImport = onCall(IMPORT_LINK, async (req) => importer().preview(req.data?.ref));
 exports.removeImport = onCall(IMPORT_LINK, async (req) => importer().removeByLink(req.data?.ref));

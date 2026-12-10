@@ -86,3 +86,16 @@ test('R22 support address is on the domain and its mail processors are disclosed
   assert.doesNotMatch(all() + text('contact'), /@gmail\.com/);
   assert.match(text('privacy'), /ImprovMX forwards mail sent to our support address/);
 });
+
+// R26 parts 3 and 4: the apply screen, terms, privacy and refunds say what the code does (10 days, 5 emails, 1 a day, 90 days).
+test('R26 the held-application wording matches the numbers in the code', () => {
+  const { LIMITS } = require('../../firebase/functions/imports.js');
+  const t = text('terms'), p = text('privacy'), r = text('refunds');
+  assert.equal(LIMITS.heldDays, 10); assert.equal(LIMITS.activityPerPost, 5); assert.equal(LIMITS.activityPerDay, 1); assert.equal(LIMITS.claimDays, 90);
+  for (const [name, s] of [['terms', t], ['privacy', p], ['refunds', r]]) assert.match(s, /within 10 days|in 10 days|after 10 days|after about 90 days|10 days/, name);
+  assert.match(t, /at most once a day and 5 times for one post/); assert.match(p, /at most once a day and 5 times for one post/);
+  assert.match(t, /"This is mine"/); assert.match(t, /"Not mine"/); assert.match(p, /"This is mine"/);
+  assert.match(r, /by itself, once, and needs no request/); assert.match(r, /removed, closed or hidden after reports/);
+  assert.match(read('public/js/app.js'), /If they have not within 10 days, we delete your resume/);
+  assert.match(read('public/js/app.js'), /your 1 credit goes back to your wallet/);
+});

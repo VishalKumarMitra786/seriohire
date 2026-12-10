@@ -23,7 +23,7 @@ function card(r, esc, canSend) {
 export async function importView({ store, esc, render }) {
   const access = await store.importAccess();
   if (!access.owner) return { title: 'Add a post', html: '<div class="imp"><h1 id="h">Add a post</h1><p>This page is not available.</p><p><a href="#/">Go to jobs</a></p></div>' };
-  let rows = null; try { rows = (await store.listImports()).imports; } catch { rows = null; }
+  let rows = null, next = null; try { const page = await store.listImports(); rows = page.imports; next = page.next ?? null; } catch { rows = null; }
   // R27: paused means no new or re-sent posts. Removing still works.
   const paused = await Promise.resolve(store.sitePaused?.()).then((p) => p === true, () => false);
   const form = paused ? PAUSED_NOTE : access.enabled ? `
@@ -53,7 +53,7 @@ export async function importView({ store, esc, render }) {
       <div class="actions"><button class="btn secondary" type="button" id="edit">Edit</button><button class="btn" type="button" id="pub">Publish now</button></div></section>`
     : '<div class="facts"><p>Import is switched off. You can still remove posts below.</p></div>';
   const list = rows === null ? '<p role="alert">We could not load the list. Reload the page to try again.</p>'
-    : rows.length ? `<div class="cards">${rows.map((r) => card(r, esc, access.enabled && !paused)).join('')}</div>` : '<p>No posts added yet.</p>';
+    : rows.length ? `<div class="cards" id="imp-cards">${rows.map((r) => card(r, esc, access.enabled && !paused)).join('')}</div>${next != null ? '<p><button class="btn secondary" type="button" id="more">Show more</button></p>' : ''}` : '<p>No posts added yet.</p>';
 
   return { title: 'Add a post', html: `<div class="imp"><h1 id="h"${paused ? ' aria-describedby="paused-note"' : ''}>Add a post</h1><p class="lead">Only with the person’s agreement.</p>
     <p id="imp-msg" role="status" tabindex="-1"></p>${form}
@@ -63,6 +63,18 @@ export async function importView({ store, esc, render }) {
     const done = async (msg) => { await render(false); const m = $('imp-msg'); if (m) { m.textContent = msg; m.focus(); } };
     wireForm(done);
     document.querySelectorAll('[data-imp]').forEach((el) => wireCard(el, done));
+    // Older posts: each press adds the next page below, keeps focus on the first new card, and says how many arrived.
+    $('more')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; if (b.disabled) return; busy(b, true);
+      try {
+        const page = await store.listImports(next); next = page.next ?? null;
+        const box = $('imp-cards'); const had = box.children.length;
+        box.insertAdjacentHTML('beforeend', page.imports.map((r) => card(r, esc, access.enabled && !paused)).join(''));
+        [...box.children].slice(had).forEach((el) => wireCard(el, done));
+        $('imp-msg').textContent = `Showed ${page.imports.length} more.`; box.children[had]?.querySelector('h3')?.focus();
+        if (next == null) { b.parentElement.remove(); } else busy(b, false);
+      } catch (x) { busy(b, false); $('imp-msg').textContent = x.message; }
+    });
   } };
 
   function values() {
@@ -160,7 +172,8 @@ export async function removeView(ref, { store, esc }) {
   const post = live && p ? `<article class="card"><h2 class="ct">${esc(p.title)}</h2><p class="added">${esc(addedLabel(p.name))}</p>
       <dl class="meta"><dt>Type</dt><dd>${r.kind === 'job' ? 'Job post' : 'Skills post'}</dd><dt>Location</dt><dd>${esc(p.location)}</dd>${p.skills.length ? `<dt>Skills</dt><dd>${esc(p.skills.join(', '))}</dd>` : ''}${p.expected ? `<dt>Package</dt><dd>${esc(money(p.expected, p.currency))}</dd>` : ''}</dl>
       ${p.text ? `<p>${esc(p.text)}</p>` : ''}</article>
-      <p id="note">Nothing changes until you press a button. Removing cannot be undone, and stops our emails.</p>` : '<p>This post has been taken over. <a href="#/signin">Sign in</a> to manage your post.</p>';
+      <p id="note">Nothing changes until you press a button. Removing cannot be undone, and stops our emails.</p>
+      <p>To take the post over, <a href="#/signin">sign in</a> with this email address and choose "This is mine".</p>` :'<p>This post has been taken over. <a href="#/signin">Sign in</a> to manage your post.</p>';
   const buttons = `<div class="actions" id="acts">${r.stopped ? '' : '<button class="btn secondary" type="button" id="stop">Stop emailing me</button>'}${live ? '<button class="btn" type="button" id="gone">Remove this post</button>' : ''}</div>`;
   return { ...shell(`${post}<p id="msg" role="status" tabindex="-1">${r.stopped ? 'Emails are stopped.' : ''}</p><p id="err" class="error" role="alert" tabindex="-1"></p>${buttons}`),
     after() {

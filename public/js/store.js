@@ -194,10 +194,10 @@ export const store = {
     const db = load(); const u = me(db); const j = db.jobs.find(x => x.id === jid); if (!j) throw new Error('Job not found.');
     j.reporters = j.reporters || [];
     if (j.reporters.includes(u.email)) throw new Error('You already reported this job.');
-    j.reporters.push(u.email); if (j.reporters.length >= RULES.reportsToHide) j.open = false; save(db);
+    j.reporters.push(u.email); if (j.reporters.length >= RULES.reportsToHide) { j.open = false; this.demoClosed?.(db, j); } save(db);
   },
   myJobs() { const db = load(); const u = me(db); return db.jobs.filter(j => j.owner === u.email).sort((a, b) => b.created - a.created); },
-  closeJob(jid) { const db = load(); const j = db.jobs.find(x => x.id === jid && x.owner === me(db).email); if (j) { j.open = false; save(db); } },
+  closeJob(jid) { const db = load(); const j = db.jobs.find(x => x.id === jid && x.owner === me(db).email); if (j) { j.open = false; this.demoClosed?.(db, j); save(db); } },
 
   // "I am looking for work" posts (1 credit). Posters browse them and invite people to a job; contact happens through an application.
   createTalent({ headline, location, skills, about = '', currency, expected, laidOff }) {
@@ -232,7 +232,7 @@ export const store = {
     if (db.invites.filter(i => i.jobOwner === u.email && Date.now() - i.created < DAY).length >= RULES.invitesPerDay) throw new Error(`Daily limit reached: ${RULES.invitesPerDay} invitations per 24 hours.`);
     const to = t.unclaimed ? `unclaimed:${talentId}` : t.owner;
     db.invites.push({ id: id(), jobId, jobTitle: job.title, jobOwner: u.email, talentId, talentOwner: to, created: Date.now() });
-    news(db, { to, kind: 'invites', actor: u.email }); save(db);
+    news(db, { to, kind: 'invites', actor: u.email }); if (t.unclaimed) this.demoActivity?.(db, 'invitation', talentId); save(db);
   },
   myInvites() { const db = load(); const u = me(db); return (db.invites || []).filter(i => i.talentOwner === u.email).sort((a, b) => b.created - a.created); },
 
@@ -252,12 +252,12 @@ export const store = {
     const app = { id: id(), free, jobId, jobTitle: job.title, applicant: u.email, applicantName: u.name, resume, note: note.trim().slice(0, 200), status: 'applied', created: Date.now(), updated: Date.now() };
     // R26: an application to an unclaimed imported job is held; the account that added the job cannot open it.
     if (job.unclaimed) Object.assign(app, { held: true, jobOwner: `unclaimed:${jobId}`, refundDueAt: Date.now() + 10 * DAY });
-    db.apps.push(app);
+    db.apps.push(app); if (app.held) this.demoActivity?.(db, 'application', jobId, app.refundDueAt);
     news(db, { to: app.jobOwner || job.owner, kind: 'jobs', actor: u.email }); // R28: a held application tells nobody
     if (u.applicantCounted !== true) { u.applicantCounted = true; db.stats.applicants += 1; } // R23: once per person, in the same save
     save(db); return app;
   },
-  myApplications() { const db = load(); const u = me(db); return db.apps.filter(a => a.applicant === u.email).sort((a, b) => b.created - a.created); },
+  myApplications() { const db = load(); const u = me(db); this.demoSweep?.(db); return db.apps.filter(a => a.applicant === u.email).sort((a, b) => b.created - a.created); },
   applicantsFor(jobId) {
     const db = load(); const u = me(db);
     const j = db.jobs.find(x => x.id === jobId && x.owner === u.email);

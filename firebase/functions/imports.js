@@ -7,7 +7,7 @@ const { OWNER_POSTS_PER_DAY } = require('./owner');
 const mailcap = require('./mailcap');
 
 const DAY = 864e5;
-const LIMITS = { emailsPerDay: 90, perAddressDays30: 3, resends: 3, skillsPerDay: 10, postDays: 30, pendingDays: 7, claimDays: 90, tokenDays: 90, keepDays: 365, heldDays: 10, reportsToHide: 3, batch: 500 };
+const LIMITS = { emailsPerDay: 90, perAddressDays30: 3, resends: 3, skillsPerDay: 10, postDays: 30, pendingDays: 7, claimDays: 90, tokenDays: 90, keepDays: 365, heldDays: 10, reportsToHide: 3, batch: 500, listPage: 50, activityPerDay: 1, activityPerPost: 5, activityBudgetDay: 50, claimCallsPerDay: 60 };
 const HOW = ['email', 'message', 'phone', 'in-person'];
 const STATEMENT_VERSION = 'r26-v1';
 const REMOVED = 'Removed post';
@@ -27,14 +27,22 @@ function cleanAddress(v) {
   const s = t.toLowerCase();
   if (!ADDRESS.test(s)) return null;
   const local = s.split('@')[0];
-  if (local.startsWith('.') || local.endsWith('.') || local.includes('..') || !claimEmail(s).split('@')[0]) return null;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..') || !claimEmail(s).split('@')[0] || !limitEmail(s).split('@')[0]) return null;
   return s;
 }
-// The one canonical form for claim, suppression and email limits.
+// The canonical form for claim: strict, so a +tag is kept outside Gmail (a different address can be a different person).
 function claimEmail(address) {
   let [local, domain] = String(address).trim().toLowerCase().split('@');
   if (domain === 'googlemail.com') domain = 'gmail.com';
   if (domain === 'gmail.com') local = local.split('+')[0].replace(/\./g, '');
+  return `${local}@${domain}`;
+}
+// The wider form for suppression and email limits: +tag is dropped on every domain, so a stop request or a limit cannot be dodged with a tag.
+function limitEmail(address) {
+  let [local, domain] = String(address).trim().toLowerCase().split('@');
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  local = local.split('+')[0];
+  if (domain === 'gmail.com') local = local.replace(/\./g, '');
   return `${local}@${domain}`;
 }
 const TYPOS = { 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gamil.com': 'gmail.com', 'gnail.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.cm': 'gmail.com',
@@ -49,7 +57,12 @@ function suggestAddress(address) {
 const ready = (v, min) => typeof v === 'string' && v.length >= min && v !== 'unset-placeholder';
 const hmac = (key, text) => crypto.createHmac('sha256', key).update(text);
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
-const emailHashOf = (key, address) => hmac(key, `email:${claimEmail(address)}`).digest('hex');
+// emailHash keys suppression and email limits (+tag dropped everywhere); claimHash is the strict form used only to match a claimant.
+const emailHashOf = (key, address) => hmac(key, `email:${limitEmail(address)}`).digest('hex');
+const claimHashOf = (key, address) => hmac(key, `claim:${claimEmail(address)}`).digest('hex');
+const sameHash = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const dateIST = (t) => { const d = new Date(t + 5.5 * 36e5); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 // The token is derived from a random nonce and the server key, so a retry after a timeout sends the identical body
 // (the provider's idempotency key then stops a second delivery). Only the nonce and the token's hash are stored.
 const tokenFor = (key, postId, nonce) => hmac(key, `remove:${postId}:${nonce}`).digest('base64url');
@@ -86,7 +99,19 @@ function liveNotice(kind, link) {
     `SerioHire added a ${what} for this email address, with your agreement.`, '',
     'To see the post, remove it, or stop these emails, open this link:', link, '',
     'The link works for 90 days. You do not need to sign in to use it.',
+    'To take the post over, sign in to SerioHire with this email address and choose "This is mine". If it is not yours, choose "Not mine".',
     `If you did not agree to this, use the link to remove the post, or write to ${REPLY_TO}.`, '', 'SerioHire'].join('\n') };
+}
+
+// Activity mail (R26 part 3). Subjects and bodies are fixed: no text from the post, the applicant or the inviter, only our own links and a date.
+function activityNotice(kind, { claimLink, removeLink, date }) {
+  const first = kind === 'application'
+    ? ['Someone applied to a job post that SerioHire added for this email address.', `If you do nothing, the application is deleted on ${date} and the applicant's credit is returned.`]
+    : ['An employer invited you through a skills post that SerioHire added for this email address.', `If you do nothing, the invitation is deleted on ${date}.`];
+  return { subject: kind === 'application' ? 'Someone applied through SerioHire' : 'You have an invitation on SerioHire', text: [
+    first[0], '',
+    'To see it, sign in with this email address and choose "This is mine":', claimLink, '', first[1], '',
+    'To remove the post or stop these emails, open this link. You do not need to sign in:', removeLink, '', 'SerioHire'].join('\n') };
 }
 
 // One REST call to Resend (no SDK). definite = the provider certainly did not accept the message.
@@ -123,11 +148,11 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
   const NOT_ALLOWED = 'On this site, email can go only to owner addresses.';
 
   // Email limits: 90 a day in total, and per address 1 a day and 3 in 30 days. Resends count (N5).
-  function takeSlot(use, usage, t) {
+  function takeSlot(use, usage, t, act) {
     const times = ((use && use.times) || []).filter((x) => t - x < 30 * DAY);
     if (times.some((x) => t - x < DAY)) throw err('Only one notice a day can go to this address. Try tomorrow.', 'resource-exhausted');
     if (times.length >= LIMITS.perAddressDays30) throw err('This address already had 3 notices in 30 days.', 'resource-exhausted');
-    if (((usage && usage.live) || 0) >= LIMITS.emailsPerDay) throw err('Today’s email limit is used up. Try tomorrow.', 'resource-exhausted');
+    if (((usage && usage.live) || 0) + ((act && act.n) || 0) >= LIMITS.emailsPerDay) throw err('Today’s email limit is used up. Try tomorrow.', 'resource-exhausted');
     return { use: { times: [...times, t], last: t }, live: ((usage && usage.live) || 0) + 1 };
   }
   // R28: the same free plan carries the update emails, so every send also takes a slot from the shared budget.
@@ -167,15 +192,15 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     const base = { owner: uid, addedByOwner: true, unclaimed: true, ownerFree: true, currency: 'INR', open: false, created: t, expires: t + LIMITS.postDays * DAY };
     const post = kind === 'job' ? { ...base, ...f, current: 0, jdPath: null, reporters: [] } : { ...base, ...f, laidOff: false };
     await db.runTransaction(async (tx) => {
-      const [user, stop, use, usage, mail] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef())]);
+      const [user, stop, use, usage, mail, act] = await Promise.all([tx.get(db.doc(`users/${uid}`)), tx.get(suppressRef(emailHash)), tx.get(useRef(emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef()), tx.get(dayRef(`a-${dayOf(t)}`))]);
       if (!user.exists || user.data().blocked === true || user.data().deleted === true) throw err('Your account cannot publish.', 'permission-denied');
       if (stop.exists) throw err('That address asked us not to email it.');
       const skills = (usage.data() && usage.data().skills) || 0;
       if (kind === 'talent' && skills >= LIMITS.skillsPerDay) throw err(`Daily limit reached: ${LIMITS.skillsPerDay} skills posts.`, 'resource-exhausted');
-      const slot = takeSlot(use.data(), usage.data(), t);
+      const slot = takeSlot(use.data(), usage.data(), t, act.data());
       tx.set(budgetRef(), takeBudget(mail, t));
       tx.set(ref, post);
-      tx.set(impRef(id), { kind, status: 'pending', email, emailHash, tokens: [s.token], pendingSend: s.pending, createdBy: uid, created: t, claimEndsAt: t + LIMITS.claimDays * DAY,
+      tx.set(impRef(id), { kind, status: 'pending', email, emailHash, claimHash: claimHashOf(c.hashKey, email), tokens: [s.token], pendingSend: s.pending, createdBy: uid, created: t, claimEndsAt: t + LIMITS.claimDays * DAY,
         sends: 0, resends: 0, lastSentAt: 0, stopEmails: false, lastEmailError: '', endedAt: 0, nextCheck: t + LIMITS.pendingDays * DAY });
       // The consent record is written once; only endedAt is added later.
       tx.set(consentRef(id), { ownerUid: uid, kind, emailHash, fieldsHash: sha256(JSON.stringify(f, Object.keys(f).sort())), agreedPublish: true, agreedEmail: true, agreedAi: false,
@@ -248,8 +273,8 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       const t = now();
       // A recent unfinished send is retried as it was (same idempotency key; the provider keeps keys for 24 hours).
       if (imp.pendingSend && t - imp.pendingSend.at < 23 * 36e5) { tx.update(impRef(id), { resends: imp.resends + 1 }); return; }
-      const [use, usage, mail] = await Promise.all([tx.get(useRef(imp.emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef())]);
-      const slot = takeSlot(use.data(), usage.data(), t); const s = newSend(c.hashKey, id, t);
+      const [use, usage, mail, act] = await Promise.all([tx.get(useRef(imp.emailHash)), tx.get(dayRef(dayOf(t))), tx.get(budgetRef()), tx.get(dayRef(`a-${dayOf(t)}`))]);
+      const slot = takeSlot(use.data(), usage.data(), t, act.data()); const s = newSend(c.hashKey, id, t);
       tx.set(budgetRef(), takeBudget(mail, t));
       tx.update(impRef(id), { resends: imp.resends + 1, pendingSend: s.pending, tokens: [...(imp.tokens || []).filter((k) => k.expires > t), s.token] });
       tx.set(useRef(imp.emailHash), slot.use);
@@ -276,27 +301,39 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     return { ok: true };
   }
 
-  // A held application: credit back once if it was paid, resume and note deleted. The bare record stays.
-  async function dropHeldApplication(docRef) {
-    const path = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(docRef); if (!snap.exists) return null;
-      const a = snap.data();
-      if (!isHeld(a.jobOwner)) { tx.update(docRef, { jobTitle: REMOVED }); return null; }
-      const ledger = db.doc(`ledger/unclaimed_${snap.id}`); const userRef = db.doc(`users/${a.applicant}`);
-      const [row, user] = await Promise.all([tx.get(ledger), tx.get(userRef)]);
-      const pay = a.free !== true && a.refunded !== true && !row.exists && user.exists && user.data().deleted !== true;
-      if (pay) {
-        tx.update(userRef, { credits: FieldValue.increment(1) });
-        tx.set(ledger, { uid: a.applicant, delta: 1, reason: 'unclaimed-job-refund', at: now() });
-      }
-      // Marked expired before the file is deleted (N3), so a claim can never receive it.
-      tx.update(docRef, { jobTitle: REMOVED, note: '', expired: true, refundDueAt: null, ...(pay ? { refunded: true } : {}) });
-      return a.resumePath || null;
-    });
-    if (path) { await deleteFile(path); await docRef.update({ resumePath: null }); } // a failed delete throws and is retried
+  // The credit side of a held application, read first (a transaction must read before it writes). One ledger row id per application
+  // (unclaimed_<id>) is what makes the return single whichever path runs it: removal, closing, the ten-day pass or a claimant's own application.
+  async function refundState(tx, id, a) {
+    const ledger = db.doc(`ledger/unclaimed_${id}`); const userRef = db.doc(`users/${a.applicant}`);
+    const [row, user] = await Promise.all([tx.get(ledger), tx.get(userRef)]);
+    return { ledger, userRef, pay: a.free !== true && a.refunded !== true && !row.exists && user.exists && user.data().deleted !== true };
+  }
+  function payBack(tx, r, a, reason) {
+    if (!r.pay) return {};
+    tx.update(r.userRef, { credits: FieldValue.increment(1) });
+    tx.set(r.ledger, { uid: a.applicant, delta: 1, reason, at: now() });
+    return { refunded: true };
   }
 
-  async function finishRemoval(id, kind) {
+  // A held application: credit back once if it was paid, resume and note deleted. The bare record stays (history, and no second charge).
+  // Marked expired before the file is deleted (N3), so a claim can never receive it. refundDueAt is cleared only after the file is gone,
+  // so a failed delete is retried by the next daily pass. rename: false keeps the job title (a closed or lapsed post, as against a removed one).
+  async function dropHeldApplication(docRef, { rename = true } = {}) {
+    const path = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(docRef); if (!snap.exists) return { none: true };
+      const a = snap.data();
+      if (!isHeld(a.jobOwner)) { if (rename) tx.update(docRef, { jobTitle: REMOVED }); return { none: true }; }
+      const r = await refundState(tx, snap.id, a);
+      tx.update(docRef, { ...(rename ? { jobTitle: REMOVED } : {}), note: '', expired: true, ...payBack(tx, r, a, 'unclaimed-job-refund') });
+      return { path: a.resumePath || null };
+    });
+    if (path.none) return;
+    if (path.path) await deleteFile(path.path); // a failed delete throws and is retried
+    await docRef.update({ resumePath: null, refundDueAt: FieldValue.delete() });
+  }
+
+  // The post-level work of a removal: scrub the post, drop what was held for it. Safe to run again.
+  async function scrub(id, kind) {
     const ref = postRef(kind, id);
     if (kind === 'job') {
       const post = (await ref.get()).data();
@@ -311,6 +348,10 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       for (const d of invites.docs) await d.ref.delete();
       await ref.delete();
     }
+  }
+
+  async function finishRemoval(id, kind) {
+    await scrub(id, kind);
     await db.runTransaction(async (tx) => {
       const [imp, consent] = await Promise.all([tx.get(impRef(id)), tx.get(consentRef(id))]);
       if (!imp.exists || imp.data().status !== 'removing') return;
@@ -320,8 +361,11 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     });
   }
 
-  async function list() {
-    const snap = await db.collection('imports').orderBy('created', 'desc').limit(100).get();
+  // Paged, newest first: `after` is the `next` of the previous page, so an older post can always be reached to remove it.
+  async function list({ after } = {}) {
+    let q = db.collection('imports').orderBy('created', 'desc');
+    if (Number.isFinite(after)) q = q.startAfter(after);
+    const snap = await q.limit(LIMITS.listPage).get();
     const rows = await Promise.all(snap.docs.map(async (d) => {
       const i = d.data(); const p = (await postRef(i.kind, d.id).get()).data();
       const gone = i.status === 'removed' || i.status === 'removing';
@@ -329,7 +373,7 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
         created: i.created, live: !!p && p.open === true && p.expires > now(), error: i.lastEmailError || '', stopped: i.stopEmails === true,
         canResend: (i.status === 'pending' || i.status === 'unclaimed') && !i.stopEmails && !!i.email && i.resends < LIMITS.resends };
     }));
-    return { imports: rows.sort((a, b) => b.created - a.created) };
+    return { imports: rows.sort((a, b) => b.created - a.created), next: snap.docs.length >= LIMITS.listPage ? Math.min(...rows.map((r) => r.created)) : null };
   }
 
   const revoke = (id, { suppress = false } = {}) => remove(validId(id), { suppress, reason: 'asked' });
@@ -384,7 +428,10 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       if (t - i.created >= LIMITS.pendingDays * DAY) return remove(id);
       return d.ref.update({ nextCheck: i.created + LIMITS.pendingDays * DAY });
     }
+    if (i.status === 'claimed' && i.movePending === true) await moveHeld(id); // an interrupted move is finished here
     if (i.endedAt && t - i.endedAt >= LIMITS.keepDays * DAY) {
+      // An unclaimed post must not outlive its records with the person's details on it: scrub or delete it first.
+      if (i.status === 'unclaimed') await scrub(id, i.kind);
       await consentRef(id).delete(); await d.ref.delete(); return null;
     }
     const post = (await postRef(i.kind, id).get()).data();
@@ -398,6 +445,7 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
     const windowOver = t >= i.claimEndsAt;
     if (windowOver) {
       if (i.email) patch.email = FieldValue.delete();
+      if (i.claimHash) patch.claimHash = FieldValue.delete(); // only useful inside the window
       const invites = await db.collection('invites').where('talentOwner', '==', heldId(id)).get();
       for (const x of invites.docs) await x.ref.delete();
     }
@@ -413,11 +461,188 @@ function createImports({ db, FieldValue, HttpsError, deleteFile, screenPost, cle
       const old = await db.collection(col).where(field, '<', t - age * DAY).limit(LIMITS.batch).get();
       for (const d of old.docs) await d.ref.delete();
     }
+    // The ten-day pass (part 4) rides on this daily task, so there is no new scheduled job. It runs whatever the switches say.
+    const held = await refundHeld(); done += held.done; failures += held.failures;
     return { done, failures };
   }
 
-  return { create, resend, list, revoke, bounced, preview, removeByLink, stopByLink, removeAllFor, housekeeping };
+  // ---------------- R26 part 3 and 4: claim, activity mail, the ten-day return ----------------
+  const NOT_YOURS = 'This post is not available to claim.';
+  // The caller's canonical address hash, from a VERIFIED sign-in email only. null when the hash key is missing or the address is odd.
+  function claimerHash(token) {
+    const c = config(); if (!ready(c.hashKey, 32)) return null;
+    const email = token && token.email_verified === true && typeof token.email === 'string' ? cleanAddress(token.email) : null;
+    return email ? claimHashOf(c.hashKey, email) : null;
+  }
+  // Claim and "Not mine" need a real account that is neither deleted nor blocked (the welcome gift and refunds use the same test).
+  // A small daily cap per member on the three claim calls (R26 review L4). Only counted once the address check passes, so a default deploy writes nothing.
+  async function capMember(uid) {
+    const ref = dayRef(`m-${uid}-${dayOf(now())}`);
+    await db.runTransaction(async (tx) => { const s = await tx.get(ref); const n = ((s.data() || {}).n || 0) + 1; if (n > LIMITS.claimCallsPerDay) throw err('Too many tries today. Try tomorrow.', 'resource-exhausted'); tx.set(ref, { n, at: now() }); });
+  }
+  const active = (u) => !!u && u.deleted !== true && u.blocked !== true;
+  const needActive = async (uid) => { if (!active((await db.doc(`users/${uid}`).get()).data())) throw err('Your account cannot do this.', 'permission-denied'); };
+
+  // Check at sign-in: posts added for the signed-in, verified address that are still waiting. One query by hash. Nothing but the title and name is returned:
+  // no application, resume or invitation is shown before the person chooses "This is mine".
+  async function listMine(uid, token) {
+    const h = claimerHash(token); if (!h) return { imports: [] }; await capMember(uid);
+    if (!active((await db.doc(`users/${uid}`).get()).data())) return { imports: [] };
+    const t = now(); const snap = await db.collection('imports').where('claimHash', '==', h).get();
+    const rows = [];
+    for (const d of snap.docs) {
+      const i = d.data(); if (i.status !== 'unclaimed' || !(i.claimEndsAt > t) || !sameHash(i.claimHash, h)) continue;
+      const p = (await postRef(i.kind, d.id).get()).data(); if (!p) continue;
+      rows.push({ id: d.id, kind: i.kind, title: p.title || p.headline || '', name: p.ownerName || '', created: i.created });
+    }
+    return { imports: rows.sort((a, b) => b.created - a.created).slice(0, 20) };
+  }
+
+  // "This is mine". One transaction moves the post and turns the remove tokens into stop-email-only tokens; the held rows follow in batches.
+  async function claim(uid, token, id) {
+    validId(id); const h = claimerHash(token); if (!h) throw err(NOT_YOURS); await capMember(uid);
+    const done = await db.runTransaction(async (tx) => {
+      const [imp, user] = await Promise.all([tx.get(impRef(id)), tx.get(db.doc(`users/${uid}`))]);
+      const i = imp.data(); if (!i) throw err(NOT_YOURS);
+      if (i.status === 'claimed' && i.claimedBy === uid) return { again: true, kind: i.kind }; // a repeat press: just finish the move
+      if (i.status !== 'unclaimed' || !sameHash(i.claimHash, h)) throw err(NOT_YOURS);
+      const t = now();
+      if (!(t < i.claimEndsAt)) throw err('The time to claim this post has passed.'); // N2
+      if (!active(user.data())) throw err('Your account cannot claim posts.', 'permission-denied');
+      const post = await tx.get(postRef(i.kind, id)); if (!post.exists) throw err(NOT_YOURS);
+      // ownerFree stays, so history shows the post as free; the name shown stays the agreed one.
+      tx.update(postRef(i.kind, id), { owner: uid, unclaimed: FieldValue.delete(), addedByOwner: FieldValue.delete() });
+      tx.update(impRef(id), { status: 'claimed', claimedBy: uid, claimedAt: t, movePending: true, email: FieldValue.delete(), claimHash: FieldValue.delete(), pendingSend: null, nextCheck: t,
+        tokens: (i.tokens || []).map((k) => ({ ...k, scope: 'stop' })) });
+      return { again: false, kind: i.kind };
+    });
+    let moved = true;
+    try { await moveHeld(id); } catch (e) { moved = false; console.error('IMPORT MOVE FAILED', id); } // finished by the next check or the daily task
+    return { ok: true, id, kind: done.kind, moved };
+  }
+
+  // "Not mine": the same removal as the person's own remove link (a claimed post can never be removed this way), and the address is suppressed.
+  async function reject(uid, token, id) {
+    validId(id); const h = claimerHash(token); if (!h) throw err(NOT_YOURS); await capMember(uid);
+    await needActive(uid);
+    const i = (await impRef(id).get()).data();
+    if (!i || i.status !== 'unclaimed' || !sameHash(i.claimHash, h)) throw err(NOT_YOURS);
+    return remove(id, { suppress: true, reason: 'rejected' });
+  }
+
+  // Moves one held application or invitation to the claimant. N4: the claimant's account must still exist and not be deleted.
+  // An application past its date is the ten-day pass's to return, not this move's; an own application is closed and returned.
+  async function moveRow(docRef, postId, kind) {
+    const res = await db.runTransaction(async (tx) => {
+      const [row, imp] = await Promise.all([tx.get(docRef), tx.get(impRef(postId))]);
+      const i = imp.data(); const a = row.data();
+      if (!row.exists || !i || i.status !== 'claimed' || i.movePending !== true || !i.claimedBy) return { moved: false };
+      const user = await tx.get(db.doc(`users/${i.claimedBy}`)); if (!active(user.data())) return { moved: false };
+      if (kind === 'talent') {
+        if (a.talentOwner !== heldId(postId)) return { moved: false };
+        tx.update(docRef, { talentOwner: i.claimedBy }); return { moved: true };
+      }
+      if (a.jobOwner !== heldId(postId) || a.expired === true || a.refunded === true) return { moved: false };
+      if (Number.isFinite(a.refundDueAt) && a.refundDueAt <= now()) return { moved: false }; // past its 10 days: the pass returns it, a late claim never receives it
+      if (a.applicant === i.claimedBy) { // they applied to their own imported job
+        const r = await refundState(tx, row.id, a);
+        tx.update(docRef, { note: '', expired: true, ownClosed: true, ...payBack(tx, r, a, 'own-job-refund') });
+        return { moved: true, path: a.resumePath || null, own: true };
+      }
+      tx.update(docRef, { jobOwner: i.claimedBy, refundDueAt: FieldValue.delete() });
+      return { moved: true };
+    });
+    if (res.own) { if (res.path) await deleteFile(res.path); await docRef.update({ resumePath: null, refundDueAt: FieldValue.delete() }); }
+    return res.moved;
+  }
+
+  // Finishes a claim: batches until nothing live is left held, then clears movePending. Safe to run again, and by two callers at once.
+  async function moveHeld(id) {
+    const imp = (await impRef(id).get()).data();
+    if (!imp || imp.status !== 'claimed' || imp.movePending !== true) return { moved: 0, left: 0 };
+    const rowsOf = () => (imp.kind === 'job' ? db.collection('applications').where('jobOwner', '==', heldId(id)) : db.collection('invites').where('talentOwner', '==', heldId(id))).limit(LIMITS.batch).get();
+    let moved = 0;
+    for (let round = 0; round < 20; round++) {
+      const rows = await rowsOf(); let did = 0;
+      for (const d of rows.docs) if (d.data().expired !== true && await moveRow(d.ref, id, imp.kind)) did++;
+      moved += did;
+      if (!did) break;
+    }
+    const left = (await rowsOf()).docs.filter((d) => d.data().expired !== true).length;
+    if (left === 0) await db.runTransaction(async (tx) => { const i = (await tx.get(impRef(id))).data(); if (i && i.status === 'claimed' && i.movePending === true) tx.update(impRef(id), { movePending: false }); });
+    return { moved, left };
+  }
+
+  // A held job was closed (by its owner account, by reports, or removed): its applications return at once and their resumes go.
+  async function closeHeld(id) {
+    const i = (await impRef(id).get()).data();
+    if (!i || i.kind !== 'job' || i.status !== 'unclaimed') return { done: 0 }; // a claimed post's applications are the claimant's; a removal does its own
+    const apps = await db.collection('applications').where('jobOwner', '==', heldId(id)).get(); let done = 0;
+    for (const d of apps.docs) { await dropHeldApplication(d.ref, { rename: false }); done++; }
+    return { done };
+  }
+
+  // The ten-day pass. Every application with a refundDueAt in the past: still held and unclaimed -> credit back once (if paid), resume and note deleted;
+  // moved already -> just clear the date. A claimed post whose claimant is gone gets the same return. Never touches AUTO_REFUND's rule.
+  async function refundHeld() {
+    const t = now(); let done = 0, failures = 0;
+    const due = await db.collection('applications').where('refundDueAt', '<', t).limit(LIMITS.batch).get();
+    for (const d of due.docs) {
+      const a = d.data(); if (!Number.isFinite(a.refundDueAt) || !(a.refundDueAt < t)) continue;
+      try {
+        if (!isHeld(a.jobOwner)) { await d.ref.update({ refundDueAt: FieldValue.delete() }); done++; continue; }
+        
+        await dropHeldApplication(d.ref, { rename: false }); // past its date: returned whether or not the post was claimed since
+        done++;
+      } catch (e) { failures++; console.error('HELD REFUND FAILED', d.id); }
+    }
+    return { done, failures };
+  }
+
+  // Activity mail: at most 1 a day and 5 in all for a post, 50 a day in all (and 90 with the live notices), one slot from the shared mail budget.
+  // The slot is taken in a transaction before sending, so a trigger that fires twice sends once. Nothing from the row goes into the text.
+  async function notifyActivity({ kind, held, dueAt }) {
+    if (!isHeld(held)) return { sent: false, why: 'not held' };
+    const id = held.slice('unclaimed:'.length); if (!/^[A-Za-z0-9]{1,40}$/.test(id)) return { sent: false, why: 'bad id' };
+    const c = config();
+    if (c.emailEnabled !== true || !ready(c.resendKey, 8) || !ready(c.hashKey, 32)) return { sent: false, why: 'off' };
+    const t = now(); const nonce = crypto.randomBytes(24).toString('base64url');
+    const got = await db.runTransaction(async (tx) => {
+      const [imp, usage, live, mail] = await Promise.all([tx.get(impRef(id)), tx.get(dayRef(`a-${dayOf(t)}`)), tx.get(dayRef(dayOf(t))), tx.get(db.doc(mailcap.BUDGET))]);
+      const i = imp.data();
+      if (!i || i.status !== 'unclaimed' || !i.email || i.stopEmails === true || !(t < i.claimEndsAt) || (kind === 'application') !== (i.kind === 'job')) return null;
+      if (!allowed(c, i.email)) return null;
+      if ((i.activityCount || 0) >= LIMITS.activityPerPost || t - (i.lastActivityAt || 0) < LIMITS.activityPerDay * DAY) return null;
+      const n = (usage.data() && usage.data().n) || 0;
+      if (n >= LIMITS.activityBudgetDay || n + ((live.data() && live.data().live) || 0) >= LIMITS.emailsPerDay) return null;
+      const stop = await tx.get(suppressRef(i.emailHash)); if (stop.exists) return null;
+      const next = mailcap.reserve(mail.data(), t, 'import'); if (!next) return null;
+      const tok = newSend(c.hashKey, id, t); // a fresh remove token for this message (still scope "remove": the post is unclaimed)
+      tx.update(impRef(id), { activityCount: (i.activityCount || 0) + 1, lastActivityAt: t, prevActivityAt: i.lastActivityAt || 0,
+        tokens: [...(i.tokens || []).filter((k) => k.expires > t), tok.token] });
+      tx.set(dayRef(`a-${dayOf(t)}`), { n: n + 1, at: t });
+      tx.set(db.doc(mailcap.BUDGET), next);
+      return { to: i.email, nonce: tok.pending.nonce, endsAt: i.claimEndsAt, prev: i.lastActivityAt || 0 };
+    });
+    if (!got) return { sent: false, why: 'limit' };
+    const msg = activityNotice(kind, { claimLink: `${c.siteUrl}/#/claim`, removeLink: `${c.siteUrl}/#/remove/${id}.${tokenFor(c.hashKey, id, got.nonce)}`,
+      date: dateIST(Number.isFinite(dueAt) ? dueAt : got.endsAt) });
+    const r = await send({ apiKey: c.resendKey, to: got.to, ...msg, idempotencyKey: `import/${id}/a/${got.nonce}` });
+    if (!r.ok) {
+      console.warn('import activity email not sent', id, r.code);
+      if (r.definite) await db.runTransaction(async (tx) => { // a refused message gives the post's slot back (the shared budget keeps its slot)
+        const [imp, usage] = await Promise.all([tx.get(impRef(id)), tx.get(dayRef(`a-${dayOf(t)}`))]);
+        if (imp.exists && imp.data().lastActivityAt === t) tx.update(impRef(id), { activityCount: Math.max(0, (imp.data().activityCount || 1) - 1), lastActivityAt: got.prev, lastEmailError: r.code });
+        if (usage.exists) tx.update(dayRef(`a-${dayOf(t)}`), { n: Math.max(0, (usage.data().n || 1) - 1) });
+      });
+      return { sent: false, why: r.code };
+    }
+    return { sent: true };
+  }
+
+  return { create, resend, list, revoke, bounced, preview, removeByLink, stopByLink, removeAllFor, housekeeping,
+    listMine, claim, reject, moveHeld, closeHeld, refundHeld, notifyActivity };
 }
 
-module.exports = { createImports, resendSend, liveNotice, cleanAddress, claimEmail, suggestAddress, cleanFields, parseRef, tokenFor, emailHashOf, maskAddress, todayIST, ready, heldId, isHeld,
+module.exports = { createImports, resendSend, liveNotice, activityNotice, cleanAddress, claimEmail, limitEmail, claimHashOf, dateIST, suggestAddress, cleanFields, parseRef, tokenFor, emailHashOf, maskAddress, todayIST, ready, heldId, isHeld,
   LIMITS, HOW, STATEMENT_VERSION, REMOVED, FROM, REPLY_TO };

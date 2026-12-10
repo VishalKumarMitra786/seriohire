@@ -21,6 +21,9 @@ const label = s => s[0].toUpperCase() + s.slice(1);
 // R26: shown on every post SerioHire added that the person has not taken over.
 const addedNote = x => x.unclaimed && x.ownerName ? `<p class="added">${esc(addedLabel(x.ownerName))}</p>` : '';
 const heldApp = a => String(a.jobOwner || '').startsWith('unclaimed:');
+// R26: what My applications says about a held application: waiting (with the date), or what happened to it.
+const heldWait = a => `<p class="muted">Until ${when(a.refundDueAt || a.created)}. If they have not confirmed by then, your resume is deleted${a.free ? '' : ' and your 1 credit goes back to your wallet'}.</p>`;
+const heldDone = a => a.ownClosed ? `<span class="badge">Closed</span> This is your own job. ${a.refunded ? 'Credit returned, resume deleted.' : 'Resume deleted.'}` : a.jobTitle === 'Removed post' ? `<span class="badge">Post removed</span> ${a.refunded ? 'Credit returned, resume deleted.' : 'Resume deleted.'}` : `<span class="badge">Not delivered</span> The employer had not signed in. ${a.refunded ? 'Credit returned, resume deleted.' : 'Resume deleted.'}`;
 const importCtx = () => ({ store, esc, render });
 // R27: is the site paused? A failed read means no; the server refuses anyway.
 const isPaused = () => Promise.resolve(store.sitePaused?.()).then(p => p === true, () => false);
@@ -347,6 +350,8 @@ const views = {
   // R26 owner import and the person's remove link (no sign-in). Both screens load only when opened.
   '/import': async () => { if (!store.session()) return redirect('#/signin'); return (await import('./import-ui.js')).importView(importCtx()); },
   '/remove': async (ref) => (await import('./import-ui.js')).removeView(ref, importCtx()),
+  // R26 claim: the person a post was added for confirms (or refuses) it here after signing in. Nothing moves before that.
+  '/claim': async () => { if (!store.session()) return redirect('#/signin'); return (await import('./claim-ui.js')).claimView(importCtx()); },
   // R28 update emails: the member's setting and the stop link (no sign-in).
   '/emails': async () => { if (!store.session()) return redirect('#/signin'); return (await import('./updates-ui.js')).settingsView(importCtx()); },
   '/stop-email': async (ref) => (await import('./updates-ui.js')).stopView(ref, importCtx()),
@@ -442,7 +447,7 @@ const views = {
       const applied = new Set(apps.map(a => a.jobId)); const pending = invites.filter(i => !applied.has(i.jobId));
       return { title: 'My applications', html: `${h1('My applications', off && pending.length > 0)}${pending.length ? `<h2>Invitations</h2>${pending.map(i => `<article class="card"><p>An employer invited you to apply for <strong>${esc(i.jobTitle)}</strong>.
         ${off ? '' : `<a class="btn" href="#/apply/${i.jobId}" aria-label="Apply for ${esc(i.jobTitle)}" style="display:inline-flex;align-items:center;text-decoration:none">Apply${(u.freeInvitedApps || 0) < RULES.freeInvitedApps ? ' (free)' : ' (1 credit)'}</a>`}</p></article>`).join('')}<h2>Applications</h2>` : ''}${apps.map(a => `<article class="card"><h2 style="margin:0">${esc(a.jobTitle)}</h2>
-        <p>Status: ${a.expired ? `<span class="badge">Post removed</span> ${a.refunded ? 'Credit returned, resume deleted.' : 'Resume deleted.'}` : heldApp(a) ? '<span class="badge">Waiting for the employer</span>' : `<span class="badge ${a.status}">${label(a.status)}</span>`}</p><p class="muted">Applied ${when(a.created)} · Updated ${when(a.updated)}</p></article>`).join('') || '<p>You have not applied to any jobs yet. <a href="#/">Browse jobs</a>.</p>'}` };
+        <p>Status: ${a.expired ? heldDone(a) : heldApp(a) ? '<span class="badge">Waiting for the employer</span>' : `<span class="badge ${a.status}">${label(a.status)}</span>`}</p>${!a.expired && heldApp(a) ? heldWait(a) : ''}<p class="muted">Applied ${when(a.created)} · Updated ${when(a.updated)}</p></article>`).join('') || '<p>You have not applied to any jobs yet. <a href="#/">Browse jobs</a>.</p>'}` };
   },
 
   '/myjobs': async () => {
@@ -470,7 +475,7 @@ const views = {
     const free = (u.freeInvitedApps || 0) < RULES.freeInvitedApps && (await store.myInvites()).some(i => i.jobId === jid);
     return { title: `Apply: ${j.title}`, html: `
       <h1 id="h">Apply: ${esc(j.title)}</h1><p class="muted">${esc(j.location)} · ${esc(pkg(j))}</p>
-      ${j.unclaimed ? `<div class="facts" id="held">${addedNote(j)}<p>We have only an email address for this employer and have not checked who they are. We hold your application until they confirm. If we remove the post first, we delete your resume and return your 1 credit.</p></div>` : ''}
+      ${j.unclaimed ? `<div class="facts" id="held">${addedNote(j)}<p>We have only an email address for this employer and have not checked who they are. We hold your application until they confirm. If they have not within 10 days, we delete your resume${free ? '. This application is free, so there is no credit to return' : ' and your 1 credit goes back to your wallet'}. If we remove the post first, the same happens at once.</p></div>` : ''}
       <form class="card" id="f" novalidate>
         <label for="r">Resume <span class="hint">(PDF or Word, up to ${Math.round(LIMITS.fileMaxBytes / 1024)} KB in this demo)</span></label><input id="r" type="file" accept=".pdf,.doc,.docx" required>
         <label for="n">Short note <span class="hint">(optional, up to 200 characters)</span></label><input id="n" maxlength="200">
@@ -524,6 +529,16 @@ for (const p of Object.values(LEGAL)) views['/' + p.path] = () => legalView(p);
 
 function redirect(h) { location.hash = h; return null; }
 
+// R26: a signed-in person with posts added for their verified address is told once per screen, never forced anywhere. One call per page load (cached by the store).
+async function claimNote(token, key) {
+  if (key === '/claim' || !store.session() || !store.myImports) return;
+  const rows = await Promise.resolve(store.myImports()).catch(() => []);
+  if (!rows || !rows.length || token !== renderToken || $('claim-note')) return;
+  const n = rows.length; const h = $main.querySelector('h1');
+  const html = `<div class="facts" id="claim-note"><p>SerioHire added ${n === 1 ? 'a post' : n + ' posts'} for your email address. <a href="#/claim">Review ${n === 1 ? 'it' : 'them'}</a></p></div>`;
+  if (h) h.insertAdjacentHTML('afterend', html); else $main.insertAdjacentHTML('afterbegin', html);
+}
+
 // A failed load must never leave a blank page: say what happened and give a way out.
 function showError() {
   $main.innerHTML = `<h1 id="h">Something went wrong</h1><p role="alert">We could not load this page. Check your connection and try again.</p><p><button class="btn" id="retry" type="button">Try again</button> <a href="#/">Go to jobs</a></p>`;
@@ -542,7 +557,7 @@ async function render(moveFocus = true) {
   if (!v || token !== renderToken) return; // a newer navigation won
   $main.classList.remove('enter'); void $main.offsetWidth; $main.classList.add('enter');
   $main.innerHTML = v.html; document.title = `${v.title} · SerioHire`;
-  renderNav(); v.after?.();
+  renderNav(); v.after?.(); claimNote(token, key);
   showNews(store, key, $main); // R28: "new" counts; never awaited, so the page does not wait for it
   const cnt = focusCount && document.getElementById('count'); focusCount = false;
   if (cnt && moveFocus) { cnt.focus(); window.scrollTo(0, 0); } else if (moveFocus) { const h = document.getElementById('h'); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
