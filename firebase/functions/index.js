@@ -561,6 +561,34 @@ const updates = () => updatesInstance || (updatesInstance = updatesLib.createUpd
 // The stop link in every update email: no sign-in.
 exports.stopUpdateEmail = onCall({ secrets: [IMPORT_HASH_KEY], maxInstances: 5 }, async (req) => updates().stopByLink(req.data?.ref));
 
+// ---- R22 automated employer outreach (ADR 0007). Logic lives in outreach.js. Off unless OUTREACH_ENABLED is true AND the owner has approved the templates hash. ----
+const OUTREACH_ENABLED = defineBoolean('OUTREACH_ENABLED', { default: false });
+const OUTREACH_SMTP_USER = defineSecret('OUTREACH_SMTP_USER');
+const OUTREACH_SMTP_PASSWORD = defineSecret('OUTREACH_SMTP_PASSWORD');
+const OUTREACH_SMTP_HOST = defineString('OUTREACH_SMTP_HOST', { default: 'smtp.gmail.com' });
+const OUTREACH_SMTP_PORT = defineString('OUTREACH_SMTP_PORT', { default: '465' });
+let outreachInstance = null;
+const outreach = () => outreachInstance || (outreachInstance = require('./outreach').createOutreach({
+  db, HttpsError,
+  config: () => ({ enabled: OUTREACH_ENABLED.value() === true, hashKey: secretValue(IMPORT_HASH_KEY), smtpUser: secretValue(OUTREACH_SMTP_USER), smtpPassword: secretValue(OUTREACH_SMTP_PASSWORD),
+    host: OUTREACH_SMTP_HOST.value(), port: Number(OUTREACH_SMTP_PORT.value()) || 465 }),
+  // TLS only: implicit TLS on 465, or STARTTLS that must succeed on 587. One connection, no pooling, 30 s timeouts.
+  makeTransport: (c) => require('nodemailer').createTransport({ host: c.host, port: c.port, secure: c.port === 465, requireTLS: true, pool: false, auth: { user: c.smtpUser, pass: c.smtpPassword },
+    connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 30000, tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true }, disableFileAccess: true, disableUrlAccess: true }),
+}));
+exports.sendOutreach = onSchedule({ schedule: '0 10 * * 1-5', timeZone: 'Asia/Kolkata', secrets: [OUTREACH_SMTP_USER, OUTREACH_SMTP_PASSWORD, IMPORT_HASH_KEY], maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  try { await outreach().housekeeping(); } catch (e) { console.error('OUTREACH HOUSEKEEPING FAILED'); } // retention runs even while sending is off
+  try { await outreach().run(); } catch (e) { console.error('OUTREACH RUN FAILED'); } // never log e: SMTP errors can carry an address
+});
+const OUTREACH_OWNER = { secrets: [OWNER_EMAILS, IMPORT_HASH_KEY], maxInstances: 1, timeoutSeconds: 120 };
+exports.importOutreachBatch = onCall(OUTREACH_OWNER, async (req) => { needOwner(req); return outreach().importBatch(req.data || {}); });
+exports.markOptOut = onCall(OUTREACH_OWNER, async (req) => { needOwner(req); return outreach().markOptOut(req.data || {}); });
+exports.markBounce = onCall(OUTREACH_OWNER, async (req) => { needOwner(req); return outreach().markBounce(req.data || {}); });
+exports.markComplaint = onCall(OUTREACH_OWNER, async (req) => { needOwner(req); return outreach().markComplaint(req.data || {}); });
+exports.setOutreachApproval = onCall(OUTREACH_OWNER, async (req) => { needOwner(req); return outreach().setApproval(req.data || {}); });
+exports.setOutreachPaused = onCall(OUTREACH_OWNER, async (req) => { needOwner(req); return outreach().setPaused(req.data || {}); });
+exports.outreachStatus = onCall(OUTREACH_OWNER, async (req) => { needOwner(req); return outreach().status(); }); // counts and the templates hash only
+
 // Orphans: uploads older than 2 days that no job (jdPath) or application (resumePath) points at.
 exports.cleanOrphanFiles = onSchedule({ schedule: 'every 24 hours', maxInstances: 1, timeoutSeconds: 540, memory: '512MiB' }, async () => {
   // R26 housekeeping: stale pending posts, interrupted removals, addresses past 90 days, records past 12 months.

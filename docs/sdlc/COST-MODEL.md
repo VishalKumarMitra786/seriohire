@@ -59,3 +59,13 @@ Why no new scheduled job: the daily send runs inside `refundUnanswered`, which i
 | Adding a passkey (once each) | about Rs 0.0005 |
 | Fixed: no new secret, scheduled job or paid service | Rs 0 |
 Rs 0 at launch scale (inside daily free quotas). 500,000 sign-ins a month would add about Rs 200; compute is assumed to stay in the free tier (an estimate, to be measured on staging).
+
+## R22 automated employer outreach (ADR 0007; prices checked 2026-12-12; off until the owner approves the templates)
+| Item | Cost |
+|---|---|
+| One outreach email (SMTP via the owner's mailbox): about 5 reads and 5 writes, a function second or two | Rs 0 inside the free daily quotas |
+| New scheduled job `sendOutreach` (the free 3 per billing account are used) | about Rs 9 a month per environment where it is deployed |
+| Two new secrets (`OUTREACH_SMTP_USER`, `OUTREACH_SMTP_PASSWORD`) | at most about Rs 11 a month per environment (Secret Manager price not re-verified on the live page) |
+| The mailbox itself | owner-approved, outside the per-action guardrail (ADR 0007) |
+| Hard ceilings in code | 20 a day, 200 in 31 days |
+New infrastructure is about Rs 20 a month per environment, far below the Rs 0.5 per paid action guardrail. nodemailer is free; `npm audit` (production dependencies) lists no issue for it (the 8 existing moderate findings are in firebase-admin's transitive dependencies).

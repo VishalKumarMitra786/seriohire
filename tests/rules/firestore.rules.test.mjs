@@ -204,6 +204,19 @@ test('R26 import collections are server only: nobody (anonymous, the owner accou
   }
 });
 
+test('R22 outreach collections are server only: nobody (anonymous, the owner account, or another member) can read, list or write them', async () => {
+  const cols = ['outreachState', 'outreachContacts', 'outreachBatches', 'emailSuppressions'];
+  await seed(async (db) => { for (const c of cols) await setDoc(doc(db, `${c}/x`), { email: 'a@example.com', status: 'queued', approvedTemplatesHash: 'x', paused: false }); });
+  const clients = [env.unauthenticatedContext().firestore(), as('bob'), as('carol')];
+  for (const db of clients) for (const c of cols) {
+    await assertFails(getDoc(doc(db, `${c}/x`)));
+    await assertFails(getDocs(collection(db, c)));
+    await assertFails(setDoc(doc(db, `${c}/y`), { status: 'queued' }));
+    await assertFails(updateDoc(doc(db, `${c}/x`), { paused: false, approvedTemplatesHash: 'y' }));
+    await assertFails(deleteDoc(doc(db, `${c}/x`)));
+  }
+  for (const db of clients) { await assertFails(getDoc(doc(db, 'outreachState/main'))); await assertFails(setDoc(doc(db, 'outreachState/cap'), { days: {} })); }
+});
 test('R26 the browser cannot set the import marks or open a pending post; a held application is visible to the applicant only', async () => {
   await seed(async (db) => {
     await setDoc(doc(db, 'jobs/p'), job({ open: false, addedByOwner: true, unclaimed: true }));

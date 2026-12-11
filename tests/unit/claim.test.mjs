@@ -401,6 +401,6 @@ test('R26 the live notice now says how to take the post over; the claim function
   assert.equal(live.text.match(/https?:\/\/\S+/g).length, 1);
   const index = readFileSync('firebase/functions/index.js', 'utf8');
   for (const name of ['listMyImports', 'claimImport', 'rejectImport', 'notifyImportApplication', 'notifyImportInvite']) assert.match(index, new RegExp(`exports\\.${name} = `));
-  assert.equal((index.match(/onSchedule\(/g) || []).length, 3, 'no new Scheduler job');
+  assert.equal((index.match(/onSchedule\(/g) || []).length, 4, 'the ten-day pass adds no job; the fourth is sendOutreach (R22, ADR 0007)');
   assert.match(readFileSync('firebase/functions/imports.js', 'utf8'), /refundHeld\(\); done \+= held\.done/);
 });

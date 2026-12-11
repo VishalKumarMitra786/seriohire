@@ -83,5 +83,10 @@ service cloud.firestore {
     match /emailSuppressions/{id} { allow read, write: if false; }
     match /emailAddressUse/{id} { allow read, write: if false; }
     match /importUsage/{id} { allow read, write: if false; }
+    // R22 outreach (ADR 0007): server only. Contact addresses, the sent log, the batch list, and the approval, pause and daily-cap state.
+    // Not even the owner account can touch them from a browser: approval and pause go through owner callables or the console.
+    match /outreachState/{id} { allow read, write: if false; }
+    match /outreachContacts/{id} { allow read, write: if false; }
+    match /outreachBatches/{id} { allow read, write: if false; }
   }
 }
