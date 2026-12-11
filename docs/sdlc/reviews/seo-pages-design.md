@@ -1,29 +1,20 @@
-﻿# Design review: SEO pages (PR #89, feat/seo-pages), re-check
+﻿# Design review: SEO pages (PR #89, feat/seo-pages), final check
 
-Reviewer: designer (independent; did not build this). Method: pulled head 70c5883, opened the refreshed screenshots (file times 02:14:49 to 02:14:56, after the first review and the fix commit's parent) for pricing, about, post-a-job, find-people and contact at desktop and phone, light and dark, plus og-image.png, and read og-image.svg. No code changed.
+Reviewer: designer (independent; did not build this). Method: pulled head, opened public/img/og-image.png and public/img/logo.png, sampled logo.png pixels, computed contrast, re-opened the refreshed post-a-job screenshots (desktop light, phone dark). No code changed.
 
-Reviewed commit: 70c588396a940481b726dfebb69b7af0cb716686
+## Share image (og-image.png, 1200x630): good
+- One tile only, top right. No overlap with any text; the underline bar, tagline and price line sit clear of the tile.
+- Tile rounded corners are intact (clean radius on all four corners, dark ground does not overpaint them).
+- Layout is balanced: wordmark, accent underline, tagline and price line left-aligned, tile on the right. At about 600x315 the wordmark and tagline stay legible; the price line is small but secondary.
+- Contrast on #0b1220: #f1f5f9 is 17.09:1 and #cbd5e1 is 12.61:1. Both pass AAA (7:1).
 
-## First-review findings, re-checked
-| # | Finding | Result |
-|---|---|---|
-| 1 | Button spacing under last paragraph | Fixed. About, pricing, find-people (both rows) and post-a-job now have clear space (about 32px) above the buttons on desktop and phone, light and dark. |
-| 2 | Pricing packs 3 columns from 48rem | Fixed. Desktop shows 1, 5 and 20 credits in one row; phone stacks to one column. Both themes. |
-| 3 | Find-people CTA placement | Fixed in placement: "Find people" now sits under Cost, and "Looking for work?" has its own "Post skills" and "Browse jobs". Note: the page now has two primary buttons (Find people, Post skills). Acceptable because they serve two audiences in separate sections; not blocking. |
-| 4 | Free-credit wording | Fixed. "once per person; a daily limit means yours may arrive at a later sign-in" on about and post-a-job; pricing has its own sentence. Matches the daily limit in the functions. |
-| 5 | "A rejected post costs nothing" | True in code, see below. Advisory: reword to "A post that fails our checks costs nothing" so it cannot be read as a refund for a post we remove after it is live. |
-| 6 | "can fill up" | Fixed on about. |
-| 7, 9 | Notes | Unchanged, not blocking. |
-| 8 | og-image | NOT fixed, now worse, see below. |
+## Post-a-job wording: good
+Both screenshots show "A post that fails our checks costs nothing." Layout is clean, no regressions.
 
-## Claim check: a rejected post costs nothing
-firebase/functions/index.js:95 runs screenPost and throws HttpsError before anything else is written. The credit is only taken at line 101 (spendCredit inside the transaction), which is after the scam screen (95), the required-field check (94) and the daily-limit check (97). A rejected post therefore never reaches the credit step. The claim holds for posts rejected at submit time. It does not cover a post removed later (refunds.html rules apply), hence the rewording advice.
+## Logo (logo.png and logo.svg, used as the Organization logo in JSON-LD): defect
+The same flaw I flagged earlier is still here. In logo.svg the horizon path (M0 27 Q20 19 40 27 V40 H0Z) is filled #0b1220 to the square corners at the bottom, so it overpaints the rounded corners of the tile. In logo.png the top corners are rounded (opaque white outside, pixels (0,0) and (511,0) are 255,255,255) while the bottom corners are square dark (pixel (0,511) is 11,18,32). The tile reads lopsided, and the white corners are not transparent. The horizon and sky are also the same colour, so the sun looks like a clipped dome with no horizon line.
+Fix: clip the horizon path to the rounded rect (clipPath or rx path), or draw it with the tile's bottom radius; re-export logo.png with transparent corners (or a deliberate flat colour), and match the og-image tile styling.
 
-## New blocking finding
-| # | Where | Problem | Exact fix |
-|---|---|---|---|
-| A | public/img/og-image.svg and og-image.png | The enlarged second brand tile (translate 760 130, scale 9) spans x 760 to 1120 and y 130 to 490 and overlaps the end of the tagline "Serious jobs, serious applicants." (text runs to about x 840 at baseline y 492), so the word "applicants." collides with the tile. The cover path (`M0 27 Q20 19 40 27 V40 H0Z`, filled #111b2e) is square-cornered and paints over the tile's rounded bottom corners, so both tiles show square bottom corners and the large one shows a visible square patch under the rounded outline. There are also now two logos (small at top-left, large at right), which is redundant. | Keep one tile only: either drop the small tile at top-left and keep the large one, or keep the small one. If the large tile stays, move it clear of the text (for example translate(800 110) scale(8), ending at x 1120, y 430, above the tagline baseline at 492 and away from "applicants." which ends near x 840 at y 440 to 492). Draw the base with a clipPath or a path that keeps the rounded corners (`<clipPath id="c"><rect width="40" height="40" rx="11"/></clipPath>` and apply to the group) so the bottom corners stay round. Regenerate the PNG and re-open it. |
-
-Pages themselves are fine; only the share image blocks.
+Reviewed commit: 61f88a4bfa86955eaebd7add091868cf6a263d81
 
 Verdict: FAIL
