@@ -7,6 +7,7 @@ Requirements -> Design -> Build -> Test -> Release -> Operate. Read `docs/sdlc/P
 
 ## Roles (subagents in `.claude/agents/`)
 product-owner -> architect -> designer -> developer -> qa-engineer -> security-reviewer -> release-engineer.
+Growth (on request, plan and draft only): seo-specialist, growth-marketer, content-writer, job-sourcer.
 For a feature: product-owner writes acceptance criteria; architect confirms design/cost; designer plans any UI against `docs/design/DESIGN-SYSTEM.md`; developer builds on a branch with tests; qa-engineer and security-reviewer review in parallel; release-engineer ships.
 
 ## Rules that never bend
