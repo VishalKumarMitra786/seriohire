@@ -1,6 +1,6 @@
 ﻿# Growth loop standing approval: security review
 
-Reviewed commit: 3aff0f5 (branch docs/growth-loop; later head 098102d only adds the QA record). Scope: four role files in `.claude/agents`, `docs/growth/LOOP.md`, `docs/growth/README.md`, `docs/sdlc/DECISIONS.md`. Docs and agent prompts only.
+Reviewed commit: 0dc0133 (latest non-review commit on docs/growth-loop; content reviewed in full against origin/main). It adds PROCESS.md alignment (standing approval, only the owner in-chat yes approves templates, anything paid needs explicit yes) on top of 3aff0f5, with no loosening. Scope: four role files in `.claude/agents`, `docs/growth/LOOP.md`, `docs/growth/README.md`, `docs/sdlc/DECISIONS.md`. Docs and agent prompts only.
 
 History: first review at ef3202d failed on M1 (no guard against agents self-approving templates or widening limits) and L1 (broken README sentence). Both are fixed.
 
@@ -10,4 +10,5 @@ History: first review at ef3202d failed on M1 (no guard against agents self-appr
 - Untrusted-web and docs/growth-only rules remain in all four roles; tools are Read, Write, Edit, Grep, Glob, WebSearch, WebFetch (no shell, no send tools). Sending, posting and Import (employer's written yes) stay manual. README sentence fixed. No secrets or personal data in the diff.
 - Residual (Info): the docs/growth-only and no-edit rules are instruction-level, not tool-enforced; any change to LOOP.md shows in a PR diff for owner review.
 
-Verdict: PASS (reviewed SHA 3aff0f5)
+Verdict: PASS (reviewed SHA 0dc0133)
+
