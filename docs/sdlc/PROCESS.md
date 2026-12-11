@@ -34,3 +34,5 @@ A review that finds problems ends as `PASS WITH FIXES` or `BLOCK`: fix, re-run t
 
 ## Cadence
 One-week sprints. Each sprint: pick from ROADMAP, run the phases above, demo, then a short retro that updates this file.
+
+Owner decisions (scope, money, policy, vendors) are logged the same day in docs/sdlc/DECISIONS.md; ADRs stay for architecture.
