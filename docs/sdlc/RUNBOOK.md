@@ -280,3 +280,38 @@ Turn it on in staging:
 5. Check the cost line in Cloud Billing after a week (about Rs 0.15 a fill).
 
 Limits (server, transactional, failures count): 25 fills a day per owner, 50 a day for everyone. While the monthly spend pause (R27) is on, no call goes to Google and the form works by hand. Turn off: set `IMPORT_AI_ENABLED=false` and redeploy functions, or revoke the key. The pasted text and the file are never stored or logged; a record without content (who, when, how they agreed) is kept 12 months and deleted by the daily task.
+
+## Outreach (R22, ADR 0007)
+**State: built, off everywhere. Nothing is sent until ALL four switches are on, and the templates are NOT YET APPROVED (placeholder text only).**
+
+Sender: scheduled function `sendOutreach` (weekdays 10:00 India, asia-south1), email over SMTP from the mailbox on `hire.seriohire.com`. Contacts, the sent log and the suppression list live only in Firestore (never in git, docs, CI logs or PR text).
+
+| Switch | Where | Off means |
+|---|---|---|
+| `OUTREACH_ENABLED` | `firebase/functions/env/<environment>.env` (false in all three; a unit test pins it) | the function returns at once and reads nothing |
+| Approved templates hash | `outreachState/main.approvedTemplatesHash`, set by the owner | empty or different from the deployed templates: nothing is sent. Any edit to `firebase/functions/outreach-templates.js` cancels approval |
+| `paused` | `outreachState/main.paused` | true: nothing is sent. The sender can set it (spike, complaint, policy block, two login failures in a row); only the owner clears it |
+| `dailyCap` | `outreachState/main.dailyCap` | default 10; the code ceiling is 20 a day and 200 in 31 days whatever the document says |
+
+Secrets (names only; Firebase secrets, copied from the GitHub environment secrets by the two "Set secrets" workflows; a placeholder is stored if empty and sending is refused): `OUTREACH_SMTP_USER` (the mailbox login), `OUTREACH_SMTP_PASSWORD` (a Google app password, needs 2-step verification), and the existing `IMPORT_HASH_KEY` (keys the contact ids and the shared suppression list). Host and port are plain settings (`OUTREACH_SMTP_HOST`, `OUTREACH_SMTP_PORT`, defaults `smtp.gmail.com` and `465`, TLS only).
+
+Owner steps, in order (staging first; production only after staging passes):
+1. Create the mailbox and check SPF, DKIM and DMARC for `hire.seriohire.com`. Create the app password.
+2. Put `OUTREACH_SMTP_USER` and `OUTREACH_SMTP_PASSWORD` in the GitHub environment (`staging`, later `production`) secrets, then run "Set secrets and deploy functions".
+3. Staging test: use ONE recipient you control. Set `OUTREACH_ENABLED=true` in `staging.env` in a small PR (change the unit test that pins it in the same PR), deploy, then do steps 4 to 7. Production: the same, only after you have approved the real templates in chat.
+4. Read the hash: call `outreachStatus` (owner sign-in) and copy `templatesHash`. Approve it ONLY after you have read the template text in the diff and said yes in chat: call `setOutreachApproval({ templatesHash })`. The function refuses a hash that is not the one deployed. Agents and the sender cannot approve.
+5. Make sure `outreachState/main` has `dailyCap: 10` and `paused: false` (console write by the owner, or `setOutreachPaused({ paused: false })` and edit `dailyCap`). Raise the cap only by an owner edit, never above 20.
+6. Import a batch: `importOutreachBatch({ rows: [{ email, company }] })`. At most 20 rows, one batch per 7 days, business role addresses only (info, hr, careers, jobs, contact, hello, recruitment, admin, support, office and similar), no free-mail domains, nothing already contacted or suppressed. It returns counts only.
+7. Force run once from Cloud Scheduler (`firebase-schedule-sendOutreach-asia-south1`). The log says `outreach run: sent N, ...` (counts only). Check the test mailbox: the opt-out line and the unsubscribe header are there.
+
+Every day while sending is on:
+- Read the mailbox. A reply of "no", "stop" or "unsubscribe": call `markOptOut({ email })` the same day. A delayed bounce message: `markBounce({ email })`. A spam complaint: `markComplaint({ email })` (this also pauses everything). Never write to that address again.
+- `outreachStatus` gives counts (queued, sent, bounced, optout, failed, unknown), paused and its reason, and the last run. Put only counts in `docs/growth/reports/outreach-YYYY-MM-DD.md`: never addresses, company names or message ids.
+- Add `OUTREACH RUN FAILED` to the log alert. `unknown` means the send may have reached the mailbox; it is never resent.
+
+Kill switch (fastest first):
+1. Pause: call `setOutreachPaused({ paused: true })`, or set `outreachState/main.paused` to true in the console. Takes effect on the next claim.
+2. Set `OUTREACH_ENABLED=false` in the environment file and redeploy functions, or disable the Cloud Scheduler job `firebase-schedule-sendOutreach-asia-south1`.
+3. Revoke the app password in the Google account. Remove the approval by writing an empty `approvedTemplatesHash`.
+
+To resume after a pause: find out why (`outreachStatus` shows `pausedReason`: bounce spike, complaint, policy block, smtp failures, owner), check the mailbox for Google notices, fix it, then `setOutreachPaused({ paused: false })`. That also clears the recent-bounce window. Per LOOP.md, after any complaint do not resume until the owner has said so in chat.
