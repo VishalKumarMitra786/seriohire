@@ -300,3 +300,5 @@ form.card>.btn{max-width:100%;padding-inline:min(1.4rem,5vw);overflow-wrap:anywh
 /* At 320px brand, credits, Menu and the account button still share one row. */
 @media(max-width:22rem){header.site{padding-inline:.6rem;column-gap:.3rem}.brand{font-size:1.05rem;gap:.4rem}.menu-btn{padding:0 .5rem}}
 @media(forced-colors:active){.acct-btn,.acct-menu{border:2px solid CanvasText}}
+main>.row{margin-top:calc(var(--gap)*2)}
+@media(min-width:48rem){.cards.packs{grid-template-columns:repeat(3,minmax(0,1fr))}}
