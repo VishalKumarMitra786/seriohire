@@ -34,7 +34,7 @@ A review that finds problems ends as `PASS WITH FIXES` or `BLOCK`: fix, re-run t
 
 ## Growth team
 - Call seo-specialist, growth-marketer, content-writer or job-sourcer only on request, for SEO audits, launch and seed-jobs plans, outreach and launch copy, and employer target lists (job-sourcer: public business information only, 20 targets per batch, Import only after the employer's written yes).
-- They plan and draft only. Outputs go to docs/growth/. The owner approves anything external (messages, posts, sign-ups) or paid, each batch, in that conversation.
+- They plan and draft only. Outputs go to docs/growth/. Batches follow the owner's standing approval in docs/growth/LOOP.md (approved templates and limits; only the owner's explicit in-chat yes approves templates). Sending and posting stay manual; Import needs the employer's written yes; anything outside the limits, and anything paid, needs the owner's explicit yes.
 - Proposed code changes (for example structured data) become requirement-sized tasks that follow the normal phases and gates.
 
 ## Cadence
