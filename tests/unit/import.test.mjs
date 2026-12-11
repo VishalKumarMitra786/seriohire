@@ -76,8 +76,16 @@ test('R26 every switch is off by default, in code and in each environment file',
   const index = readFileSync('firebase/functions/index.js', 'utf8');
   for (const name of ['OWNER_IMPORT_ENABLED', 'IMPORT_EMAIL_ENABLED', 'IMPORT_EMAIL_ANYONE']) {
     assert.match(index, new RegExp(`defineBoolean\\('${name}', \\{ default: false \\}\\)`));
-    for (const file of ['local', 'staging', 'production']) assert.match(readFileSync(`firebase/functions/env/${file}.env`, 'utf8'), new RegExp(`^${name}=false\\r?$`, 'm'), `${file} ${name}`);
   }
+  // Owner decision 2026-12-11: staging has exactly these three on for the import test. Production and local stay false for every switch.
+  const STAGING_ON = ['OWNER_IMPORT_ENABLED', 'IMPORT_EMAIL_ENABLED', 'IMPORT_AI_ENABLED'];
+  for (const name of ['OWNER_IMPORT_ENABLED', 'IMPORT_EMAIL_ENABLED', 'IMPORT_EMAIL_ANYONE', 'IMPORT_AI_ENABLED', 'IMPORT_AI_PEOPLE_ENABLED']) {
+    for (const file of ['local', 'staging', 'production']) {
+      const want = file === 'staging' && STAGING_ON.includes(name) ? 'true' : 'false';
+      assert.match(readFileSync(`firebase/functions/env/${file}.env`, 'utf8'), new RegExp(`^${name}=${want}\\r?$`, 'm'), `${file} ${name}`);
+    }
+  }
+  assert.match(readFileSync('firebase/functions/env/staging.env', 'utf8'), /^PASSKEY_ENABLED=false\r?$/m, 'staging passkeys off');
   for (const file of ['set-secrets-staging.yml', 'set-secrets-production.yml']) {
     const y = readFileSync(`.github/workflows/${file}`, 'utf8');
     assert.match(y, /RESEND_API_KEY: \$\{\{ secrets\.RESEND_API_KEY \}\}/); assert.match(y, /IMPORT_HASH_KEY: \$\{\{ secrets\.IMPORT_HASH_KEY \}\}/);

@@ -266,7 +266,7 @@ test('R26 AI: the secrets and switches are declared for staging and production, 
   }
   for (const f of ['local', 'staging', 'production']) {
     const t = readFileSync(`firebase/functions/env/${f}.env`, 'utf8');
-    assert.match(t, /^IMPORT_AI_ENABLED=false\r?$/m, f); assert.match(t, /^IMPORT_AI_PEOPLE_ENABLED=false\r?$/m, f);
+    assert.match(t, f === 'staging' ? /^IMPORT_AI_ENABLED=true\r?$/m : /^IMPORT_AI_ENABLED=false\r?$/m, f); /* staging on by owner decision 2026-12-11; production stays false */ assert.match(t, /^IMPORT_AI_PEOPLE_ENABLED=false\r?$/m, f);
   }
 });
 
