@@ -165,6 +165,49 @@ test('L2: after 90 days the plain address and company are blanked; the keyed id 
   assert.ok(!w.logs.join('\n').includes(AT));
 });
 
+test('M2: every message has exactly one recipient, equal to the stored address; From and Reply-To stay the mailbox; no cc or bcc', async (t) => {
+  const w = world(t); w.state({ dailyCap: 20 }); w.contacts(3);
+  await w.lib.run();
+  assert.equal(w.sent.length, 3);
+  w.sent.forEach((m, i) => {
+    assert.equal(m.to, addr('info', i + 1)); assert.equal(typeof m.to, 'string');
+    assert.equal(m.from.address, MAILBOX); assert.equal(m.replyTo, MAILBOX); assert.ok(m.text.includes(tpl.TEMPLATE.optOut));
+    for (const k of ['cc', 'bcc', 'sender', 'envelope', 'attachments', 'html']) assert.ok(!(k in m), `${k} is never set`);
+    assert.deepEqual(Object.keys(m).sort(), ['disableFileAccess', 'disableUrlAccess', 'from', 'headers', 'replyTo', 'subject', 'text', 'to']);
+  });
+});
+
+test('M2: the recipient is re-validated at send time: a list, quotes, spaces, brackets, semicolons, CR/LF, empty or scrubbed addresses are never sent', async (t) => {
+  const good = addr('info', 1);
+  assert.equal(outreach.recipientOf(good), good);
+  for (const bad of [`${good},${addr('hr', 2)}`, `${good} ${addr('hr', 2)}`, `"x"${AT}company.example`, `<${good}>`, `${good};${addr('hr', 2)}`, `${good}\r\nBcc: ${addr('hr', 2)}`, `${good}\n`, ` ${good}`, good.toUpperCase(), '', null, undefined, ['a'], { a: 1 }]) {
+    assert.equal(outreach.recipientOf(bad), null, JSON.stringify(bad));
+    assert.throws(() => outreach.buildMessage('Acme', MAILBOX, bad), /no valid recipient/);
+  }
+  const w = world(t); w.state({ dailyCap: 20 });
+  w.set('outreachContacts/a', { email: '', company: 'Scrubbed', status: 'queued', attempts: 0 });
+  w.set('outreachContacts/b', { email: `${good},${addr('hr', 2)}`, company: 'List', status: 'queued', attempts: 0 });
+  w.set('outreachContacts/c', { email: `${good}\r\nBcc: ${addr('hr', 3)}`, company: 'Injected', status: 'queued', attempts: 0 });
+  w.set('outreachContacts/d', { email: good, company: 'Fine', status: 'queued', attempts: 0 });
+  await w.lib.run();
+  assert.equal(w.sent.length, 1); assert.equal(w.sent[0].to, good);
+  for (const id of ['a', 'b', 'c']) assert.equal(w.status(id), 'failed');
+});
+
+test('L3: only our own Google sending limit is deferred; a full recipient mailbox is a soft failure for that contact, not a bounce or a stop', async (t) => {
+  for (const reply of ['5.4.5 Daily user sending limit exceeded', '550 5.4.5 Daily sending quota exceeded']) {
+    const w = world(t); w.state({ dailyCap: 20 }); w.contacts(2); w.behave = () => smtpErr(550, reply);
+    const r = await w.lib.run(); assert.equal(r.reason, 'deferred'); assert.equal(w.status('c01'), 'queued'); assert.equal(w.sent.length, 1);
+  }
+  for (const [code, reply] of [[552, '5.2.2 Mailbox quota exceeded'], [552, 'user is over quota'], [452, '4.2.2 mailbox full'], [550, '5.2.2 The email account that you tried to reach is over quota']]) {
+    const w = world(t); w.state({ dailyCap: 20 }); w.contacts(2); w.behave = (m, n) => (n === 0 ? smtpErr(code, reply) : null);
+    const r = await w.lib.run();
+    assert.equal(w.sent.length, 2, `${reply}: the run goes on`); assert.notEqual(r.reason, 'deferred');
+    assert.equal(w.status('c01'), 'queued'); assert.equal(w.get('outreachContacts/c01').attempts, 1);
+    assert.equal(w.get('emailSuppressions/c01'), undefined); assert.equal(w.count('bounced'), 0); assert.equal(w.get('outreachState/main').deferredDay, undefined);
+  }
+});
+
 test('a stale sending claim (over an hour) becomes unknown and is never resent', async (t) => {
   const w = world(t); w.state();
   w.set('outreachContacts/old', { email: addr('hr', 1), company: 'Old', status: 'sending', claimedAt: w.t - 2 * 36e5, attempts: 0 });

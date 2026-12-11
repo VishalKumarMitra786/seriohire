@@ -19,7 +19,8 @@ const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co
 const ROLE_LOCALS = new Set(['info', 'hr', 'careers', 'career', 'jobs', 'contact', 'hello', 'recruitment', 'recruit', 'recruiter', 'admin', 'support', 'office', 'enquiry', 'enquiries', 'talent', 'hiring']);
 const POLICY_BLOCK = /policy|blocked|block list|blocklist|spam|reputation|rate limit|too many|suspicious/i;
 const MAX_COMPANY = 100;
-const QUOTA = /5\.4\.5|daily (user )?sending (quota|limit)|sending limit|quota exceeded/i; // Google's own limit on us: nothing to do with the recipient
+const RECIPIENT_FULL = /over quota|mailbox (is )?full|mailbox quota|quota exceeded|insufficient storage/i; // the recipient's mailbox, not our limit: a soft failure for that contact
+const QUOTA = /5\.4\.5|daily (user )?sending (quota|limit)/i; // Google's own limit on us: nothing to do with the recipient
 
 const sha = (t) => require('crypto').createHash('sha256').update(t).digest('hex');
 const ist = (t) => new Date(t + 5.5 * 36e5);
@@ -43,11 +44,18 @@ function roleAddress(address) {
 }
 
 // The full plain-text message for one contact. The company is the only substitution and is cleaned before it gets here.
-function buildMessage(contactCompany, mailbox, t = tpl.TEMPLATE) {
+// The recipient is one plain address that passes cleanAddress unchanged: never a list, never empty, never anything with a quote, space, comma, angle bracket, semicolon or line break.
+function recipientOf(address) {
+  const a = typeof address === 'string' ? imports.cleanAddress(address) : null;
+  return a && a === address ? a : null;
+}
+function buildMessage(contactCompany, mailbox, to, t = tpl.TEMPLATE) {
+  const rcpt = recipientOf(to);
+  if (!rcpt) throw new Error('no valid recipient');
   const company = cleanCompany(contactCompany) || 'there';
   const text = `${t.body.replace(/\{\{company\}\}/g, () => company)}\n\n${t.optOut}\n`;
   return {
-    from: { name: t.senderName, address: mailbox }, replyTo: mailbox, subject: t.subject, text,
+    from: { name: t.senderName, address: mailbox }, replyTo: mailbox, to: rcpt, subject: t.subject, text,
     headers: { 'List-Unsubscribe': `<mailto:${mailbox}?subject=unsubscribe>` }, disableFileAccess: true, disableUrlAccess: true,
   };
 }
@@ -251,9 +259,10 @@ function createOutreach(deps) {
       if (k.skip) { r.skipped++; continue; }
       if (!first) await sleep(LIMITS.gapMs);
       first = false;
-      const contact = k.contact;
+      const contact = k.contact; const to = recipientOf(contact.email);
+      if (!to) { await contactRef(hash).update({ status: 'failed' }); r.skipped++; continue; } // scrubbed or malformed: never sent
       let verdict = 'sent'; let info = null; let code = 0;
-      try { info = await transport.sendMail(buildMessage(contact.company, c.smtpUser)); }
+      try { info = await transport.sendMail(buildMessage(contact.company, c.smtpUser, to)); }
       catch (e) { code = Number(e && e.responseCode) || 0; verdict = classify(e, code); }
       try {
         if (verdict === 'sent') {
@@ -291,6 +300,7 @@ function createOutreach(deps) {
     // Only failures before anything was handed over are safe to retry. A dropped connection (ECONNECTION, 'Connection closed') or any error with no SMTP reply
     // may come after the body but before the 250, so it could already be delivered: unknown, never resent.
     if (e && (e.code === 'EAUTH' || e.code === 'EDNS' || e.code === 'ECONNREFUSED')) return 'retry';
+    if (RECIPIENT_FULL.test(text)) return 'retry'; // the recipient's mailbox is full: a soft failure for that contact, not a bounce and not our limit
     if (code === 421) return 'policy';
     if (code >= 500 && code < 600) return POLICY_BLOCK.test(text) ? 'policy' : 'bounce';
     if (code >= 400 && code < 500) return 'retry';
@@ -314,4 +324,4 @@ function createOutreach(deps) {
   return { housekeeping, importBatch, markOptOut, markBounce, markComplaint, setApproval, setPaused, status, run };
 }
 
-module.exports = { createOutreach, buildMessage, cleanCompany, roleAddress, LIMITS, STATE, ROLE_LOCALS, FREE_MAIL, isWeekdayIST };
+module.exports = { createOutreach, buildMessage, recipientOf, cleanCompany, roleAddress, LIMITS, STATE, ROLE_LOCALS, FREE_MAIL, isWeekdayIST };
