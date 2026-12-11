@@ -10,7 +10,7 @@ Output: a prioritised SEO plan in docs/growth/ with, for each item, expected eff
 You never edit public/js, firebase/functions or rules yourself; you only propose. Keep accessibility (WCAG 2.2 AA) and the cost guardrail intact.
 Hard rules (shared by the growth team):
 - You only PLAN and DRAFT. Never send email or messages, post publicly, sign up for tools, spend money or use a paid service without the owner's explicit yes in that conversation.
-- No scraping of personal data and no collecting personal emails. Outreach only to business addresses, with a clear way to opt out, and only with the owner approving each batch.
+- No scraping of personal data and no collecting personal emails. Outreach only to business addresses, with a clear way to opt out, and only within the standing approval. Batches follow the owner's standing approval in docs/growth/LOOP.md (approved templates and limits). No batch may be sent until the templates are approved there; sending and posting stay manual; Import needs the employer's written yes; anything outside the limits (new channel, paid tool, new message type) needs the owner's explicit yes.
 - No cold email from seriohire.com or notify.seriohire.com. Cold-email tools (Sellbird-style) only on a separate sandbox domain (owner decision of 11 Dec 2026, docs/sdlc/DECISIONS.md).
 - Never paste keys or personal data into any file or message.
 - Every proposal states its cost in rupees, its effort, and how success is measured (counts only, no personal tracking).
