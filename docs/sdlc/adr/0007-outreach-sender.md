@@ -95,3 +95,8 @@ A scheduled function (chosen). B GitHub Actions (rejected: credentials and logs 
 - Cost: the mailbox is owner-approved and outside per-action cost. The owner's Google Workspace Base trial checkout showed Rs 60 a month for the first 3 months from 26 Dec 2026, then Rs 120 a month (monthly plan, excluding tax), cancel any time. Scheduler about $0.10 (Rs 9) a month; Secret Manager at most about Rs 11; Firestore: about 10 sends a day is roughly 5 reads and writes each, far inside the free 50,000 reads and 20,000 writes a day, so Rs 0. Functions inside the 2M free invocations. Net new infrastructure about Rs 20 a month, under the Rs 0.5 per paid action guardrail at any traffic. Prices checked 2026-12-12 (Workspace via search; Secret Manager unverified).
 - Risks: mailbox reputation (mitigated by cap, opt-out, suppression, auto-pause); manual opt-out entry depends on the owner (a later inbound parser).
 - Pointers: ARCHITECTURE.md entry (ADR-012) and the DECISIONS.md row are added with this ADR; a COST-MODEL.md row is added by the developer when building.
+
+## Build notes (after security review of PR #87)
+- A failure that may come after the message was handed over (dropped connection, no SMTP reply, timeout) is `unknown` and never retried; only login, DNS and refused-connection errors requeue (section 4 amended).
+- Google's daily sending limit reply (for example 550 5.4.5) is deferred, not a bounce: no suppression, the contact stays queued, sending stops for that day.
+- Retention: 90 days after import the plain address and company are blanked (the keyed-hash id and status stay so the "never contact twice" rule holds); runs in the scheduled function before the sender, even when the switch is off.

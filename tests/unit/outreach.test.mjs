@@ -85,6 +85,13 @@ test('daily cap: default 10, never above min(dailyCap, 20), resets the next day,
   assert.equal(broken.sent.length, 0, 'a bad document cannot raise the cap');
 });
 
+test('the hard ceiling is 20 a day whatever dailyCap says, pinned in both places', async (t) => {
+  assert.equal(cap.CAPS.day, 20); assert.equal(outreach.LIMITS.hardDaily, 20); assert.equal(cap.CAPS.month, 200);
+  const w = world(t); w.state({ dailyCap: 500 }); w.contacts(60);
+  for (const day of [1, 2, 3]) { await w.lib.run(); assert.equal(w.sent.length, 20 * day, `exactly 20 on day ${day}`); w.t += DAY; }
+  assert.equal(w.count('queued'), 0);
+});
+
 test('the budget document: 20 a day and 200 in any 31 days, a slot is never given back', () => {
   let doc = null; let n = 0;
   while ((doc = cap.reserve(doc, WED, 20))) n++;
@@ -121,6 +128,41 @@ test('at-most-once: an ambiguous failure becomes unknown and is never resent; a 
   r.t += DAY; await r.lib.run(); r.t += DAY; await r.lib.run();
   assert.equal(r.status('c01'), 'failed'); assert.equal(r.get('outreachContacts/c01').attempts, 3);
   r.t += DAY; r.behave = () => null; await r.lib.run(); assert.equal(r.sent.length, 3, 'failed is not tried again');
+});
+
+test('M1: a dropped connection or any error with no SMTP reply is unknown and never resent; only login, DNS and refused connections retry', async (t) => {
+  for (const err of [Object.assign(new Error('Connection closed unexpectedly'), { code: 'ECONNECTION' }), new Error('Server closed the connection'), Object.assign(new Error('socket hang up'), { code: 'ESOCKET' })]) {
+    const w = world(t); w.state({ dailyCap: 20 }); w.contacts(1); w.behave = () => err;
+    await w.lib.run(); assert.equal(w.status('c01'), 'unknown'); assert.equal(w.get('outreachContacts/c01').attempts, 0);
+    w.t += DAY; w.behave = () => null; await w.lib.run(); assert.equal(w.sent.length, 1, 'never resent');
+  }
+  for (const code of ['EAUTH', 'EDNS', 'ECONNREFUSED']) {
+    const w = world(t); w.state({ dailyCap: 20 }); w.contacts(1); w.behave = () => Object.assign(new Error('x'), { code });
+    await w.lib.run(); assert.equal(w.status('c01'), 'queued'); assert.equal(w.get('outreachState/main').paused, false);
+  }
+});
+
+test('L1: Google\'s daily sending limit is not a bounce: no suppression, the contact stays queued, and sending stops for the rest of the day only', async (t) => {
+  const w = world(t); w.state({ dailyCap: 20 }); w.contacts(4);
+  w.behave = (m, n) => (n === 1 ? smtpErr(550, '5.4.5 Daily user sending limit exceeded') : null);
+  const r = await w.lib.run();
+  assert.equal(w.sent.length, 2); assert.equal(r.reason, 'deferred'); assert.equal(r.bounced, 0);
+  assert.equal(w.status('c02'), 'queued'); assert.equal(w.get('emailSuppressions/c02'), undefined); assert.equal(w.count('bounced'), 0);
+  assert.equal(w.get('outreachState/main').paused, false, 'not a pause: it clears itself');
+  w.behave = () => null; await w.lib.run(); assert.equal(w.sent.length, 2, 'nothing more today');
+  w.t += DAY; await w.lib.run(); assert.equal(w.sent.length, 5, 'next day it goes on: c02 again, then c03 and c04 (2 + 3)');
+});
+
+test('L2: after 90 days the plain address and company are blanked; the keyed id and status stay, so nobody is contacted twice', async (t) => {
+  const w = world(t); w.state();
+  w.set('outreachContacts/old', { email: addr('info', 1), company: 'Old Co', status: 'sent', created: w.t - 91 * DAY });
+  w.set('outreachContacts/oldq', { email: addr('info', 2), company: 'Waiting', status: 'queued', created: w.t - 91 * DAY });
+  w.set('outreachContacts/new', { email: addr('info', 3), company: 'New Co', status: 'sent', created: w.t - 10 * DAY });
+  const r = await w.lib.housekeeping();
+  assert.equal(r.scrubbed, 1);
+  assert.deepEqual([w.get('outreachContacts/old').email, w.get('outreachContacts/old').company, w.get('outreachContacts/old').status], ['', '', 'sent']);
+  assert.equal(w.get('outreachContacts/oldq').email, addr('info', 2)); assert.equal(w.get('outreachContacts/new').company, 'New Co');
+  assert.ok(!w.logs.join('\n').includes(AT));
 });
 
 test('a stale sending claim (over an hour) becomes unknown and is never resent', async (t) => {

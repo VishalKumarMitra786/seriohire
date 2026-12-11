@@ -577,6 +577,7 @@ const outreach = () => outreachInstance || (outreachInstance = require('./outrea
     connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 30000, tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true }, disableFileAccess: true, disableUrlAccess: true }),
 }));
 exports.sendOutreach = onSchedule({ schedule: '0 10 * * 1-5', timeZone: 'Asia/Kolkata', secrets: [OUTREACH_SMTP_USER, OUTREACH_SMTP_PASSWORD, IMPORT_HASH_KEY], maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  try { await outreach().housekeeping(); } catch (e) { console.error('OUTREACH HOUSEKEEPING FAILED'); } // retention runs even while sending is off
   try { await outreach().run(); } catch (e) { console.error('OUTREACH RUN FAILED'); } // never log e: SMTP errors can carry an address
 });
 const OUTREACH_OWNER = { secrets: [OWNER_EMAILS, IMPORT_HASH_KEY], maxInstances: 1, timeoutSeconds: 120 };

@@ -10,7 +10,7 @@ const tpl = require('./outreach-templates');
 const DAY = 864e5;
 const LIMITS = {
   dailyDefault: 10, hardDaily: cap.CAPS.day, batchMax: 20, batchGapDays: 7, staleMs: 36e5, maxAttempts: 3, gapMs: 5000,
-  spikeWindow: 20, spikeBounces: 3, failedRunsToPause: 2,
+  keepDays: 90, scrubBatch: 200, spikeWindow: 20, spikeBounces: 3, failedRunsToPause: 2,
 };
 const STATE = 'outreachState/main';
 const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'yahoo.in', 'ymail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'aol.com',
@@ -19,6 +19,7 @@ const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co
 const ROLE_LOCALS = new Set(['info', 'hr', 'careers', 'career', 'jobs', 'contact', 'hello', 'recruitment', 'recruit', 'recruiter', 'admin', 'support', 'office', 'enquiry', 'enquiries', 'talent', 'hiring']);
 const POLICY_BLOCK = /policy|blocked|block list|blocklist|spam|reputation|rate limit|too many|suspicious/i;
 const MAX_COMPANY = 100;
+const QUOTA = /5\.4\.5|daily (user )?sending (quota|limit)|sending limit|quota exceeded/i; // Google's own limit on us: nothing to do with the recipient
 
 const sha = (t) => require('crypto').createHash('sha256').update(t).digest('hex');
 const ist = (t) => new Date(t + 5.5 * 36e5);
@@ -218,6 +219,7 @@ function createOutreach(deps) {
       return r;
     };
     if (s.paused === true) return finish(skip('paused'));
+    if (s.deferredDay === cap.dayOf(now())) return finish(skip('deferred today')); // Google's daily limit was hit earlier today
     const approved = typeof s.approvedTemplatesHash === 'string' ? s.approvedTemplatesHash : '';
     if (!approved || approved !== tpl.templatesHash()) return finish(skip('templates not approved'));
     const t = now();
@@ -262,6 +264,9 @@ function createOutreach(deps) {
           await db.runTransaction(async (tx) => { tx.update(contactRef(hash), { status: 'bounced', markedAt: now() }); tx.set(stopRef(hash), { at: now(), reason: 'bounce' }); });
           r.bounced++;
           if (await outcome('bounce')) { r.reason = 'bounce spike'; break; }
+        } else if (verdict === 'deferred') { // our own daily sending limit: the contact goes back in the queue untouched, and we stop for the rest of the day (not a pause: it clears itself)
+          await contactRef(hash).update({ status: 'queued' });
+          await stateRef().set({ deferredDay: cap.dayOf(now()) }, { merge: true }); r.reason = 'deferred'; break;
         } else if (verdict === 'policy') {
           const tries = (contact.attempts || 0) + 1; // a 421 is temporary: the contact may try again later; a 5xx policy block is not retried
           await contactRef(hash).update(code === 421 ? { status: tries >= LIMITS.maxAttempts ? 'failed' : 'queued', attempts: tries } : { status: 'failed' });
@@ -279,17 +284,34 @@ function createOutreach(deps) {
     return finish(r);
   }
 
-  // sent | bounce (5xx on the recipient) | policy (421 or a 5xx that is about us) | retry (a 4xx or no connection: refused before the message left) | unknown
+  // sent | deferred (our daily sending limit) | bounce (5xx on the recipient) | policy (421 or a 5xx that is about us) | retry (a 4xx or no connection: refused before the message left) | unknown
   function classify(e, code) {
     const text = String((e && (e.response || e.message)) || '');
-    if (e && (e.code === 'EAUTH' || e.code === 'ECONNECTION' || e.code === 'EDNS' || e.code === 'ECONNREFUSED')) return 'retry'; // our own login or connection, never the recipient's fault
+    if (QUOTA.test(text)) return 'deferred'; // before the 5xx rule, so Google's limit never suppresses a company
+    // Only failures before anything was handed over are safe to retry. A dropped connection (ECONNECTION, 'Connection closed') or any error with no SMTP reply
+    // may come after the body but before the 250, so it could already be delivered: unknown, never resent.
+    if (e && (e.code === 'EAUTH' || e.code === 'EDNS' || e.code === 'ECONNREFUSED')) return 'retry';
     if (code === 421) return 'policy';
     if (code >= 500 && code < 600) return POLICY_BLOCK.test(text) ? 'policy' : 'bounce';
     if (code >= 400 && code < 500) return 'retry';
     return 'unknown';
   }
 
-  return { importBatch, markOptOut, markBounce, markComplaint, setApproval, setPaused, status, run };
+  // Retention: after 90 days the plain address and company are blanked. The keyed-hash id and status stay, so "one contact doc per address, ever" still holds.
+  async function housekeeping() {
+    const cutoff = now() - LIMITS.keepDays * DAY;
+    const snap = await db.collection('outreachContacts').where('created', '<', cutoff).limit(LIMITS.scrubBatch).get();
+    let n = 0;
+    for (const d of snap.docs) {
+      const v = d.data();
+      if (!v.email || v.status === 'queued' || v.status === 'sending') continue;
+      await d.ref.update({ email: '', company: '', scrubbedAt: now() }); n++;
+    }
+    if (n) console.log(`outreach housekeeping: scrubbed ${n}`);
+    return { scrubbed: n };
+  }
+
+  return { housekeeping, importBatch, markOptOut, markBounce, markComplaint, setApproval, setPaused, status, run };
 }
 
 module.exports = { createOutreach, buildMessage, cleanCompany, roleAddress, LIMITS, STATE, ROLE_LOCALS, FREE_MAIL, isWeekdayIST };

@@ -315,3 +315,8 @@ Kill switch (fastest first):
 3. Revoke the app password in the Google account. Remove the approval by writing an empty `approvedTemplatesHash`.
 
 To resume after a pause: find out why (`outreachStatus` shows `pausedReason`: bounce spike, complaint, policy block, smtp failures, owner), check the mailbox for Google notices, fix it, then `setOutreachPaused({ paused: false })`. That also clears the recent-bounce window. Per LOOP.md, after any complaint do not resume until the owner has said so in chat.
+
+### Outreach: retention and limits (after the security review)
+- Retention: every scheduled run first blanks the plain address and company name of contacts older than 90 days (queued and sending ones are kept). The keyed-hash id and the status stay, so nobody is contacted twice. It runs even while `OUTREACH_ENABLED` is false and logs only a count.
+- Google's own daily sending limit (a reply such as 550 5.4.5) is not a bounce: the company is not suppressed, goes back in the queue, and sending stops for the rest of that day (`outreachState/main.deferredDay`); it resumes by itself the next weekday.
+- A dropped connection or an error with no SMTP reply is `unknown` (the message may have been delivered) and is never resent; check the mailbox Sent folder if you need to know.
