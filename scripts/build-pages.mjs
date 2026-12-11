@@ -35,7 +35,7 @@ ${actions(['/#/signin', 'Sign up'], ['/pricing.html', 'Pricing', true])}` },
     main: () => `<h1 id="h">Post a job</h1>
 <p class="muted">A job post costs 1 credit (${rs(10)}).</p>
 ${section('How it works', '<ol><li>Sign up. New members get 2 free credits, once per person; a daily limit means yours may arrive at a later sign-in.</li><li>Add the job title, location and a short description.</li><li>People apply with a resume. You review and reply.</li></ol>')}
-${section('What you get', ul(['Your job stays visible for 30 days. You can close it earlier.', 'Every applicant paid 1 credit to apply, so there is less spam.', 'A rejected post costs nothing.']))}
+${section('What you get', ul(['Your job stays visible for 30 days. You can close it earlier.', 'Every applicant paid 1 credit to apply, so there is less spam.', 'A post that fails our checks costs nothing.']))}
 ${section('Rules for posts', '<p>Posts must be real. Links, email addresses and phone numbers are not allowed in the description. We reject posts that look like they ask for fees or promise easy money.</p>')}
 ${actions(['/#/post', 'Post job'], ['/pricing.html', 'Pricing', true])}` },
   { file: 'find-people.html', crumb: 'Find people', title: 'Find people looking for work | SerioHire',
