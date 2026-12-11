@@ -1,4 +1,4 @@
-# Production launch checklist (R22)
+﻿# Production launch checklist (R22)
 
 Design and cost: `docs/sdlc/adr/0001-production-environment.md`. Operating procedures: `docs/sdlc/RUNBOOK.md`. Staging project: `seriohire-staging`. Production project: `seriohire` (the id is written into the workflows, `.firebaserc`, `scripts/render-firebase-config.mjs` and the CSP). Site: `https://seriohire.com` (apex is canonical; `www` redirects to it).
 
