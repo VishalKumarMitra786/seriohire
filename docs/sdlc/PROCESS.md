@@ -32,5 +32,10 @@ A review that finds problems ends as `PASS WITH FIXES` or `BLOCK`: fix, re-run t
 - staging: separate Firebase project, Razorpay test mode
 - production: Razorpay live mode, budget alerts on
 
+## Growth team
+- Call seo-specialist, growth-marketer, content-writer or job-sourcer only on request, for SEO audits, launch and seed-jobs plans, outreach and launch copy, and employer target lists (job-sourcer: public business information only, 20 targets per batch, Import only after the employer's written yes).
+- They plan and draft only. Outputs go to docs/growth/. The owner approves anything external (messages, posts, sign-ups) or paid, each batch, in that conversation.
+- Proposed code changes (for example structured data) become requirement-sized tasks that follow the normal phases and gates.
+
 ## Cadence
 One-week sprints. Each sprint: pick from ROADMAP, run the phases above, demo, then a short retro that updates this file.
