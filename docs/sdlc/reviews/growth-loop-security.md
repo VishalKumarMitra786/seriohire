@@ -10,5 +10,6 @@ History: first review at ef3202d failed on M1 (no guard against agents self-appr
 - Untrusted-web and docs/growth-only rules remain in all four roles; tools are Read, Write, Edit, Grep, Glob, WebSearch, WebFetch (no shell, no send tools). Sending, posting and Import (employer's written yes) stay manual. README sentence fixed. No secrets or personal data in the diff.
 - Residual (Info): the docs/growth-only and no-edit rules are instruction-level, not tool-enforced; any change to LOOP.md shows in a PR diff for owner review.
 
-Verdict: PASS (reviewed SHA 0dc0133)
+Verdict: PASS
+
 
