@@ -4,7 +4,7 @@ export const OG_IMAGE = `${SITE}/img/og-image.png`;
 export const LOGO = `${SITE}/img/logo.png`;
 export const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const FOOTER = `<footer class="site-foot"><ul class="foot-links"><li><a href="/jobs">Browse all open jobs</a></li><li><a href="/pricing.html">Pricing</a></li><li><a href="/about.html">About</a></li><li><a href="/post-a-job.html">Post a job</a></li><li><a href="/find-people.html">Find people</a></li><li><a href="/terms.html">Terms</a></li><li><a href="/privacy.html">Privacy</a></li><li><a href="/refunds.html">Refunds</a></li><li><a href="/contact.html">Contact</a></li></ul></footer>`;
-export const BRAND = `<a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><rect width="40" height="40" rx="11" fill="#0b1220"/><circle cx="20" cy="23" r="8" fill="#fbbf24"/><path d="M0 27 Q20 19 40 27 V40 H0Z" fill="#0b1220"/></svg>SerioHire</a>`;
+export const BRAND = `<a class="brand" href="/"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><defs><clipPath id="bc"><rect width="40" height="40" rx="11"/></clipPath></defs><g clip-path="url(#bc)"><rect width="40" height="40" fill="#0b1220"/><circle cx="20" cy="23" r="8" fill="#fbbf24"/><path d="M0 27 Q20 19 40 27 V40 H0Z" fill="#0b1220"/></g></svg>SerioHire</a>`;
 const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 // A page whose canonical is `${SITE}/${file}`. `crumb` is the short name shown in the breadcrumb trail.
 export const shell = ({ title, description, file, crumb, main }) => `<!doctype html>
