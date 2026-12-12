@@ -11,7 +11,7 @@ const axeAll = async (page, label) => {
 const db = (stats) => JSON.stringify({ users: {}, jobs: [], apps: [], talent: [], invites: [], session: null, stats: { offersMade: 0, ...stats } });
 const seed = async (page, stats) => { await page.goto('/#/'); await page.evaluate((v) => localStorage.setItem('jb_demo_v1', v), db(stats)); await page.reload(); await expect(page.locator('h1')).toBeVisible(); };
 const quick = async (page, email, name) => {
-  await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', name); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', name); await page.click('button:has-text("Send link")');
   await expect(page.locator('header.site .credit:visible')).toBeVisible();
 };
 const box = (page) => page.locator('section.stats');

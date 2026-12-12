@@ -174,11 +174,9 @@ main:has(.signin) h1{text-align:center;font-size:clamp(1.9rem,6vw,2.5rem);margin
 .signin{max-width:26rem;margin-inline:auto;padding:1.5rem 1.75rem}
 .signin>p{text-align:center}
 .signin #err:empty,.signin #msg:empty{margin:0}
+.signin #msg:not(:empty){padding:.75rem 1rem;margin:.75rem 0;background:var(--surface);color:var(--text);border:2px solid var(--border);border-left:6px solid var(--ok);border-radius:8px;font-weight:600}
 .signin label:first-child{margin-top:0}
 .signin .btn{display:flex;min-width:min(11rem,100%);max-width:100%;margin:1.25rem auto 0}
-.newname{margin-top:.5rem}
-.newname summary{cursor:pointer;min-height:44px;padding:.6rem 0;color:var(--primary);font-weight:600}
-.newname label{margin-top:.25rem}
 .signin input{width:100%}
 .signin #codebox{margin-top:.6rem}
 .signin .or{display:flex;align-items:center;gap:.75rem;margin:1rem 0;color:var(--muted)}

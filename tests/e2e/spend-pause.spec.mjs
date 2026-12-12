@@ -9,7 +9,7 @@ const axeAll = async (page, label) => {
 };
 const noSideScroll = async (page, label) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll on ${label}`).toBeLessThanOrEqual(0);
 const signIn = async (page, email) => {
-  await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', 'Pia Rao'); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', 'Pia Rao'); await page.click('button:has-text("Send link")');
   await expect(page.locator('h1')).toHaveText('Hi, Pia');
 };
 const setPaused = (page, on) => page.evaluate((v) => (v ? localStorage.setItem('jb_demo_paused', '1') : localStorage.removeItem('jb_demo_paused')), on);
