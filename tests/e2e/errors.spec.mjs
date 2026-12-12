@@ -9,7 +9,7 @@ const axe = async (page, label) => {
   expect(r.violations.map(v => v.id), `axe on ${label}`).toEqual([]);
 };
 const signIn = async (page, email, role) => {
-  await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', email);
+  await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', email);
   await page.click('button:has-text("Send link")');
 };
 const demoState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('jb_demo_v1')));
@@ -103,7 +103,7 @@ async function kbNav(page, href) {
 async function kbSignIn(page, email, role) {
   await page.goto('/#/signin');
   await tabTo(page, '#email'); await page.keyboard.type(email);
-  await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab'); await page.keyboard.type(email); // open the name disclosure first
+  await page.keyboard.press('Tab'); await page.keyboard.type(email); // the Name field is always visible: next Tab stop
   await tabTo(page, 'button[type=submit]'); await page.keyboard.press('Enter');
 }
 

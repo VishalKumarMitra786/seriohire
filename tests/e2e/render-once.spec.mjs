@@ -18,7 +18,7 @@ const drawnOnce = async (page, heading, label) => {
 
 test('R21 sign in, post a job, apply and sign out each draw the next page once', async ({ page }) => {
   const signIn = async (email, name) => {
-    await page.goto('/#/signin'); await page.fill('#email', email); await page.click('.newname summary'); await page.fill('#name', name);
+    await page.goto('/#/signin'); await page.fill('#email', email); await page.fill('#name', name);
     await watch(page); await page.click('button:has-text("Send link")');
   };
   await signIn('once-a@x.com', 'Asha'); await drawnOnce(page, 'Hi, Asha', 'sign in');

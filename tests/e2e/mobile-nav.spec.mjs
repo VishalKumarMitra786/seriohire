@@ -8,7 +8,7 @@ const axeAll = async (page, label) => {
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `axe AAA on ${label}`).toEqual([]);
 };
 const signIn = async (page) => {
-  await page.goto('/#/signin'); await page.fill('#email', 'nav@x.com'); await page.click('.newname summary'); await page.fill('#name', 'Nia Vee'); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', 'nav@x.com'); await page.fill('#name', 'Nia Vee'); await page.click('button:has-text("Send link")');
   await expect(page.locator('#hdr-credits')).toHaveCount(1); await page.waitForSelector('#acct-btn', { state: 'visible' });
 };
 const menu = (page) => page.locator('#menu-btn');

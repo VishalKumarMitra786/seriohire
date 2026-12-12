@@ -365,14 +365,14 @@ const views = {
         <button class="btn secondary" type="button" id="sendcode">Send code</button>
         <div id="codebox" hidden>
           <label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
-          <label for="pname">Name <span class="hint">(new accounts only)</span></label><input id="pname" autocomplete="name">
+          <label for="pname">Name <span class="hint">(optional, shown on your posts and applications)</span></label><input id="pname" autocomplete="name">
           <button class="btn" type="button" id="verify">Verify</button>
         </div>
         <div id="recaptcha-box"></div>
       </div>`);
     if (on.includes('email')) sections.push(`<form id="f" novalidate>
         <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
-        <details class="newname"><summary>New here? Add your name</summary><label for="name">Name <span class="hint">(shown on your posts and applications)</span></label><input id="name" autocomplete="name"></details>
+        <label for="name">Name <span class="hint">(optional, shown on your posts and applications)</span></label><input id="name" autocomplete="name">
         <button class="btn${only ? '' : ' secondary'}" type="submit">Send link</button>
       </form>`);
     const demo = store.mode === 'demo' ? `Demo mode: no password.${on.includes('phone') ? ' Phone code is 123456.' : ''}` : 'No password needed. We never post anything.';
@@ -398,7 +398,7 @@ const views = {
       document.getElementById('f')?.addEventListener('submit', async e => { e.preventDefault(); $('err').textContent = ''; $('msg').textContent = '';
         const sb = e.target.querySelector('button[type=submit]'); if (sb?.disabled) return; if (sb) sb.disabled = true;
         try { const r = await store.signIn({ email: $('email').value, name: $('name').value, role: 'member' });
-          if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Open it on this device to continue.`; if (sb) sb.disabled = false; return; }
+          if (r?.pending) { $('msg').textContent = `We sent a sign-in link to ${r.email}. Check your inbox and your spam folder. Open the link on this device to continue.`; $('msg').scrollIntoView({ block: 'center' }); if (sb) sb.disabled = false; return; }
           done(); }
         catch (x) { fail(document.getElementById('err'), x); if (sb) sb.disabled = false; } }); } }; },
 
@@ -407,7 +407,7 @@ const views = {
     <form class="card signin" id="f" novalidate>
       <p>You opened the link on a different browser. Enter the email you used.</p>
       <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
-      <details class="newname"><summary>New here? Add your name</summary><label for="name">Name <span class="hint">(shown on your posts and applications)</span></label><input id="name" autocomplete="name"></details>
+      <label for="name">Name <span class="hint">(optional, shown on your posts and applications)</span></label><input id="name" autocomplete="name">
       <p id="err" class="error" role="alert"></p>
       <button class="btn" type="submit">Confirm</button>
     </form>`,

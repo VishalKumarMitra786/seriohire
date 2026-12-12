@@ -15,7 +15,7 @@ const stub = (page, body) => page.route('**/js/data.js', (r) => r.fulfill({ cont
 test('R18 email link sent: confirmation is announced in a role=status region and the form stays usable', async ({ page }) => {
   await stub(page, `signIn: async ({ email }) => ({ pending: true, email })`);
   await page.goto('/#/signin'); await page.fill('#email', 'friend@ymail.com'); await page.press('#email', 'Enter');
-  await expect(page.locator('#msg[role=status]')).toContainText('We sent a sign-in link to friend@ymail.com');
+  await expect(page.locator('#msg[role=status]')).toContainText('We sent a sign-in link to friend@ymail.com'); await expect(page.locator('#msg')).toContainText('Check your inbox and your spam folder'); await expect(page.locator('#msg')).toBeInViewport();
   await expect(page.locator('#err[role=alert]')).toBeEmpty();
   await axeAll(page, 'link sent');
 });
@@ -61,7 +61,7 @@ test('R18 entry points all land on one "Sign in or sign up" page with the email 
 });
 
 test('R18 new account with a name greets by first name; existing account keeps credits and gets no second bonus', async ({ page }) => {
-  await page.goto('/#/signin'); await page.fill('#email', 'asha@x.com'); await page.click('.newname summary'); await page.fill('#name', 'Asha Rao'); await page.click('button:has-text("Send link")');
+  await page.goto('/#/signin'); await page.fill('#email', 'asha@x.com'); await page.fill('#name', 'Asha Rao'); await page.click('button:has-text("Send link")');
   await expect(page.locator('h1')).toHaveText('Hi, Asha'); await expect(page.locator('header.site .credit:visible')).toHaveText('2');
   await openAccount(page); await page.click('#out');
   await page.goto('/#/signin'); await page.fill('#email', 'ASHA@x.com'); await page.click('button:has-text("Send link")');

@@ -157,3 +157,14 @@ test('R18 Google and phone sign-in create the profile once and map errors to pla
   await assert.rejects(() => store.phoneVerify({ code: 'abc' }), /6-digit/);
   await assert.rejects(() => store.phoneVerify({ code: '123456' }), /not right/);
 });
+
+test('R14 R18: email sign-in link is sent when the name is blank (name is optional), and remembers the blank name', async () => {
+  const { store, fb } = setup({ signedIn: false }); fb.sent = [];
+  const saved = {}; const prev = globalThis.localStorage; globalThis.localStorage = { getItem: () => null, setItem: (k, v) => { saved[k] = v; }, removeItem() {} };
+  try {
+    await store.init();
+    assert.deepEqual(await store.signIn({ email: ' New@X.com ', name: '', role: 'member' }), { pending: true, email: 'new@x.com' });
+    assert.equal(fb.sent.length, 1); assert.equal(fb.sent[0][1], 'new@x.com');
+    assert.deepEqual(JSON.parse(saved.jb_pending), { email: 'new@x.com', name: '', role: 'member' });
+  } finally { globalThis.localStorage = prev; }
+});
