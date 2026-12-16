@@ -193,6 +193,25 @@ test('R16 daily circuit breaker stops grants once the day cap is reached', env(a
   e.state.data.set(`welcomeDaily/${new Date().toISOString().slice(0, 10)}`, { n: 0 });
   assert.equal((await claim(e, 'u', tok('u@x.com'))).granted, true, 'and succeeds once the cap has room');
 }));
+test('R16 disposable email domains get no gift, write nothing, and are not burned', env(async (e) => {
+  e.state.data.set('users/x', { role: 'member', credits: 0, name: 'X' });
+  for (const m of ['x@mailinator.com', 'X+tag@Sub.MailInator.COM', 'x@yopmail.com']) {
+    const r = await claim(e, 'x', tok(m)); assert.deepEqual(r, { granted: false, credits: 0, reason: 'disposable-email' });
+  }
+  assert.equal(e.state.data.get('users/x').credits, 0); assert.notEqual(e.state.data.get('users/x').welcomed, true);
+  assert.equal(ledgerRows(e).length, 0); assert.equal([...e.state.data.keys()].filter((k) => k.startsWith('welcomeClaims/')).length, 0);
+  assert.equal((await claim(e, 'x', tok('x@x.com'))).granted, true, 'a real email verified later on the same account still gets the gift');
+  assert.equal((await claim(e, 'x', tok('x@x.com'))).granted, false); assert.equal(e.state.data.get('users/x').credits, 2);
+}));
+test('R16 cap reached reports a reason, logs counts only, and does not mark the claim', env(async (e) => {
+  const warns = []; const w = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  try {
+    e.state.data.set(`welcomeDaily/${new Date().toISOString().slice(0, 10)}`, { n: 100 });
+    e.state.data.set('users/c', { role: 'member', credits: 0, name: 'C' });
+    const r = await claim(e, 'c', tok('secret.person@x.com')); assert.equal(r.reason, 'daily-cap'); assert.equal(r.granted, false);
+  } finally { console.warn = w; }
+  assert.ok(warns.some((l) => l.includes('WELCOME_CAP_REACHED')) && !warns.join(' ').includes('secret.person'));
+}));
 test('R16 a foreign phone number gets no gift (India only), even if Firebase let it sign in', env(async (e) => {
   e.state.data.set('users/f', { role: 'member', credits: 0, name: 'F' });
   await assert.rejects(() => claim(e, 'f', { phone_number: '+14155550123' }), code('failed-precondition'));
