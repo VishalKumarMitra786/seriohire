@@ -13,3 +13,11 @@ test('R16 only verified identities produce keys', () => {
   assert.equal(identityKeys({ email: 'a@x.com', email_verified: true }).length, 1);
   assert.equal(identityKeys({ email: 'a@x.com', email_verified: true, phone_number: '+919876543210' }).length, 2);
 });
+
+const { isDisposableEmail, DOMAINS } = createRequire(import.meta.url)('../../firebase/functions/disposable-domains.js');
+test('R16 disposable blocklist: size, lowercase, subdomains, case, plus tags, no false positives', () => {
+  assert.ok(DOMAINS.size >= 150); for (const d of DOMAINS) assert.equal(d, d.toLowerCase());
+  assert.ok(isDisposableEmail('a@mailinator.com') && isDisposableEmail('a@SUB.Mailinator.COM') && isDisposableEmail('a@deep.sub.guerrillamail.com'));
+  assert.ok(isDisposableEmail(normEmail('Jo+tag@10MinuteMail.com')));
+  assert.ok(!isDisposableEmail('a@notmailinator.org') && !isDisposableEmail('a@gmail.com') && !isDisposableEmail('a@com') && !isDisposableEmail('') && !isDisposableEmail('nope'));
+});

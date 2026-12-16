@@ -3,7 +3,7 @@ const { setGlobalOptions } = require('firebase-functions/v2');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 // next to the Mumbai Firestore: fewer milliseconds per database call. maxInstances is the default cost ceiling (R27); a function may set a lower one.
 setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
-const { defineSecret, defineString, defineBoolean } = require('firebase-functions/params');
+const { defineSecret, defineString, defineBoolean, defineInt } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
 admin.initializeApp();
@@ -415,12 +415,19 @@ exports.purgeExpiredApplications = onSchedule({ schedule: 'every 24 hours', maxI
 // Welcome gift: 2 free credits, once per PERSON (verified email or phone), not once per account.
 // Claimed identities are kept forever in `welcomeClaims` (server only, never deleted), so deleting an account and signing up again gets nothing.
 const ident = require('./identity');
-const WELCOME_CREDITS = 2, WELCOME_PER_DAY = 200; // the daily cap is a circuit breaker against a farming run
+const WELCOME_CREDITS = 2;
+const WELCOME_PER_DAY = defineInt('WELCOME_PER_DAY', { default: 100 }); // the daily cap is a circuit breaker against a farming run
+const disposable = require('./disposable-domains');
 exports.claimWelcomeCredits = onCall({ maxInstances: 5 }, async (req) => {
   const uid = need(req); const ref = db.doc(`users/${uid}`);
   const keys = ident.identityKeys(req.auth.token);
   if (!keys.length) throw new HttpsError('failed-precondition', 'Verify your email or phone number first.');
+  // Disposable email domains get no gift. Decision: we write NOTHING for them (no welcomeClaims key, no welcomed flag, no ledger row),
+  // so the person is not permanently burned: if they later verify a real email or phone on the same account, the next sign-in claims normally.
+  // They can still sign in and use the site; the reason code lets a client explain it (the client ignores the result today).
+  if (req.auth.token.email_verified === true && disposable.isDisposableEmail(req.auth.token.email)) return { granted: false, credits: 0, reason: 'disposable-email' };
   const day = new Date().toISOString().slice(0, 10); const dayRef = db.doc(`welcomeDaily/${day}`);
+  const cap = WELCOME_PER_DAY.value(); let capHit = false;
   const granted = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('permission-denied', 'Sign up first.');
@@ -431,14 +438,15 @@ exports.claimWelcomeCredits = onCall({ maxInstances: 5 }, async (req) => {
     const used = claims.some((c) => c.exists);
     const dsnap = await tx.get(dayRef); const today = (dsnap.exists && dsnap.data().n) || 0;
     if (used) { tx.update(ref, { welcomed: true }); return false; } // this person already had the gift: mark done so it is not retried
-    if (today >= WELCOME_PER_DAY) return false; // circuit breaker: do NOT mark, so a real user is retried at the next sign-in (tomorrow the cap is fresh)
+    if (today >= cap) { capHit = true; return false; } // circuit breaker: do NOT mark, so a real user is retried at the next sign-in (tomorrow the cap is fresh)
     tx.update(ref, { credits: admin.firestore.FieldValue.increment(WELCOME_CREDITS), welcomed: true });
     keys.forEach((k) => tx.set(db.doc(`welcomeClaims/${k}`), { uid, at: Date.now() }));
     tx.set(dayRef, { n: today + 1 });
     tx.set(db.collection('ledger').doc(`welcome_${uid}`), { uid, delta: WELCOME_CREDITS, reason: 'welcome', at: Date.now() });
     return true;
   });
-  return { granted, credits: granted ? WELCOME_CREDITS : 0 };
+  if (capHit) console.warn('WELCOME_CAP_REACHED', JSON.stringify({ cap, grantedToday: cap })); // counts only, never emails; alert on this line
+  return { granted, credits: granted ? WELCOME_CREDITS : 0, ...(capHit ? { reason: 'daily-cap' } : {}) };
 });
 
 // Lets the browser know it may skip its own "no credits" check (the server still decides).
