@@ -11,7 +11,7 @@
 | R1 | Poster posts a job | Given I am a verified poster with 1+ credit, when I submit title, location, expected package and a short description (max 280 chars) with an optional PDF/Word JD, then the job is public and 1 credit is spent | done (demo) |
 | R2 | Applicant applies | Given I am a verified applicant with 1+ credit, when I upload a PDF/Word resume (max 2 MB) to an open job, then my application exists with status Applied and 1 credit is spent; applying twice is rejected | done (demo) |
 | R3 | Status tracking | When a poster sets Shortlisted/Interview/Offered/Rejected, then the applicant sees it on My applications | done (demo) |
-| R4 | Buy credits | Given I choose a pack in my currency, when Razorpay confirms payment, then credits are added exactly once even if the webhook retries | todo |
+| R4 | Buy credits | Given I choose a pack in my currency, when the payment processor confirms payment (signed webhook; Razorpay, Cashfree or PayU, chosen by the `PAYMENT_PROVIDER` setting, see ADR 0008), then credits are added exactly once even if the webhook retries or the return page and the webhook both arrive | todo |
 | R5 | Local currency | Given my browser region is India, prices show INR; otherwise my region currency, with an override menu. Applies only while `INTERNATIONAL_PAYMENTS` is true; INR-only by default (R24) | done |
 | R6 | Serious-only controls | Daily caps, no links/emails/phones in text (and scam wording, see R19), 30-day expiry, report-to-hide at 3 reports | done (demo) |
 | R7 | Verified sign-in | Email-link sign-in; paid actions require a verified email | todo |

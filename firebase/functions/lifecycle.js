@@ -47,7 +47,7 @@ async function reversePayment(tx, { refRef, payRef, userRefFor, ledgerRef, inc }
   if ((await tx.get(refRef)).exists) return { applied: 0, skipped: 'duplicate' };
   const pay = await tx.get(payRef);
   if (!pay.exists) return { applied: 0, retry: true, skipped: 'payment not recorded yet' }; // capture may arrive later: caller answers 5xx so Razorpay retries
-  if (!pay.data().uid || pay.data().status === 'unmatched' || pay.data().uid === 'deleted') {
+  if (!pay.data().uid || pay.data().status === 'unmatched' || pay.data().status === 'duplicate-paid' || pay.data().uid === 'deleted') {
     tx.set(refRef, { kind: rev.kind, paymentId: rev.paymentId, status: 'no-credit-granted', at: now });
     return { applied: 0, skipped: 'no credits were granted for this payment' };
   }

@@ -40,13 +40,23 @@ function creditsForPayment(entity, order) {
 
 // Idempotent ledger write. `tx` is a Firestore-like transaction; `refs` are doc refs; `inc` adds credits.
 // Returns true if credits were added, false if this payment was already processed.
-async function recordPayment(tx, { payRef, userRef, ledgerRef, inc }, entity, credits, uid, now = Date.now()) {
+// New providers pass `extra` ({ provider, providerPaymentId }) and `refs.orderRef`: the order then credits ONCE. A second, different payment
+// for an order that is already credited is recorded as 'duplicate-paid' (no credits, returns 'duplicate-paid') so the owner can refund it by hand.
+// Without `extra` the documents written are exactly what they were for Razorpay before gateways existed (a test pins this).
+async function recordPayment(tx, { payRef, userRef, ledgerRef, inc, orderRef }, entity, credits, uid, now = Date.now(), extra = null) {
   if ((await tx.get(payRef)).exists) return false;
+  const order = orderRef ? await tx.get(orderRef) : null;
   const user = await tx.get(userRef);
   if (!user.exists) throw new Error('user missing');
-  tx.set(payRef, { uid, credits, amount: entity.amount, currency: entity.currency, orderId: entity.order_id || null, at: now });
-  tx.set(ledgerRef, { uid, delta: credits, reason: 'purchase', paymentId: entity.id, at: now });
+  const orderId = entity.order_id || entity.orderId || null; const from = extra ? { provider: extra.provider, providerPaymentId: extra.providerPaymentId } : {};
+  if (order && order.exists && order.data().creditedPaymentId && order.data().creditedPaymentId !== payRef.id) {
+    tx.set(payRef, { uid, status: 'duplicate-paid', amount: entity.amount, currency: entity.currency, orderId, at: now, ...from });
+    return 'duplicate-paid';
+  }
+  tx.set(payRef, { uid, credits, amount: entity.amount, currency: entity.currency, orderId, at: now, ...from });
+  tx.set(ledgerRef, { uid, delta: credits, reason: 'purchase', paymentId: entity.id, at: now, ...(extra ? { provider: extra.provider } : {}) });
   tx.update(userRef, { credits: inc(credits) });
+  if (order && order.exists) tx.update(orderRef, { creditedPaymentId: payRef.id, status: 'paid' });
   return true;
 }
 

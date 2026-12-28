@@ -36,8 +36,10 @@ function makeDb(data, state) {
 }
 
 // state: { data: Map(path -> doc), secrets, razorpayOrders: [] }. Returns { fns, state, search, restore }.
+// The code defaults PAYMENT_PROVIDER to none (as the env files do); tests that predate gateways run as staging does today: Razorpay, sandbox.
+const TEST_DEFAULTS = { PAYMENT_PROVIDER: 'razorpay', PAYMENT_ENV: 'sandbox' };
 function loadFunctions() {
-  const state = { data: new Map(), seq: 0, secrets: Object.fromEntries(['RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'GEMINI_API_KEY'].map((n) => [n, ['fake', n.toLowerCase()].join('-')])), razorpayCalls: [] };
+  const state = { data: new Map(), seq: 0, secrets: Object.fromEntries(['RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET', 'GEMINI_API_KEY'].map((n) => [n, ['fake', n.toLowerCase()].join('-')])), razorpayCalls: [] };
   const db = makeDb(state.data, state);
   const firestore = () => db; firestore.Timestamp = { fromMillis: (m) => ({ toMillis: () => m }) }; firestore.FieldValue = { increment: (n) => ({ __inc: n }), vector: (v) => ({ __vec: v }), delete: () => ({ __del: true }) };
   state.deletedFiles = [];
@@ -49,7 +51,7 @@ function loadFunctions() {
     'firebase-functions/v2/scheduler': { onSchedule: (o, f) => f },
     'firebase-functions/v2/firestore': { onDocumentUpdated: (o, f) => f, onDocumentWritten: (o, f) => f, onDocumentCreated: (o, f) => f },
     'firebase-functions/v2/pubsub': { onMessagePublished: (o, f) => f },
-    'firebase-functions/params': { defineSecret: (name) => ({ value: () => state.secrets[name] }), defineString: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }), defineBoolean: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }), defineInt: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }) },
+    'firebase-functions/params': { defineSecret: (name) => ({ value: () => state.secrets[name] }), defineString: (n, o) => ({ value: () => (state.params && state.params[n]) ?? (TEST_DEFAULTS[n] ?? o.default) }), defineBoolean: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }), defineInt: (n, o) => ({ value: () => (state.params && state.params[n]) ?? o.default }) },
     razorpay: class { constructor() { this.orders = { create: async (o) => { state.razorpayCalls.push(o); return { id: 'order_test1', amount: o.amount }; } }; } },
   };
   const orig = Module._load;

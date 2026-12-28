@@ -42,7 +42,6 @@ const statInc = (n) => admin.firestore.FieldValue.increment(n);
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentUpdated, onDocumentWritten, onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { onMessagePublished } = require('firebase-functions/v2/pubsub');
-const { currencyAllowed, packFor, verifyWebhookSignature, creditsForPayment, recordPayment } = require('./payments');
 const need = (c) => { if (!c.auth) throw new HttpsError('unauthenticated', 'Sign in first.'); return c.auth.uid; };
 const DAY = 864e5, LIMITS = { postsPerDay: 5, appsPerDay: 20, jobDays: 30, reportsToHide: 3 };
 // Same rules as public/js/store.js. Keep conversations on the platform: no links, emails or phone numbers.
@@ -259,54 +258,27 @@ exports.getFileUrl = onCall(async (req) => {
   return { url };
 });
 
-exports.createOrder = onCall({ secrets: [RZP_KEY_ID, RZP_KEY_SECRET], maxInstances: 5 }, async (req) => {
-  const uid = need(req); const { currency, packIndex } = req.data || {};
-  await spend.assertOpen(); // no new orders; an order made earlier can still be paid and is credited by the webhook
-  if (!currencyAllowed(currency)) throw new HttpsError('invalid-argument', 'Payments are in Indian rupees (INR) only.');
-  const pack = packFor(currency, packIndex); if (!pack) throw new HttpsError('invalid-argument', 'Unknown pack.');
-  if (!(await db.doc(`users/${uid}`).get()).exists) throw new HttpsError('failed-precondition', 'Finish sign-up first.');
-  const Razorpay = require('razorpay'); const rz = new Razorpay({ key_id: RZP_KEY_ID.value(), key_secret: RZP_KEY_SECRET.value() });
-  const order = await rz.orders.create({ amount: pack.amount, currency, notes: { uid, credits: String(pack.credits) } });
-  // Server-only record: the webhook reads who paid and for what from here, not from anything the browser can influence.
-  await db.doc(`orders/${order.id}`).set({ uid, credits: pack.credits, amount: pack.amount, currency, created: Date.now() });
-  return { orderId: order.id, keyId: RZP_KEY_ID.value(), amount: order.amount, currency };
-});
+// ---- Payments (ADR 0008). Logic lives in payflow.js and gateways/. PAYMENT_PROVIDER picks who takes NEW orders; every webhook is always live. ----
+const PAYMENT_PROVIDER = defineString('PAYMENT_PROVIDER', { default: 'none' }); // razorpay | cashfree | payu | none. Production stays none until the owner switches it.
+const PAYMENT_ENV = defineString('PAYMENT_ENV', { default: '' }); // sandbox | live. An empty value fails closed.
+const gateways = require('./gateways');
+const CF_CLIENT_ID = defineSecret('CASHFREE_CLIENT_ID');
+const CF_CLIENT_SECRET = defineSecret('CASHFREE_CLIENT_SECRET');
+const PAY_SECRETS = { RAZORPAY_KEY_ID: RZP_KEY_ID, RAZORPAY_KEY_SECRET: RZP_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET: RZP_WEBHOOK_SECRET, CASHFREE_CLIENT_ID: CF_CLIENT_ID, CASHFREE_CLIENT_SECRET: CF_CLIENT_SECRET };
+let payflowInstance = null;
+const payflow = () => payflowInstance || (payflowInstance = require('./payflow').createPayflow({
+  db, FieldValue: admin.firestore.FieldValue, HttpsError, gateways, spend,
+  config: () => ({ provider: PAYMENT_PROVIDER.value(), env: PAYMENT_ENV.value(), siteUrl: seo.siteOf(SITE_URL.value()) }),
+  secretValues: (names) => Object.fromEntries(names.map((n) => [n, PAY_SECRETS[n] ? secretValue(PAY_SECRETS[n]) : ''])),
+}));
+const PAY_SECRET_LIST = Object.values(PAY_SECRETS);
+exports.createOrder = onCall({ secrets: PAY_SECRET_LIST, maxInstances: 5 }, async (req) => payflow().createOrder({ uid: need(req), token: req.auth.token }, req.data));
+exports.orderStatus = onCall({ secrets: PAY_SECRET_LIST, maxInstances: 5 }, async (req) => payflow().orderStatus({ uid: need(req) }, req.data));
+exports.paymentInfo = onCall({ maxInstances: 5 }, async (req) => { need(req); return payflow().info(); });
 
-// Refunds and disputes take back the credits that purchase granted. Idempotent per refund/dispute id (refunds/{id}).
-async function handleReversal(rev, res) {
-  const inc = (n) => admin.firestore.FieldValue.increment(n);
-  try {
-    const r = await db.runTransaction((tx) => life.reversePayment(tx, {
-      refRef: db.doc(`refunds/${rev.id}`), payRef: db.doc(`payments/${rev.paymentId}`), userRefFor: (uid) => db.doc(`users/${uid}`), ledgerRef: db.collection('ledger').doc(), inc }, rev));
-    if (r.retry) { console.error('REVERSAL BEFORE CAPTURE, will retry', rev.kind, rev.id, rev.paymentId); return res.status(503).send(r.skipped); }
-    if (r.blocked) console.error('USER BLOCKED after', rev.kind, rev.id, rev.paymentId);
-    return res.send(r.skipped || 'ok');
-  } catch (e) { console.error('REVERSAL FAILED', rev.id, e.message); throw e; } // 500 so Razorpay retries
-}
-
-// Credits are added here, from Razorpay's signed webhook, so closing the browser mid-payment never loses a purchase.
-exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET], maxInstances: 5 }, async (req, res) => {
-  if (req.method !== 'POST') return res.status(405).send('POST only');
-  if (!verifyWebhookSignature(req.rawBody, req.get('x-razorpay-signature'), RZP_WEBHOOK_SECRET.value())) return res.status(400).send('bad signature');
-  const rev = life.reversalFromEvent(req.body);
-  if (rev) return handleReversal(rev, res);
-  if (req.body.event !== 'payment.captured') return res.send('ignored');
-  const p = req.body.payload.payment.entity;
-  const order = p.order_id ? (await db.doc(`orders/${p.order_id}`).get()).data() : null;
-  const r = creditsForPayment(p, order);
-  if (r.error) { // paid but not creditable: keep a record to reconcile by hand, and shout in the logs
-    console.error('UNMATCHED PAYMENT', p.id, r.error);
-    await db.doc(`payments/${p.id}`).set({ status: 'unmatched', reason: r.error, amount: p.amount, currency: p.currency, orderId: p.order_id || null, at: Date.now() }, { merge: true });
-    return res.send(r.error);
-  }
-  const inc = (n) => admin.firestore.FieldValue.increment(n);
-  try {
-    await db.runTransaction((tx) => recordPayment(tx, {
-      payRef: db.doc(`payments/${p.id}`), userRef: db.doc(`users/${r.uid}`), ledgerRef: db.collection('ledger').doc(), inc,
-    }, p, r.credits, r.uid));
-  } catch (e) { console.error('PAYMENT NOT CREDITED', p.id, e.message); throw e; } // 500 so Razorpay retries
-  res.send('ok');
-});
+// Credits are added here, from each provider's signed webhook, so closing the browser mid-payment never loses a purchase.
+exports.razorpayWebhook = onRequest({ secrets: [RZP_WEBHOOK_SECRET], maxInstances: 5 }, (req, res) => payflow().webhook('razorpay', req, res));
+exports.cashfreeWebhook = onRequest({ secrets: [CF_CLIENT_SECRET], maxInstances: 5 }, (req, res) => payflow().webhook('cashfree', req, res));
 
 // Semantic search (signed-in users only, so cost is attributable). Returns job ids in ranked order.
 // Query embeddings are cached; on any embedding failure we fall back to keyword ranking.

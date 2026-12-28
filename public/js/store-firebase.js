@@ -10,6 +10,12 @@ import { RULES, PAUSED_MSG } from './store.js';
 const FILE_MAX = 2 * 1024 * 1024;
 const TYPES = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
 
+// Cashfree hosted checkout (ADR 0008): the page is sent to Cashfree's own page, so no card or UPI detail ever touches this site.
+function loadCashfree() {
+  if (window.Cashfree) return Promise.resolve();
+  return new Promise((ok, no) => { const t = document.createElement('script'); t.src = 'https://sdk.cashfree.com/js/v3/cashfree.js'; t.onload = ok; t.onerror = () => no(new Error('Could not load the payment page. Check your connection.')); document.head.appendChild(t); });
+}
+
 function loadRazorpay() {
   if (window.Razorpay) return Promise.resolve();
   return new Promise((ok, no) => { const t = document.createElement('script'); t.src = 'https://checkout.razorpay.com/v1/checkout.js'; t.onload = ok; t.onerror = () => no(new Error('Could not load the payment window. Check your connection.')); document.head.appendChild(t); });
@@ -157,8 +163,19 @@ export function createStore(cfg) {
     removePasskey: ({ id, signOutEverywhere }) => call('removePasskey', { id, signOutEverywhere: signOutEverywhere === true }),
     // Real payment: server creates the order, Razorpay Checkout collects money, the signed webhook adds credits.
     sitePaused,
+    paymentInfo: () => call('paymentInfo', {}), // { open, sandbox }: no secrets
+    async orderStatus(orderId) { // 'pending' | 'credited' | 'not-completed', from our own records
+      const { state } = await call('orderStatus', { orderId });
+      if (state === 'credited') await loadProfile();
+      return state;
+    },
     async checkout(currency, packIndex) {
-      const o = await call('createOrder', { currency, packIndex });
+      const o = await call('createOrder', { currency, packIndex }); // the server decides the provider; only currency and pack are sent
+      if (o.provider === 'cashfree') { // full-page redirect; the Credits page checks the order when Cashfree sends the person back
+        await loadCashfree();
+        window.Cashfree({ mode: o.client.mode }).checkout({ paymentSessionId: o.client.paymentSessionId, redirectTarget: '_self' });
+        return { redirecting: true };
+      }
       await loadRazorpay();
       await loadProfile(); const before = cur.credits; // fresh balance, not a cached one
       await new Promise((resolve, reject) => {
