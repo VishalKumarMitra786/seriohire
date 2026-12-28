@@ -36,7 +36,8 @@ async function call(fetchFn, url, init) {
 }
 
 function customerFor(user, env) {
-  const id = String((user && user.uid) || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 50);
+  const raw = String((user && user.uid) || '').replace(/[^A-Za-z0-9_-]/g, '');
+  const id = raw ? `su${raw}`.slice(0, 50) : ''; // 3 to 50 characters; the prefix keeps short ids valid
   if (id.length < 3) throw new Error('cashfree: bad customer id');
   const phone = user && /^\d{10}$/.test(String(user.phone || '')) ? String(user.phone) : env === 'sandbox' ? SANDBOX_PHONE : '';
   if (!phone) throw new Error('cashfree: customer phone required');
@@ -50,10 +51,11 @@ async function createOrder({ orderId, pack, user, env, returnUrl, notifyUrl, sec
   if (!pack || pack.currency !== 'INR') throw new Error('cashfree: INR only'); // second check, after currencyAllowed
   if (!/^[A-Za-z0-9_-]{3,45}$/.test(String(orderId))) throw new Error('cashfree: bad order id');
   if (!secrets || !secrets.CASHFREE_CLIENT_ID || !secrets.CASHFREE_CLIENT_SECRET) throw new Error('cashfree: secrets missing');
+  const host = hostFor(env); // unknown environment fails first
   const meta = { return_url: String(returnUrl || '').slice(0, 250) };
   if (notifyUrl) meta.notify_url = String(notifyUrl).slice(0, 250);
   const body = { order_id: orderId, order_amount: pack.amount / 100, order_currency: 'INR', customer_details: customerFor(user, env), order_meta: meta };
-  const r = await call(fetchFn, `${hostFor(env)}/pg/orders`, { method: 'POST', headers: headersFor(secrets), body: JSON.stringify(body) });
+  const r = await call(fetchFn, `${host}/pg/orders`, { method: 'POST', headers: headersFor(secrets), body: JSON.stringify(body) });
   if (!r || !r.payment_session_id || String(r.order_id) !== orderId) throw new Error('cashfree: unexpected order response');
   return { providerOrderId: String(r.cf_order_id || ''), client: { mode: CHECKOUT_MODE[env], paymentSessionId: r.payment_session_id } };
 }
