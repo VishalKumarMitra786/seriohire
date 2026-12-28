@@ -42,6 +42,8 @@ Indexes: jobs(open, expires), applications(applicant, created), applications(job
 
 **ADR-012 Employer outreach sender (proposed, awaiting build).** Scheduled Cloud Function sends capped plain-text employer outreach by SMTP from the Google Workspace mailbox on hire.seriohire.com; off by default behind an env flag, a template-hash approval set only by the owner, a paused flag and a code cap; reuses the ADR 0004 hashed suppression list and the mailcap pattern. Full text: `docs/sdlc/adr/0007-outreach-sender.md`.
 
+**ADR-013 Payment gateway switch (proposed; live switch awaits the owner).** Razorpay rejected the site, so payments become provider-agnostic: a small interface in `firebase/functions/gateways/` with Razorpay, Cashfree and PayU modules, selected by the `PAYMENT_PROVIDER` param (default `none` in production); one shared idempotent crediting core with provider-prefixed payment and ledger ids; sandbox keys in staging, live keys only after the owner approves; processor name from one config setting. Full text: `docs/sdlc/adr/0008-payment-gateway-switch.md`.
+
 ## Threat model (summary)
 Fake credits (blocked by server-only writes + signed webhook); spam and scams (fees, caps, content screening, reports); resume leakage (private bucket, signed links, retention); XSS (escape all output, JSON-LD escaped); abuse of search (rate limit, cache); account takeover (verified email link, App Check planned).
 
