@@ -77,7 +77,7 @@ test('R4 cashfree parseEvent: success becomes a payment; failed, dropped and unk
   for (const t of ['PAYMENT_FAILED_WEBHOOK', 'PAYMENT_USER_DROPPED_WEBHOOK', 'SOMETHING_ELSE']) assert.equal(cf.parseEvent({ body: { ...successBody(1, 'o'), type: t } }).type, 'ignored');
   assert.equal(cf.parseEvent({ body: successBody(1, 'o', 10, { payment_status: 'PENDING' }) }).type, 'ignored');
   assert.equal(cf.parseEvent({ body: {} }).type, 'ignored'); assert.equal(cf.parseEvent({ body: null }).type, 'ignored');
-  assert.deepEqual(cf.parseEvent({ body: refundBody(77, 'rf1', 4.5) }), { type: 'reversal', reversal: { kind: 'refund', id: 'rf1', paymentId: '77', amount: 450 } });
+  assert.deepEqual(cf.parseEvent({ body: refundBody(77, 'rf1', 4.5) }), { type: 'reversal', reversal: { kind: 'refund', id: '77_rf1', paymentId: '77', amount: 450 } });
   assert.equal(cf.parseEvent({ body: refundBody(77, 'rf1', 4.5, 'PENDING') }).type, 'ignored');
   const auto = cf.parseEvent({ body: { type: 'AUTO_REFUND_STATUS_WEBHOOK', data: { auto_refund: { cf_payment_id: 77, refund_status: 'SUCCESS', refund_amount: 10 } } } });
   assert.equal(auto.reversal.id, 'auto_77');
@@ -244,8 +244,27 @@ test('R4 a cashfree refund takes the credits back once per refund id', env(async
   assert.equal((await deliver(e, refundBody(801, 'rf9', 10, 'PENDING'))).body, 'ignored');
   assert.equal((await deliver(e, refundBody(801, 'rf9', 10))).statusCode, 200); assert.equal(e.state.data.get('users/u1').credits, 0);
   assert.equal((await deliver(e, refundBody(801, 'rf9', 10))).body, 'duplicate'); assert.equal(e.state.data.get('users/u1').credits, 0);
-  assert.ok(e.state.data.has('refunds/cashfree_rf9'));
+  assert.ok(e.state.data.has('refunds/cashfree_801_rf9'));
   assert.equal((await quiet(() => deliver(e, refundBody(999, 'rfx', 10)))).statusCode, 503); // a refund before its payment: the provider retries
+}));
+
+test('R4 refunds with the same refund id on different payments do not collide', env(async (e) => {
+  useCashfree(e); seedUser(e); const a = await placeOrder(e), b = await placeOrder(e);
+  await deliver(e, successBody(811, a.orderId)); await deliver(e, successBody(812, b.orderId)); assert.equal(e.state.data.get('users/u1').credits, 2);
+  await deliver(e, refundBody(811, 'rf1', 10)); await deliver(e, refundBody(812, 'rf1', 10)); // same refund_id, different payments
+  assert.equal(e.state.data.get('users/u1').credits, 0); assert.ok(e.state.data.has('refunds/cashfree_811_rf1') && e.state.data.has('refunds/cashfree_812_rf1'));
+}));
+
+test('R4 the set-secrets workflow placeholder counts as not configured: createOrder refuses without calling the provider, the webhook answers 503', env(async (e) => {
+  for (const n of ['CASHFREE_CLIENT_ID', 'CASHFREE_CLIENT_SECRET']) {
+    useCashfree(e); seedUser(e); e.state.secrets[n] = 'unset-placeholder'; e.state.sent = []; globalThis.fetch = fakeCashfree(e.state.sent);
+    await quiet(() => assert.rejects(() => call(e, 'createOrder', 'u1', { currency: 'INR', packIndex: 0 }), (x) => x.code === 'failed-precondition' && /not open yet/.test(x.message)));
+    assert.equal(e.state.sent.length, 0); assert.ok(![...e.state.data.keys()].some((k) => k.startsWith('orders/')), n);
+  }
+  e.state.secrets.CASHFREE_CLIENT_ID = CF.CASHFREE_CLIENT_ID; e.state.secrets.CASHFREE_CLIENT_SECRET = 'unset-placeholder';
+  const body = successBody(1, 'SHX'); e.state.data.set('orders/SHX', { uid: 'u1', credits: 1, amount: 1000, currency: 'INR', provider: 'cashfree', status: 'created' });
+  const r = await quiet(() => deliver(e, body, { key: 'unset-placeholder' })); // even a delivery signed with the placeholder
+  assert.equal(r.statusCode, 503); assert.equal(e.state.data.get('users/u1').credits, 0); assert.ok(![...e.state.data.keys()].some((k) => k.startsWith('payments/')));
 }));
 
 test('R4 orderStatus: only the owner of the order, rate limited, reconciles a lost webhook after 60 s, expires after 24 h', env(async (e) => {

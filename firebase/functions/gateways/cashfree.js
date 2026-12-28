@@ -77,7 +77,7 @@ function verifyWebhook({ rawBody, headers, secrets, now = Date.now() }) {
 function parseEvent({ body }) {
   const d = body && body.data; if (!body || !d) return { type: 'ignored' };
   if (body.type === 'PAYMENT_SUCCESS_WEBHOOK') return paymentEvent(d.order, d.payment);
-  if (body.type === 'REFUND_STATUS_WEBHOOK') return refundEvent(d.refund, d.refund && d.refund.refund_id);
+  if (body.type === 'REFUND_STATUS_WEBHOOK') return refundEvent(d.refund, d.refund && d.refund.refund_id && `${d.refund.cf_payment_id}_${d.refund.refund_id}`); // refund_id is unique only per order: the payment id makes the doc id unique
   if (body.type === 'AUTO_REFUND_STATUS_WEBHOOK') return refundEvent(d.auto_refund, d.auto_refund && `auto_${d.auto_refund.cf_payment_id}`);
   if (/DISPUTE/.test(String(body.type))) console.error('CASHFREE DISPUTE EVENT, CHECK DASHBOARD'); // payload not verified yet (TO VERIFY): no automatic reversal
   return { type: 'ignored' };

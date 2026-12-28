@@ -6,6 +6,7 @@ const life = require('./lifecycle');
 
 const ORDER_CAP_PER_DAY = 20; // order creations per user per day (new providers), so one account cannot spam a provider's order API
 const RECONCILE_AFTER_MS = 60 * 1000, CHECK_EVERY_MS = 10 * 1000, EXPIRE_AFTER_MS = 24 * 60 * 60 * 1000;
+const UNSET = 'unset-placeholder'; // what the set-secrets workflows store for an optional secret nobody has provided
 const NOT_OPEN = 'Payments are not open yet.';
 const ORDER_ID = /^[A-Za-z0-9_-]{3,45}$/;
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -16,7 +17,8 @@ const paymentDocId = (provider, id) => (provider === 'razorpay' ? String(id) : `
 
 function createPayflow({ db, FieldValue, HttpsError, gateways, config, secretValues, spend, now = () => Date.now(), makeOrderId = newOrderId, fetch: fetchFn }) {
   const inc = (n) => FieldValue.increment(n);
-  const missing = (names) => { const v = secretValues(names); return names.some((n) => !v[n]) ? null : v; };
+  // A secret is configured only if it holds a real value: empty or the workflow's 'unset-placeholder' means not configured.
+  const missing = (names) => { const v = secretValues(names); return names.some((n) => !v[n] || v[n] === UNSET) ? null : v; };
 
   // What the browser may know: whether orders can be created and whether this is a sandbox. No secrets.
   function info() {
