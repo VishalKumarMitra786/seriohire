@@ -51,6 +51,7 @@ service cloud.firestore {
     match /invites/{id} { allow read: if request.auth.uid == resource.data.talentOwner || request.auth.uid == resource.data.jobOwner; }
     match /orders/{id} { allow read, write: if false; }
     match /searchUsage/{id} { allow read, write: if false; }
+    match /orderUsage/{id} { allow read, write: if false; } // ADR 0008: per-user daily order counter, server only
     match /payments/{id} { allow read, write: if false; }
     match /refunds/{id} { allow read, write: if false; }
     match /ledger/{id} { allow read, write: if false; }

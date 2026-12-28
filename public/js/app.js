@@ -492,6 +492,9 @@ const views = {
     const u = store.session(); if (!u) return redirect('#/signin');
     let rows = []; try { rows = await store.history(); } catch { rows = null; }
     const paused = await isPaused();
+    const info = store.paymentInfo ? await store.paymentInfo().catch(() => ({ open: true })) : { open: true }; // the server says whether a provider is switched on
+    const closed = info.open === false;
+    const orderId = (/[?&]order=([A-Za-z0-9_-]{3,45})/.exec(location.hash) || [])[1] || '';
     const intl = multiCurrency(); const cur = viewerCurrency(); const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
     const payCur = !intl ? 'INR' : walletPay || ((cur === 'INR' || /^Asia\/(Calcutta|Kolkata)$/.test(tz)) ? 'INR' : 'USD'); const packs = packsFor(payCur);
     const top = intl ? `<p>You have <strong class="credit">${u.credits}</strong> credit${u.credits === 1 ? '' : 's'}. Each job post, application or "looking for work" post uses 1 credit.</p>
@@ -503,7 +506,8 @@ const views = {
       <p class="muted">Each post or application uses 1 credit.</p>`;
     return { title: 'Credits', html: `
       ${h1('Credits', paused)}${top}
-      ${paused ? '' : `<h2>Buy credits</h2>
+      ${orderId ? '<div class="facts" id="pay-check" role="status"><p>Checking your payment.</p></div>' : ''}
+      ${paused ? '' : closed ? '<h2>Buy credits</h2><p id="not-open">Payments are not open yet. Your credits are safe.</p>' : `<h2>Buy credits</h2>
       <div class="grid two">${packs.map((k, i) => `<div class="card"><h3>${k.credits} credit${k.credits === 1 ? '' : 's'}</h3><p>${money(k.price, payCur)} ${k.credits > 1 ? `<span class="muted">(${money(k.price / k.credits, payCur)} each)</span>` : ''}</p>
         <button class="btn" data-pack="${i}" type="button">Pay ${money(k.price, payCur)}</button></div>`).join('')}</div>
       ${intl ? '' : '<p class="muted">Pay with UPI, cards or netbanking.</p>'}`}
@@ -511,18 +515,35 @@ const views = {
       ${rows === null ? '<p role="alert">Could not load your history. Try again later.</p>' : !rows.length ? '<p class="muted">Nothing yet. Buy credits or post to get started.</p>' : `<ul class="history" aria-labelledby="hh">${rows.map(r => `<li>
         <div class="h-main"><strong>${esc(r.title)}</strong>${r.detail ? `<span class="muted">${esc(r.detail)}</span>` : ''}<span class="muted">${esc(new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))}</span></div>
         <div class="h-side"><span class="h-amt">${r.credits > 0 ? '+' + r.credits : r.credits < 0 ? '\u2212' + Math.abs(r.credits) : '0'} credit${Math.abs(r.credits) === 1 ? '' : 's'}</span><span class="chip st-${esc(r.status.toLowerCase().replace(/ /g, '-'))}">${esc(r.status)}</span></div></li>`).join('')}</ul>`}
-      <p class="muted">${store.canTestPay ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay.</p>`,
+      <p class="muted">${store.canTestPay || info.sandbox ? 'Test mode: no real payment is taken. ' : ''}Payments use Razorpay.</p>`,
       after() {
+        if (orderId) trackOrder(orderId, renderToken);
         $('pay')?.addEventListener('change', e => { walletPay = e.target.value; render(false); });
         $main.querySelectorAll('[data-pack]').forEach(b => b.addEventListener('click', async () => {
           const all = [...$main.querySelectorAll('[data-pack]')]; if (all.some(x => x.disabled)) return;
           all.forEach(x => (x.disabled = true)); $main.setAttribute('aria-busy', 'true');
-          try { if (store.canTestPay) await store.testCheckout(packs[b.dataset.pack].credits); else { say('Waiting for payment. This can take a moment.'); await store.checkout(payCur, Number(b.dataset.pack)); }
+          try { if (store.canTestPay) await store.testCheckout(packs[b.dataset.pack].credits); else { say('Waiting for payment. This can take a moment.'); const r = await store.checkout(payCur, Number(b.dataset.pack)); if (r && r.redirecting) return; } // a redirect leaves the page; the buttons stay off
             say('Credits added.'); await render(false); }
           catch (x) { all.forEach(y => (y.disabled = false)); refused(x); }
           finally { $main.removeAttribute('aria-busy'); } })); } };
   },
 };
+
+// After a redirect checkout: poll our server (not the provider) until the webhook has credited, then say so. Gives up politely.
+const ORDER_POLLS = 20, ORDER_POLL_MS = 3000;
+async function trackOrder(id, token) {
+  const show = t => { const el = document.querySelector('#pay-check p'); if (el) el.textContent = t; };
+  const leave = () => history.replaceState(null, '', location.pathname + location.search + '#/wallet');
+  for (let i = 0; i < ORDER_POLLS; i++) {
+    if (token !== renderToken) return; // the person moved on
+    let state; try { state = await store.orderStatus(id); } catch { return show('We could not check your payment just now. Refresh this page shortly.'); }
+    if (token !== renderToken) return;
+    if (state === 'credited') { leave(); say('Credits added.'); return render(false); }
+    if (state === 'not-completed') return show('This payment was not completed. If money left your account, contact us with your payment reference.');
+    await new Promise(r => setTimeout(r, ORDER_POLL_MS));
+  }
+  if (token === renderToken) show('We have not seen the payment yet. If you paid, credits can take a minute to appear; refresh this page shortly.');
+}
 
 const legalView = p => ({ title: p.title, html: `<h1 id="h">${esc(p.title)}</h1><p class="muted">Last updated ${esc(UPDATED)}</p>${p.sections.map(s => `<section><h2>${esc(s.heading)}</h2>${s.body.map(t => `<p>${esc(t)}</p>`).join('')}</section>`).join('')}` });
 for (const p of Object.values(LEGAL)) views['/' + p.path] = () => legalView(p);
